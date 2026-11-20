@@ -182,9 +182,12 @@ export function record(topic, bucket, key, ok, { countsToday = true } = {}) {
   it.n += 1;
   if (ok) {
     it.c += 1;
-    it.b = Math.min(it.b + 1, MAX_BOX);
+    // Something missed today is not "known" today, however often it then comes right:
+    // it has to come right again on a later day.
+    it.b = Math.min(it.b + 1, it.m === dayKey() ? 1 : MAX_BOX);
   } else {
     it.b = 0;
+    it.m = dayKey();
   }
   it.t = Date.now();
   if (countsToday) {

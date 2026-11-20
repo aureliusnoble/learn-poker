@@ -1,6 +1,6 @@
 // The pre-flop simulator and the other game drills that cut across the
 // tutorials: finding your seat, sizing a raise, and quick-fire facts.
-import { h, pct, fill, weightedPick } from './dom.js';
+import { h, pct, fill, weightedPick, pick, shuffle } from './dom.js';
 import { shell, meter } from './components.js';
 import { explain, inRange } from './ranges.js';
 import { POSITIONS as OPEN_RANGES, FACTS as OPEN_FACTS } from './data/preflop-ranges.js';
@@ -21,9 +21,9 @@ import { spotDrill, deckOf } from './spotdrill.js';
 import { record, stat, bucketOf, resetProgress, dayStreak } from './store.js';
 import { boxWeight, LEAKS } from './drill.js';
 import { go } from './nav.js';
+import { CHAPTERS } from './chapters.js';
+import { lessonDone } from './chapter.js';
 
-const pick = (list) => list[Math.floor(Math.random() * list.length)];
-const shuffle = (list) => list.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
 
 // Each seat's opening range as a chart, so feedback can show it with the hand marked.
 const byId = Object.fromEntries(OPEN_RANGES.map((p) => [p.id, p]));
@@ -196,40 +196,59 @@ function bookHand(round) {
   return sizer ? { ...spot, size: sizer(spot) } : spot;
 }
 
+// `chapter` is the chapter that teaches the situation. The book's hands draw on all of them.
 export const SITUATIONS = [
-  { value: 'open', label: 'Open', name: 'Folded to you', make: openSpot, weight: 2.5 },
-  { value: 'steal', label: 'Steal', name: 'Stealing the blinds', make: nextStealSpot, weight: 2 },
-  { value: 'limped', label: 'Limp', name: 'Limpers in front', make: nextLimpSpot, weight: 2.5 },
-  { value: 'raised', label: 'Raise', name: 'A raise in front', make: facingRaise, weight: 2.5 },
-  { value: 'squeeze', label: 'Squeeze', name: 'A raise and a caller', make: nextSqueezeSpot, weight: 2 },
-  { value: 'blinds', label: 'Blinds', name: 'Defending your blind', make: nextDefendSpot, weight: 2 },
-  { value: 'threebet', label: '3-bet', name: 'They 3-bet you', make: facingThreeBet, weight: 1.5 },
-  { value: 'fourbet', label: '4-bet', name: 'They 4-bet you', make: facingFourBet, weight: 0.8 },
-  { value: 'book', label: 'Book', name: 'Hands from the book', make: bookHand, weight: 2.2 },
+  { value: 'open', label: 'Open', name: 'Folded to you', make: openSpot, weight: 2.5, chapter: 'open' },
+  { value: 'steal', label: 'Steal', name: 'Stealing the blinds', make: nextStealSpot, weight: 2, chapter: 'blinds' },
+  { value: 'limped', label: 'Limp', name: 'Limpers in front', make: nextLimpSpot, weight: 2.5, chapter: 'limp' },
+  { value: 'raised', label: 'Raise', name: 'A raise in front', make: facingRaise, weight: 2.5, chapter: 'coldcall' },
+  { value: 'squeeze', label: 'Squeeze', name: 'A raise and a caller', make: nextSqueezeSpot, weight: 2, chapter: 'squeeze' },
+  { value: 'blinds', label: 'Blinds', name: 'Defending your blind', make: nextDefendSpot, weight: 2, chapter: 'blinds' },
+  { value: 'threebet', label: '3-bet', name: 'They 3-bet you', make: facingThreeBet, weight: 1.5, chapter: 'threebet' },
+  { value: 'fourbet', label: '4-bet', name: 'They 4-bet you', make: facingFourBet, weight: 0.8, chapter: 'threebet' },
+  { value: 'book', label: 'Book', name: 'Hands from the book', make: bookHand, weight: 2.2, chapter: null },
 ];
 let simFilter = 'ALL';
+
+/**
+ * The situations to mix together: those whose chapter's lessons are finished.
+ * Before any chapter is finished, and after all of them are, that is every one.
+ */
+export function learnedSituations(done = (chapter) => chapter.lessons.every(lessonDone)) {
+  const taught = CHAPTERS.filter((c) => c.id !== 'table');
+  const have = taught.filter(done).map((c) => c.id);
+  if (!have.length || have.length === taught.length) return { list: SITUATIONS, chapters: null };
+  return {
+    list: SITUATIONS.filter((s) => have.includes(s.chapter)),
+    chapters: taught.filter((c) => have.includes(c.id)).map((c) => c.title),
+  };
+}
 
 /**
  * The pre-flop simulator: any situation the tutorials cover, dealt at a table
  * of four to six, and marked against the book. Every answer feeds the report.
  */
 export function simulator(root) {
+  const mix = learnedSituations();
   return spotDrill(root, {
     title: 'Pre-flop simulator',
     log: (spot) => ['sim/all', `sim/${spot.situation}`],
+    steps: () => [{ route: 'report', title: 'Simulator report', text: 'Where you leave the book: by situation, seat and kind of mistake' }],
     back: 'home',
     topic: 'open',
     bucket: 'hands',
     total: 20,
     depth: true,
+    // The mix holds only what has been taught so far, and says so.
+    banner: mix.chapters ? `Dealing from the chapters you have finished: ${mix.chapters.join(', ')}.` : null,
     filter: {
       label: 'Situation',
-      options: [{ value: 'ALL', label: 'All' }, ...SITUATIONS.map(({ value, label }) => ({ value, label }))],
+      options: [{ value: 'ALL', label: mix.chapters ? 'Learned' : 'All' }, ...SITUATIONS.map(({ value, label }) => ({ value, label }))],
       get: () => simFilter,
       set: (v) => { simFilter = v; },
     },
     next: (round) => {
-      const situation = SITUATIONS.find((s) => s.value === simFilter) || weightedPick(SITUATIONS, (s) => s.weight);
+      const situation = SITUATIONS.find((s) => s.value === simFilter) || weightedPick(mix.list, (s) => s.weight);
       return { ...situation.make(round), situation: situation.value };
     },
     onAnswer: (spot, result) => {
@@ -364,48 +383,52 @@ function asSizeSpot(spot, size, title, question) {
     correct: [size.correct],
     leaks: Object.fromEntries(size.options.filter((o) => o.id !== size.correct).map((o) => [o.id, 'size'])),
     why: size.why,
+    rule: size.rule,
+    explain: size.explain,
     quick: true,
   };
 }
 
-function sizeSpot() {
-  const premium = pick(['AA', 'KK', 'AKs']);
-  const kind = pick(['3bet', '3bet', '3bet', '4bet', '4bet', 'iso', 'iso', 'iso']);
+const SIZE_KINDS = ['3bet', '3bet', '3bet', '4bet', '4bet', 'iso', 'iso', 'iso'];
+
+function sizeSpot(kinds) {
+  const kind = pick(kinds);
   if (kind === 'iso') {
     // Over limpers: in position from the button, out of position from the blinds.
     const players = pick([6, 6, 5]);
     const early = SEATS_BY_COUNT[players].filter((s) => !['BTN', 'SB', 'BB'].includes(s));
     const limpers = early.slice(0, pick([1, 2, 3]));
-    const spot = { players, hero: { seat: pick(['BTN', 'SB', 'BB']), hand: premium }, action: limpers.map((s) => [s, 'limp']) };
+    const spot = { players, hero: { seat: pick(['BTN', 'SB', 'BB']), hand: pick(['AA', 'KK', 'AKs']) }, action: limpers.map((s) => [s, 'limp']) };
     return asSizeSpot(spot, isoSize(spot), `A raise over ${limpers.length === 1 ? 'a limper' : `${limpers.length} limpers`}`, 'You are raising the limpers. How big?');
   }
   const inPosition = Math.random() < 0.5;
   if (kind === '3bet') {
     // In position from the button, out of position from the blinds.
     const opener = inPosition ? pick(['MP', 'CO']) : pick(['CO', 'BTN']);
-    const open = pick([2, 2.5, 3, 4]);
-    const spot = { players: opener === 'MP' ? pick([6, 5]) : pick([6, 5, 4]), hero: { seat: inPosition ? 'BTN' : pick(['SB', 'BB']), hand: premium }, action: [[opener, 'raise', open]] };
+    const open = pick([2, 2.5, 3, 3, 4]);
+    const spot = { players: opener === 'MP' ? pick([6, 5]) : pick([6, 5, 4]), hero: { seat: inPosition ? 'BTN' : pick(['SB', 'BB']), hand: pick(['AA', 'KK', 'AKs']) }, action: [[opener, 'raise', open]] };
     const size = threeBetSize(spot);
     return asSizeSpot(spot, { ...size, key: `${size.key}:${open}` }, `3-bet over a ${bb(open)} raise`, 'You are 3-betting. How big?');
   }
   // In position when the blinds 3-bet your button open, out of position when the button 3-bets you.
+  // Their 3-bets follow the same rule as yours: bigger from the button, smaller from the blinds.
   const hero = inPosition ? 'BTN' : pick(['MP', 'CO']);
-  const threeBet = pick([9, 10, 10.5, 12]);
-  const spot = { players: hero === 'MP' ? pick([6, 5]) : pick([6, 5, 4]), hero: { seat: hero, hand: premium }, action: [[hero, 'raise', 3], [inPosition ? pick(['SB', 'BB']) : 'BTN', 'raise', threeBet]] };
+  const threeBet = inPosition ? pick([9, 10]) : pick([10.5, 11]);
+  const spot = { players: hero === 'MP' ? pick([6, 5]) : pick([6, 5, 4]), hero: { seat: hero, hand: pick(['AA', 'KK']) }, action: [[hero, 'raise', 3], [inPosition ? pick(['SB', 'BB']) : 'BTN', 'raise', threeBet]] };
   return asSizeSpot(spot, fourBetSize(spot), `4-bet over a ${bb(threeBet)} 3-bet`, 'You are 4-betting. How big?');
 }
 
-export function sizeDrill(root) {
-  return spotDrill(root, {
-    title: 'Size the raise',
-    log: 'table/sizes',
-    back: 'home',
-    topic: 'table',
-    bucket: 'sizes',
-    total: 12,
-    next: sizeSpot,
-  });
-}
+/** `kinds` narrows the drill to one chapter's raises; `log` keeps that chapter's score. */
+export const sizeDrill = ({ kinds = SIZE_KINDS, back = 'home', log = null } = {}) => (root) => spotDrill(root, {
+  title: 'Size the raise',
+  log: () => (log ? [log, 'table/sizes'] : ['table/sizes']),
+  steps: log ? null : () => [],
+  back,
+  topic: 'table',
+  bucket: 'sizes',
+  total: 12,
+  next: () => sizeSpot(kinds),
+});
 
 // ---- Quick facts
 
@@ -422,26 +445,29 @@ export const ALL_FACTS = FACT_SETS.filter((s) => s.facts)
   .flatMap((s) => s.facts.map((f) => ({ ...f, topic: s.value, bucket: 'facts', key: f.id, title: f.q })));
 let factSet = 'ALL';
 
-export function factsDrill(root) {
+/** `set` fixes the drill to one chapter's facts and sends "back" to that chapter. */
+export const factsDrill = ({ set = null, back = 'home' } = {}) => (root) => {
+  const chosen = () => set || factSet;
+  const pool = () => (chosen() === 'ALL' ? ALL_FACTS : ALL_FACTS.filter((f) => f.topic === chosen()));
   return spotDrill(root, {
     title: 'Quick facts',
-    log: 'table/facts',
-    back: 'home',
+    log: (spot) => [`${spot.topic}/facts`, 'table/facts'],
+    steps: set ? null : () => [],
+    back,
     topic: 'open',
     bucket: 'facts',
-    total: 10,
-    filter: {
+    total: () => Math.min(10, pool().length),
+    filter: set ? null : {
       label: 'Subject',
       options: FACT_SETS.map(({ value, label }) => ({ value, label })),
       get: () => factSet,
       set: (v) => { factSet = v; },
     },
     next: (round) => {
-      const pool = factSet === 'ALL' ? ALL_FACTS : ALL_FACTS.filter((f) => f.topic === factSet);
-      const f = deckOf(pool, 'open', 'facts')(round);
+      const f = deckOf(pool(), 'open', 'facts')(round);
       // The answers come out in a new order each time, so the position is no clue.
       const options = shuffle([{ id: 'a', label: f.a }, ...f.wrong.map((label, i) => ({ id: `w${i}`, label }))]);
-      return { ...f, question: f.q, options, correct: ['a'], quick: true };
+      return { ...f, question: f.q, options, correct: ['a'], shuffle: false, quick: true };
     },
   });
-}
+};

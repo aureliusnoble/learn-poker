@@ -1,6 +1,7 @@
 // Shared interface pieces: the page frame, the 13x13 chart, playing cards, the seat strip.
 import { h, pct } from './dom.js';
 import { handAt, POS } from './ranges.js';
+import { CHAPTERS } from './chapters.js';
 
 export const ICON = {
   back: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -19,14 +20,21 @@ const SUIT_SHAPE = {
 const suitSvg = (suit) =>
   `<svg viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="${SUIT_NAME[suit]}">${SUIT_SHAPE[suit]}</svg>`;
 
-/** Lays out the page frame and returns the <main> to fill. `back` is a route name. */
+/**
+ * Lays out the page frame and returns the <main> to fill. `back` is a route name.
+ * A page that goes back to a chapter carries that chapter's name above its
+ * title, so it is always clear where you are.
+ */
 export function shell(root, { title, back = null }) {
   const main = h('main', { class: 'page' });
+  const chapter = back ? CHAPTERS.find((c) => c.route === back) : null;
   root.replaceChildren(
     h('div', { class: 'frame' },
       h('header', { class: 'bar' },
-        back != null ? h('a', { class: 'bar__back', href: `#${back}`, 'aria-label': 'Back', html: ICON.back }) : null,
-        h('h1', { class: back != null ? 'bar__title' : 'bar__title bar__title--home' }, title),
+        back != null ? h('a', { class: 'bar__back', href: `#${back}`, 'aria-label': chapter ? `Back to ${chapter.title}` : 'Back', html: ICON.back }) : null,
+        h('div', { class: 'bar__titles' },
+          chapter && chapter.title !== title ? h('p', { class: 'bar__kicker' }, chapter.title) : null,
+          h('h1', { class: back != null ? 'bar__title' : 'bar__title bar__title--home' }, title)),
       ),
       main,
     ),

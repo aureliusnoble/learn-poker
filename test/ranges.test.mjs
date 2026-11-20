@@ -182,8 +182,8 @@ test('raise sizes follow position', () => {
   assert.equal(label(threeBetSize({ hero: { seat: 'BTN', hand: 'AA' }, action: [['CO', 'raise', 3]] })), '10.5bb');
   assert.equal(label(threeBetSize({ hero: { seat: 'BB', hand: 'AA' }, action: [['CO', 'raise', 3]] })), '9bb');
   assert.equal(label(threeBetSize({ hero: { seat: 'SB', hand: 'AA' }, action: [['BTN', 'raise', 2.5]] })), '7.5bb');
-  assert.equal(label(fourBetSize({ hero: { seat: 'BTN', hand: 'AA' }, action: [['BTN', 'raise', 3], ['BB', 'raise', 10]] })), '20bb to 22bb');
-  assert.equal(label(fourBetSize({ hero: { seat: 'CO', hand: 'AA' }, action: [['CO', 'raise', 3], ['BTN', 'raise', 10]] })), '22bb to 25bb');
+  assert.equal(label(fourBetSize({ hero: { seat: 'BTN', hand: 'AA' }, action: [['BTN', 'raise', 3], ['BB', 'raise', 10]] })), '22bb');
+  assert.equal(label(fourBetSize({ hero: { seat: 'CO', hand: 'AA' }, action: [['CO', 'raise', 3], ['BTN', 'raise', 10]] })), '25bb');
 });
 
 // ---- Limpers
@@ -499,8 +499,8 @@ test('improvement is the last 25 answers against the 25 before', () => {
 test('a round is compared with the answers before it', () => {
   const before = '0'.repeat(10) + '9'.repeat(10);
   assert.equal(roundNote({ r: before + '9'.repeat(15) + '0'.repeat(5) }, 20, 15),
-    '75% this round: 25 points better than your 20 answers before it (50%).');
-  assert.equal(roundNote({ r: before + '0'.repeat(20) }, 20, 10), '50% this round: about the same as your 20 answers before it (50%).');
+    '75% this round. Better than your 20 answers before it: 50%.');
+  assert.equal(roundNote({ r: before + '0'.repeat(20) }, 20, 10), '50% this round. About the same as your 20 answers before it: 50%.');
   assert.equal(roundNote({ r: '9'.repeat(20) }, 20, 20), null);
 });
 

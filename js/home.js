@@ -1,10 +1,10 @@
-// Home: the simulator, then the chapters in order.
-import { h, pct, fill } from './dom.js';
+// Home: what to do next, the chapters in order, then practice across them.
+import { h, fill } from './dom.js';
 import { shell, ICON } from './components.js';
 import { today, dayStreak, storageMode, logOf } from './store.js';
 import { momentum, trendWord, asPct } from './trend.js';
 import { CHAPTERS } from './chapters.js';
-import { lessonDone } from './chapter.js';
+import { chapterState, standing } from './chapter.js';
 import { installCard } from './install.js';
 
 const STORAGE_NOTE = {
@@ -22,14 +22,6 @@ function link({ route, title, text, stat }) {
     h('span', { class: 'menu__go', html: ICON.go }));
 }
 
-/** Where a chapter stands: lessons done, then the score across its drills. */
-function standing(chapter) {
-  const done = chapter.lessons.filter(lessonDone).length;
-  if (done < chapter.lessons.length) return `${done}/${chapter.lessons.length} ${chapter.lessons.length === 1 ? 'lesson' : 'lessons'}`;
-  const scores = chapter.drills.map((d) => momentum(logOf(d.log)).now).filter((x) => x != null);
-  return scores.length ? pct(scores.reduce((a, b) => a + b, 0) / scores.length) : 'Learned';
-}
-
 export function home(root) {
   const main = shell(root, { title: 'Learn Poker' });
   const day = today();
@@ -41,33 +33,49 @@ export function home(root) {
 
   const sim = momentum(logOf('sim/all'));
   const overall = trendWord(momentum(logOf('all')).delta);
-  // The chapter to carry on with: the first one with a lesson still to do.
-  const current = CHAPTERS.find((c) => c.lessons.some((l) => !lessonDone(l)));
+  // The chapter to carry on with: the first one with something still to do.
+  const states = CHAPTERS.map(chapterState);
+  const at = states.findIndex((s) => s.next);
+  const current = at < 0 ? null : CHAPTERS[at];
+  const next = at < 0 ? null : states[at].next;
+  const begun = states.some((s) => s.started);
 
   fill(main,
     h('p', { class: 'lede' }, lede),
 
-    h('section', { class: 'hero' },
-      h('p', { class: 'eyebrow' }, 'Play'),
-      h('h2', { class: 'hero__title' }, 'Pre-flop simulator'),
-      h('p', { class: 'hero__text' }, 'Hands from every chapter, dealt at a table of four to six. Each answer is marked against the book.'),
-      h('a', { class: 'btn btn--primary btn--wide', href: '#play' }, sim.now == null ? 'Play' : `Play · ${asPct(sim.now)} lately`)),
+    // One card says what to do now.
+    current
+      ? h('section', { class: 'hero' },
+        h('p', { class: 'eyebrow' }, begun ? 'Carry on' : 'Start here'),
+        h('h2', { class: 'hero__title' }, `${current.number}. ${current.title}`),
+        h('p', { class: 'hero__text' }, next.kind === 'lesson' ? `Lesson: ${next.title}. ${next.blurb}` : `Drill: ${next.title}. ${next.text}.`),
+        h('a', { class: 'btn btn--primary btn--wide', href: `#${next.route}` }, next.kind === 'lesson' ? 'Open the lesson' : 'Practise'))
+      : h('section', { class: 'hero' },
+        h('p', { class: 'eyebrow' }, 'All seven chapters done'),
+        h('h2', { class: 'hero__title' }, 'Pre-flop simulator'),
+        h('p', { class: 'hero__text' }, 'Keep them sharp: hands from every chapter at one table.'),
+        h('a', { class: 'btn btn--primary btn--wide', href: '#play' }, 'Play')),
 
     h('section', { class: 'block' },
       h('h2', { class: 'h2' }, 'Chapters'),
-      h('p', { class: 'hint' }, 'Each has a walkthrough, drills and a cheat sheet. They build on each other, so start at the top.'),
-      h('nav', { class: 'menu', 'aria-label': 'Chapters' }, CHAPTERS.map((c) =>
+      h('p', { class: 'hint' }, 'Each one has lessons at the table, then drills. They build on each other, so work from the top.'),
+      h('nav', { class: 'menu', 'aria-label': 'Chapters' }, CHAPTERS.map((c, i) =>
         h('a', { class: c === current ? 'menu__item menu__item--main' : 'menu__item', href: `#${c.route}` },
           h('span', { class: 'menu__num' }, String(c.number)),
           h('span', { class: 'menu__text' },
             h('span', { class: 'menu__title' }, c.title),
             h('span', { class: 'menu__sub' }, c.blurb)),
           h('span', { class: 'menu__stat' }, standing(c)),
+          states[i].started && !states[i].next
+            ? h('span', { class: 'menu__done' }, h('span', { html: ICON.check }), h('span', { class: 'sr' }, 'Done'))
+            : null,
           h('span', { class: 'menu__go', html: ICON.go }))))),
 
     h('section', { class: 'block' },
-      h('h2', { class: 'h2' }, 'Quick practice'),
-      h('nav', { class: 'menu', 'aria-label': 'Quick practice' },
+      h('h2', { class: 'h2' }, 'Mixed practice'),
+      h('p', { class: 'hint' }, 'For once you have a few chapters behind you.'),
+      h('nav', { class: 'menu', 'aria-label': 'Mixed practice' },
+        link({ route: 'play', title: 'Pre-flop simulator', text: 'Whole hands from the chapters you have learned, marked against the book', stat: sim.now == null ? '' : asPct(sim.now) }),
         link({ route: 'sizes', title: 'Size the raise', text: 'Raises over limpers, 3-bets and 4-bets' }),
         link({ route: 'facts', title: 'Quick facts', text: 'The numbers and rules to know by heart' }))),
 
@@ -75,7 +83,7 @@ export function home(root) {
       h('h2', { class: 'h2' }, 'How you are doing'),
       h('nav', { class: 'menu', 'aria-label': 'How you are doing' },
         link({ route: 'trends', title: 'Progress over time', text: 'Your score on each exercise, round by round', stat: overall ? overall.text : '' }),
-        link({ route: 'report', title: 'Simulator report', text: 'Where you leave the book: by situation, seat and leak' }))),
+        link({ route: 'report', title: 'Simulator report', text: 'Where you leave the book: by situation, seat and kind of mistake' }))),
 
     installCard(),
     h('p', { class: 'footnote' }, STORAGE_NOTE[storageMode()]),

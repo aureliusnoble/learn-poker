@@ -33,7 +33,15 @@ export function fill(el, ...kids) {
   return el;
 }
 
+/** A label with its units kept in lower case, for buttons that shout: 'RAISE 3bb'. */
+export function units(label) {
+  return String(label).split(/(?<=\d)bb\b/).flatMap((part, i, all) => (i < all.length - 1 ? [part, h('span', { class: 'u' }, 'bb')] : [part]));
+}
+
 export const pct = (x) => `${Math.round(x * 100)}%`;
+
+export const shuffle = (list) => list.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+export const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 export function weightedPick(items, weightOf) {
   let total = 0;

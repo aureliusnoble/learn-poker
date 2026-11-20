@@ -122,7 +122,8 @@ export function readSpot(spot) {
     last = at;
   }
   // `dealt: true` is a hand where nobody has acted yet, wherever the hero sits.
-  if (!spot.dealt) foldBetween(last, heroAt);
+  // When the hero was the last to act, the others have not answered yet.
+  if (!spot.dealt && last !== heroAt) foldBetween(last, heroAt);
 
   // Whoever has not acted yet and sits after the hero is still to come.
   const stop = aggressor ? order.indexOf(aggressor) : 0;
@@ -148,11 +149,13 @@ export function readSpot(spot) {
     limpers,
     callers,
     // Position is measured against the raiser, or against every limper when nobody has raised.
-    inPosition: aggressor ? hasPosition(hero, aggressor)
+    inPosition: aggressor === hero ? null : aggressor ? hasPosition(hero, aggressor)
       : limpers.length ? limpers.every((seat) => hasPosition(hero, seat)) : null,
     behind,
     stackOf,
-    effective: aggressor ? Math.min(stackOf(hero), stackOf(aggressor)) : stackOf(hero),
+    // The most that can be won or lost: the smaller of your stack and theirs.
+    // With limpers and no raise, it is measured against the shortest limper.
+    effective: Math.min(stackOf(hero), ...(aggressor && aggressor !== hero ? [stackOf(aggressor)] : limpers.map(stackOf))),
   };
 }
 
@@ -214,9 +217,10 @@ const place = (el, { x, y }) => {
  * hideSeats: leave the position names off until reveal() is called.
  * startAt: the frame to begin from, so a hand can pick up where an earlier view left off.
  * focus: seats to ring, to point at them.
+ * plain: leave the stacks off, for when they do not matter.
  * Returns { el, finish(), reveal() }.
  */
-export function tableView(spot, info, { suits, animate = true, hideSeats = false, startAt = 0, focus = [] } = {}) {
+export function tableView(spot, info, { suits, animate = true, hideSeats = false, startAt = 0, focus = [], plain = false } = {}) {
   const hero = spot.hero.seat;
   const order = info.order;
   const n = order.length;
@@ -224,7 +228,7 @@ export function tableView(spot, info, { suits, animate = true, hideSeats = false
   const reads = spot.reads || {};
 
   const pot = h('p', { class: 'tpot' });
-  const el = h('div', { class: `ptable ptable--${n}${hideSeats ? ' ptable--anon' : ''}` },
+  const el = h('div', { class: `ptable ptable--${n}${hideSeats ? ' ptable--anon' : ''}${plain ? ' ptable--plain' : ''}` },
     h('div', { class: 'ptable__felt', 'aria-hidden': 'true' }), pot);
   const parts = {};
 
@@ -255,9 +259,11 @@ export function tableView(spot, info, { suits, animate = true, hideSeats = false
       const s = frame.seats[seat];
       const { node, bet, stack } = parts[seat];
       node.dataset.status = s.status;
-      stack.textContent = s.status === 'folded' ? 'Fold' : bb(info.stackOf(seat) - s.put);
-      bet.dataset.status = s.status;
-      bet.hidden = s.status === 'folded' || !s.put;
+      // The stack each player started the hand with: the chips already bet sit in front of them.
+      stack.textContent = s.status === 'folded' ? 'Fold' : bb(info.stackOf(seat));
+      // The hero's own bet is drawn like anyone else's. A blind stays in the pot after its owner folds.
+      bet.dataset.status = s.status !== 'hero' ? s.status : /bet|Raise/.test(s.label) ? 'raised' : s.label === 'Call' || s.label === 'Limp' ? 'called' : 'hero';
+      bet.hidden = !s.put;
       bet.firstChild.textContent = s.label && s.label !== 'Fold' ? s.label : BLINDS[seat] ? (seat === 'SB' ? 'Small blind' : 'Big blind') : '';
       bet.firstChild.hidden = !bet.firstChild.textContent;
       bet.lastChild.textContent = bb(s.put);
@@ -311,21 +317,30 @@ export function tableView(spot, info, { suits, animate = true, hideSeats = false
 export function spotFacts(info, { depth = false } = {}) {
   const items = [['Pot', bb(info.pot)]];
   if ((info.level > 1 || info.limpers.length) && info.toCall > 0) items.push(['To call', bb(info.toCall)]);
-  if (info.inPosition != null) items.push(['You are', info.inPosition ? 'in position' : 'out of position']);
+  // Position is always against someone: the raiser, or the limpers when nobody has raised.
+  if (info.inPosition != null) {
+    const who = info.villain || (info.limpers.length === 1 ? info.limpers[0] : 'the limpers');
+    items.push([`Against ${who}`, info.inPosition ? 'in position' : 'out of position']);
+  }
   if (depth) items.push(['Effective stack', bb(info.effective)]);
   return h('dl', { class: 'facts' }, items.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v))));
 }
 
-/** What is known about the players in this spot, in words. */
+/**
+ * What is known about the players in this spot, in words. The short name on the
+ * seat ("LAG") is spelled out here, so the letters are never left unexplained.
+ * A note written for the spot takes the place of the general description.
+ */
 export function readsList(spot) {
   const rows = [];
   for (const seat of seatsAt(spot)) {
     const type = PLAYER_TYPES[(spot.reads || {})[seat]];
     const note = (spot.notes || {})[seat];
     if (seat === spot.hero.seat || (!note && (!type || !type.tag))) continue;
+    const tag = type && type.tag ? type.tag : '';
     rows.push(h('li', null,
       h('span', { class: 'tag' }, seat),
-      h('span', null, note ? `${note}.` : type.text, note && type && type.tag ? ` ${type.text}` : '')));
+      h('span', null, tag ? h('b', { class: 'reads__type' }, `${tag}. `) : null, note ? `${note.replace(/\.$/, '')}.` : type.text)));
   }
   return rows.length ? h('ul', { class: 'reads' }, rows) : null;
 }

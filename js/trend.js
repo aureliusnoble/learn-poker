@@ -96,10 +96,8 @@ export function roundNote(entry, answered, right) {
   const was = average(before);
   const now = right / answered;
   const diff = Math.round((now - was) * 100);
-  const how = Math.abs(diff) < 3 ? 'about the same as'
-    : diff > 0 ? `${diff} ${diff === 1 ? 'point' : 'points'} better than`
-    : `${-diff} ${diff === -1 ? 'point' : 'points'} below`;
-  return `${asPct(now)} this round: ${how} your ${before.length} answers before it (${asPct(was)}).`;
+  const how = Math.abs(diff) < 3 ? 'About the same as' : diff > 0 ? 'Better than' : 'Below';
+  return `${asPct(now)} this round. ${how} your ${before.length} answers before it: ${asPct(was)}.`;
 }
 
 export function dayLabel(key, today = new Date()) {

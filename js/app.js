@@ -1,6 +1,6 @@
 // Entry point: maps the hash to a page and keeps progress in sync.
 import { connectSync } from './store.js';
-import { takeParams } from './nav.js';
+import { takeParams, watchHistory } from './nav.js';
 import { home } from './home.js';
 import { learnOpen } from './preflop/learn.js';
 import { openDrill } from './preflop/open.js';
@@ -24,8 +24,8 @@ const ROUTES = {
   report: simReport,
   trends: trendsPage,
   seats: seatDrill,
-  sizes: sizeDrill,
-  facts: factsDrill,
+  sizes: sizeDrill(),
+  facts: factsDrill(),
   'open-learn': learnOpen,
   'open-drill': openDrill,
   'open-weak': openDrill,
@@ -58,11 +58,18 @@ const ROUTES = {
   'bl-progress': progressBlinds,
 };
 
-// Each chapter has a page of its own, and each of its lessons a walkthrough.
+// Each chapter has a page of its own, each of its lessons a walkthrough, and
+// its own cut of the memory drills.
+const SIZE_KINDS = { threebet: ['3bet', '3bet', '4bet'], limp: ['iso'] };
 for (const chapter of CHAPTERS) {
   ROUTES[chapter.route] = chapterPage(chapter);
-  for (const lesson of chapter.lessons) {
-    ROUTES[lesson.route] = (root) => walkthrough(root, lesson, { back: chapter.route });
+  chapter.lessons.forEach((lesson, i) => {
+    const after = chapter.lessons[i + 1] || null;
+    ROUTES[lesson.route] = (root, params) => walkthrough(root, lesson, { back: chapter.route, route: lesson.route, step: params.step || 1, after });
+  });
+  for (const drill of chapter.drills) {
+    if (drill.route === `facts-${chapter.id}`) ROUTES[drill.route] = factsDrill({ set: chapter.id, back: chapter.route });
+    if (drill.route === `sizes-${chapter.id}`) ROUTES[drill.route] = sizeDrill({ kinds: SIZE_KINDS[chapter.id], back: chapter.route, log: drill.log });
   }
 }
 
@@ -76,11 +83,20 @@ let cleanup = null;
 function render() {
   if (typeof cleanup === 'function') cleanup();
   const name = location.hash.replace(/^#/, '');
-  current = ROUTES[name] ? name : 'home';
-  cleanup = ROUTES[current](root, takeParams()) || null;
+  const params = takeParams();
+  // A lesson's steps are its own address with a number on the end.
+  const step = name.match(/^(learn-.+)-(\d+)$/);
+  if (step && ROUTES[step[1]]) {
+    current = step[1];
+    params.step = Number(step[2]);
+  } else {
+    current = ROUTES[name] ? name : 'home';
+  }
+  cleanup = ROUTES[current](root, params) || null;
   window.scrollTo(0, 0);
 }
 
+watchHistory();
 window.addEventListener('hashchange', render);
 render();
 
