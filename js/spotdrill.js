@@ -134,7 +134,8 @@ export function spotDrill(root, cfg) {
     if (spot.shuffle ?? written) choices = shuffle(choices);
     result = null;
     phase = 'ask';
-    view = spot.hero ? tableView(spot, info, { suits, hideSeats: !!spot.hideSeats }) : null;
+    // Stacks are drawn only when the spot gives one: at 100bb all round they are noise.
+    view = spot.hero ? tableView(spot, info, { suits, hideSeats: !!spot.hideSeats, plain: !spot.stacks && !spot.hero.stack }) : null;
     t0 = performance.now();
     draw();
   }
@@ -149,7 +150,9 @@ export function spotDrill(root, cfg) {
       if (view) view.finish();
       return draw();
     }
-    finish({ id, ok, playOk: ok, leak: ok ? null : (spot.leaks || {})[id] || inferLeak(spot, id) });
+    // `leaks: { call: false }` says a wrong answer is no habit to name: the usual play, wrong only here.
+    const named = (spot.leaks || {})[id];
+    finish({ id, ok, playOk: ok, leak: ok || named === false ? null : named || inferLeak(spot, id) });
   }
 
   function answerSize(sizeId) {

@@ -3,71 +3,25 @@ import { h, fill } from './dom.js';
 import { shell } from './components.js';
 import { logOf } from './store.js';
 import { SITUATIONS } from './play.js';
+import { CHAPTERS } from './chapters.js';
 import {
   rounds, momentum, trendWord, sparkSvg, chartSvg, dayLabel, whenLabel, asPct, WINDOW, FEW, POOL,
 } from './trend.js';
 
-// Every exercise that keeps a history, grouped the way the home page is.
+// Every exercise that keeps a history: the chapters' drills, read from the
+// chapter list so names and order never drift, then the practice that mixes them.
 const GROUPS = [
+  ...CHAPTERS.map((c) => ({
+    title: `${c.number}. ${c.title}`,
+    items: c.drills.map((d) => ({ id: d.log, name: d.title, route: d.route })),
+  })),
   {
-    title: 'Simulator',
+    title: 'Mixed practice',
     items: [
-      { id: 'sim/all', name: 'All situations', route: 'play' },
-      ...SITUATIONS.map((s) => ({ id: `sim/${s.value}`, name: s.name, route: 'play' })),
-    ],
-  },
-  {
-    title: 'Table skills',
-    items: [
-      { id: 'table/seats', name: 'Find your seat', route: 'seats' },
+      { id: 'sim/all', name: 'Simulator: every situation', route: 'play' },
+      ...SITUATIONS.map((s) => ({ id: `sim/${s.value}`, name: `Simulator: ${s.name.toLowerCase()}`, route: 'play' })),
       { id: 'table/sizes', name: 'Size the raise', route: 'sizes' },
       { id: 'table/facts', name: 'Quick facts', route: 'facts' },
-    ],
-  },
-  {
-    title: 'Opening ranges',
-    items: [
-      { id: 'open/drill', name: 'Raise or fold', route: 'open-drill' },
-      { id: 'open/edges', name: 'Find the cut-off', route: 'open-edges' },
-      { id: 'open/paint', name: 'Paint the range', route: 'open-paint' },
-      { id: 'open/layers', name: "What's new?", route: 'open-layers' },
-    ],
-  },
-  {
-    title: '3-betting',
-    items: [
-      { id: 'threebet/charts', name: 'Which 3-bet?', route: 'tb-charts' },
-      { id: 'threebet/spots', name: 'Play the spot', route: 'tb-spots' },
-    ],
-  },
-  {
-    title: 'Cold-calling and set mining',
-    items: [
-      { id: 'coldcall/drill', name: 'Call, 3-bet or fold', route: 'call-drill' },
-      { id: 'coldcall/spots', name: 'Read the table', route: 'call-spots' },
-      { id: 'coldcall/sets', name: 'Set mining', route: 'call-sets' },
-    ],
-  },
-  {
-    title: 'Limpers',
-    items: [
-      { id: 'limp/drill', name: 'Limpers in front', route: 'limp-drill' },
-      { id: 'limp/spots', name: 'Read the limper', route: 'limp-spots' },
-    ],
-  },
-  {
-    title: 'Squeezing and over-calling',
-    items: [
-      { id: 'squeeze/drill', name: 'A raise and a caller', route: 'sq-drill' },
-      { id: 'squeeze/spots', name: 'Squeeze or over-call?', route: 'sq-spots' },
-    ],
-  },
-  {
-    title: 'Stealing and blind defence',
-    items: [
-      { id: 'blinds/steal', name: 'Steal the blinds', route: 'bl-steal' },
-      { id: 'blinds/defend', name: 'Defend your blind', route: 'bl-defend' },
-      { id: 'blinds/sums', name: 'Steal sums and spots', route: 'bl-sums' },
     ],
   },
 ];
@@ -189,7 +143,7 @@ export function trendsPage(root) {
         h('ul', { class: 'trends' }, group.items.map(row)))),
 
       waiting.length && started.length
-        ? h('p', { class: 'hint' }, `Not played yet: ${waiting.join(', ')}.`)
+        ? h('p', { class: 'hint' }, `${waiting.length} more ${waiting.length === 1 ? 'exercise appears' : 'exercises appear'} here once you have played ${waiting.length === 1 ? 'it' : 'them'}.`)
         : null,
     );
   }

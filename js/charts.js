@@ -30,13 +30,21 @@ export function makeChart(def) {
     }
     let combos = 0;
     for (const hand of hands) combos += combosOf(hand);
+    // The legend lists only the hands this category ended up with: a token an
+    // earlier category has claimed is left out, and one it has claimed part of
+    // is spelled out hand by hand.
+    const shown = c.tokens.flatMap((token) => {
+      const all = expand(token);
+      const kept = all.filter((hand) => hands.has(hand));
+      return kept.length === all.length ? [token] : kept;
+    });
     return {
       ...c,
       cls: c.cls || CATEGORY_CLASS[c.id] || 'is-in',
       hands,
       combos,
       pct: (combos / TOTAL_COMBOS) * 100,
-      shorthand: c.tokens.join(', '),
+      shorthand: [...new Set(shown)].join(', '),
     };
   });
   const hands = new Set(owner.keys());

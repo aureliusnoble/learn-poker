@@ -136,9 +136,12 @@ export function walkthrough(root, lesson, { back, route, step = 1, after = null 
           }, units(o.label)))));
     }
     const ok = tried.length === 0;
+    // What was wrong with the last choice made, when the answer had to be shown.
+    const miss = ok ? null : ask.options.find((o) => o.id === tried[tried.length - 1]);
     return h('div', { class: 'guide__ask' },
       h('p', { class: 'ask' }, ask.q),
-      verdict(ok, ok ? `Correct: ${answer}.` : `The answer is ${answer}.`),
+      verdict(ok, ok ? `Correct: ${answer}.` : `The answer: ${answer}.`),
+      miss && miss.why ? h('p', { class: 'feedback__you' }, `You chose "${miss.label}". ${miss.why}`) : null,
       h('p', { class: 'feedback__rule' }, rich(ask.why)));
   }
 
