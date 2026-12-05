@@ -3,7 +3,9 @@
 import { h, fill } from '../dom.js';
 import { shell, segmented, rangeGrid, legend, handTag } from '../components.js';
 import { POS, POSITIONS, LADDER, NOTE_ROWS, OPEN_SIZE_BB, additions, rowLabel, sortHands, atSeat } from '../ranges.js';
-import { HOOKS, SHARE_WORDS } from '../data/preflop-ranges.js';
+import { HOOKS, SHARE_WORDS, SEAT_CODES } from '../data/preflop-ranges.js';
+import { SIZES_CARD } from '../data/cards.js';
+import { cheatSheet } from '../feedback.js';
 import { go } from '../nav.js';
 import { verdictLine } from './model.js';
 import { withRanks, layoutKey } from './parts.js';
@@ -49,6 +51,15 @@ export function learnOpen(root, params = {}) {
             ['Small blind', "The cutoff's hands"],
           ].map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v))))),
 
+      // The four lowest hands of each seat as one code, as the lessons teach them.
+      cheatSheet([{
+        title: 'One code for each seat',
+        rows: [
+          ['What it lists', 'Lowest pair, suited ace, offsuit ace, suited king'],
+          ...LADDER.map((id) => [id === 'CO' ? 'Cutoff and small blind' : POS[id].name, SEAT_CODES[id]]),
+        ],
+      }]),
+
       h('section', { class: 'block' },
         h('h2', { class: 'h2' }, 'The hands, seat by seat'),
         segmented(POSITIONS.map((p) => ({ value: p.id, label: p.id })), seat, (v) => { seat = v; focus = null; draw(); }, 'Seat'),
@@ -86,6 +97,8 @@ export function learnOpen(root, params = {}) {
           h('strong', null, 's'), ' is suited, ', h('strong', null, 'o'), ' is offsuit. A ', h('strong', null, '+'),
           ' means that hand and every stronger one in its row.'),
         lowestTable(src)),
+
+      cheatSheet([SIZES_CARD]),
     );
   }
 

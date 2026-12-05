@@ -532,10 +532,10 @@ test('every walkthrough step can be put on the table', () => {
     assert.ok(!ids.has(lesson.id), lesson.id);
     ids.add(lesson.id);
     assert.ok(lesson.title && lesson.blurb && lesson.practice.route && lesson.steps.length >= 5, lesson.id);
-    assert.ok(lesson.steps[0].spot, `${lesson.id}: the first step needs a table`);
+    assert.ok(lesson.steps[0].spot || lesson.steps[0].chart, `${lesson.id}: the first step needs a table or a chart`);
     lesson.steps.forEach((step, i) => {
       const at = `${lesson.id} step ${i + 1}`;
-      assert.ok(step.head && (step.text || step.ask), at);
+      assert.ok(step.head && (step.text || step.ask || step.rows), at);
       if (step.spot) readSpot(step.spot);
       for (const w of step.whatIf || []) {
         assert.ok(w.label && w.text, at);

@@ -1,14 +1,14 @@
-// 3-betting: the charts for the cheat sheet, and the drill "Which 3-bet?".
+// 3-betting: the charts for the cheat sheet, and the drill "3-bet or not".
 //
 // The drill asks the question the lessons teach: this hand, this raiser's seat,
 // this read. One function, whichThreeBet, gives the answer from the book's
 // data, so the same situation can never get two verdicts:
 //   - a hand in the value range for the raiser's seat is always a value 3-bet;
 //   - a bluff candidate is a bluff 3-bet only when the read says the raiser folds to 3-bets;
-//   - a "maybe" or merged hand is a value 3-bet only when the read says the raiser opens too many hands;
+//   - an optional hand is a value 3-bet only when the read says the raiser opens many hands;
 //   - everything else is not a 3-bet.
 // Where the book leaves a hand open, whichThreeBet returns null and the hand is not asked.
-import { CHARTS as BOOK_CHARTS, VALUE_GROUPS, RAISERS, BLUFFS, BLUFF_TOKENS, MERGED, CALL_OR_FOLD, valueText, rangeText, unbroken } from '../data/threebet.js';
+import { CHARTS as BOOK_CHARTS, VALUE_GROUPS, RAISERS, BLUFFS, BLUFF_TOKENS, MERGED, CALL_OR_FOLD, valueText, optionalText, optionalTokens, unbroken } from '../data/threebet.js';
 import { VALUE_BY_OPENER } from '../data/squeeze.js';
 import { makeChart } from '../charts.js';
 import { expand, describeHand } from '../ranges.js';
@@ -25,55 +25,50 @@ const capital = (text) => text[0].toUpperCase() + text.slice(1);
 // ---- Charts
 
 // One chart for each raiser's seat, straight from the table of value ranges.
-// The second colour is the "maybe" hands.
+// The second marking is the optional hands.
 const seatChart = ({ id, name, seats, tokens, optional }) => {
   const chart = makeChart({
     id,
     name,
     title: `Against ${A_RAISE[seats[0]].replace(' raise', '')}${seats[1] ? ` or ${seats[1] === 'BTN' ? 'button' : seats[1]}` : ''} raise`,
-    blurb: 'Always 3-bet the value hands. Add the "maybe" hands only against a raiser who opens too many hands.',
+    blurb: 'Always 3-bet the value hands. Add the optional hands only against a raiser who opens many hands.',
     categories: [
       { id: 'value', label: 'Value 3-bet', tokens },
-      { id: 'merged', label: 'Maybe', tokens: optional },
+      { id: 'merged', label: 'Optional hands', tokens: optional },
     ],
   });
-  // The headline counts the hands that always 3-bet, not the "maybe" ones.
+  // The headline counts the hands that always 3-bet, not the optional ones.
   return { ...chart, figure: [`${chart.category('value').pct.toFixed(1)}%`, ' of hands, always'] };
 };
 
 const bookChart = (id) => BOOK_CHARTS.find((c) => c.id === id);
 
-/** The charts on the cheat sheet: by raiser, then bluffs, then merged 3-bets. */
+/** The charts on the cheat sheet: by raiser (value and optional hands on one chart), then bluffs. */
 export const STUDY_CHARTS = [
-  ...VALUE_GROUPS.map((g) => seatChart({ id: g.seats.join('-'), name: g.seats.join(', '), seats: g.seats, tokens: g.default, optional: g.optional })),
+  ...VALUE_GROUPS.map((g) => seatChart({ id: g.seats.join('-'), name: g.seats.join(', '), seats: g.seats, tokens: g.default, optional: optionalTokens(g.seats[0]) })),
   makeChart(bookChart('bluffs')),
-  makeChart({
-    ...bookChart('merged'),
-    title: 'Against a raiser who opens too many hands',
-    note: 'These are the hands you add. The value hands for the raiser\'s seat are still 3-bet.',
-    categories: [{ id: 'merged', label: 'Merged 3-bet', tokens: [...MERGED.named, ...MERGED.chart] }],
-  }),
 ];
 
 /** One chart a seat, for the map of missed hands. */
-export const SEAT_CHARTS = VALUE_BY_OPENER.map((v) => seatChart({ id: v.id, name: v.id, seats: [v.id], tokens: v.default, optional: v.optional }));
+export const SEAT_CHARTS = VALUE_BY_OPENER.map((v) => seatChart({ id: v.id, name: v.id, seats: [v.id], tokens: v.default, optional: optionalTokens(v.id) }));
 
 // ---- The answer key
 
 /** What is known about the raiser. `type` is the label on the seat, `note` the line under the table. */
 export const READS = {
   none: { type: null, note: null },
-  folds: { type: 'tag', note: 'Folds to 3-bets often' },
-  sticky: { type: 'rec', note: 'Rarely folds to a 3-bet' },
-  loose: { type: 'lag', note: 'Opens too many hands' },
+  folds: { type: 'tag', note: 'Folds a lot to 3-bets' },
+  sticky: { type: 'rec', note: 'Calls a lot: rarely folds to a 3-bet' },
+  loose: { type: 'lag', note: 'Opens many hands' },
 };
 
 const VALUE = Object.fromEntries(VALUE_BY_OPENER.map((v) => [v.id, { always: setOf(v.default), maybe: setOf(v.optional) }]));
 const BLUFF = setOf(BLUFF_TOKENS);
-// TT sits between 99, which the book names as a merged 3-bet, and JJ, so it is one too.
+// The book's chart of hands to add against a raiser who opens many hands (it
+// calls them merged 3-bets; the app calls every such hand optional). TT sits
+// between 99, which the book names, and JJ, so it is one too.
 const MERGE = setOf([...MERGED.named, 'TT', ...MERGED.chart]);
-const MERGED_TEXT = unbroken(rangeText([...MERGED.named, ...MERGED.chart]));
-// The book's merged example is taught against a late raiser, so that is where the read is used.
+// The book's example is taught against a late raiser, so that is where the read is used.
 export const LATE = ['CO', 'BTN'];
 // Just below the weakest merged pair: the book's "99 and the like" does not say.
 const UNSETTLED = setOf(['88']);
@@ -91,7 +86,7 @@ export function whichThreeBet(seat, read, hand) {
     if (UNSETTLED.has(hand)) return null;
     return { answer: 'none', kind: BLUFF.has(hand) ? 'loose-bluff' : 'loose-weak' };
   }
-  // Without that read the "maybe" hands can go either way, so they are not asked.
+  // Without that read the optional hands can go either way, so they are not asked.
   if (v.maybe.has(hand)) return null;
   if (BLUFF.has(hand)) return read === 'folds' ? { answer: 'bluff', kind: 'bluff' } : { answer: 'none', kind: read === 'sticky' ? 'no-fold' : 'no-read' };
   return { answer: 'none', kind: 'weak' };
@@ -99,7 +94,6 @@ export function whichThreeBet(seat, read, hand) {
 
 const nameOf = (hand) => (hand.length === 2 ? hand : describeHand(hand));
 const bluffKind = (hand) => BLUFFS.find((b) => setOf(b.tokens).has(hand));
-const BLUFF_HANDS = 'small suited aces, suited connectors and small pairs';
 
 /** The rule that decides the hand, in the lesson's words. */
 function reason(seat, read, hand, kind) {
@@ -109,21 +103,21 @@ function reason(seat, read, hand, kind) {
     case 'always':
       return `${range} ${name} is in it: enough worse hands call.${read === 'sticky' ? ' A raiser who rarely folds is just what a value 3-bet wants.' : read === 'folds' ? ' The read does not change a value 3-bet.' : ''}`;
     case 'merged':
-      return `This raiser opens too many hands, so you add hands like ${name} to your value 3-bets. It is ahead of enough of the hands that call: a merged 3-bet.`;
+      return `${name} is an optional hand against ${A_RAISE[seat]}. This raiser opens many hands, so it is ahead of enough of the hands that call: 3-bet it for value.`;
     case 'loose-bluff':
-      return `${name} is a hand to bluff with, and a bluff needs a raiser who folds. All you know is that this one opens too many hands.`;
+      return `${name} is a hand to bluff with, and a bluff needs a raiser who folds a lot. All you know is that this one opens many hands.`;
     case 'loose-weak':
-      return `Even against a raiser who opens too many hands, ${name} is not ahead of enough of the hands that call. The hands you add are ${MERGED_TEXT}.`;
+      return `Even against a raiser who opens many hands, ${name} is not ahead of enough of the hands that call. It is not an optional hand against ${A_RAISE[seat]}.`;
     case 'bluff':
-      return `${name} is ${bluffKind(hand).one}: it can still make a strong hand when called. And this raiser folds to 3-bets often, so the bluff can win the pot at once.`;
+      return `${name} is ${bluffKind(hand).one}: it can still make a strong hand when called. This raiser folds a lot to 3-bets, so the bluff often wins at once.`;
     case 'no-read':
-      return `${name} is a hand to bluff with, but you have no sign that this raiser folds to 3-bets. At the lowest stakes most players call too much.`;
+      return `${name} is a hand to bluff with, but you have no read that this raiser folds a lot to 3-bets. At the lowest stakes most players call a lot.`;
     case 'no-fold':
       return 'A bluff only works if they fold, and this raiser rarely does. Against them, 3-bet for value only.';
     default:
       if (read !== 'folds') return `${range} ${name} is not in it: most of the hands that call a 3-bet are better.`;
       if (STRONG.includes(hand)) return `${range} ${name} is not in it, and it is too good to turn into a bluff. The hands in between do not 3-bet.`;
-      if (hand.length === 3 && hand[2] === 'o') return `This raiser folds, but ${name} is the wrong hand to bluff with: offsuit and unpaired, it rarely makes a strong hand when called. Bluff with ${BLUFF_HANDS}.`;
+      if (hand.length === 3 && hand[2] === 'o') return `This raiser folds, but ${name} is the wrong hand to bluff with: offsuit and unpaired, it rarely makes a strong hand when called.`;
       return `${range} ${name} is not in it, and it is not one of the bluffing hands either: ${unbroken(BLUFF_TOKENS.join(', '))}.`;
   }
 }
@@ -141,15 +135,16 @@ function explainPick(result, hand) {
     },
     none: {
       value: 'For value, worse hands have to call it. Here the hands that call are better.',
-      bluff: BLUFF.has(hand) ? 'Right hand, wrong opponent: a bluff needs a raiser who folds.' : 'It is not one of the bluffing hands.',
+      bluff: BLUFF.has(hand) ? 'Right hand, wrong opponent: a bluff needs a raiser who folds a lot.' : 'It is not one of the bluffing hands.',
     },
   })[result.answer][picked];
 }
 
+// In a fixed order, from doing least to doing most.
 const OPTIONS = [
-  { id: 'value', label: 'Value 3-bet' },
-  { id: 'bluff', label: 'Bluff 3-bet' },
   { id: 'none', label: "Don't 3-bet" },
+  { id: 'bluff', label: 'Bluff 3-bet' },
+  { id: 'value', label: 'Value 3-bet' },
 ];
 // The kind of mistake each wrong answer is. Mixing up value and bluff is no habit to name.
 const PICK_LEAKS = {
@@ -186,7 +181,7 @@ export function whichSpot(seat, read, hand) {
 
 // Good hands that are not always a value 3-bet: asked wherever they fall just outside the range.
 const STRONG = ['QQ', 'JJ', 'TT', '99', 'AKo', 'AQs', 'AQo', 'AJs', 'AJo', 'ATs', 'KQs', 'KJs', 'KQo'];
-// Outside the hands added against a raiser who opens too many hands.
+// Just outside the optional hands against a raiser who opens many hands.
 const NOT_MERGED = ['A8s', 'K9s', 'Q9s', 'JTs', 'J9s', 'KJo', 'QJo', 'ATo', 'A4s', '76s', '44'];
 // Hands that are wrong for a bluff whoever raises.
 const NOT_BLUFFS = ['K7o', 'Q8o', '76o', 'T9o', 'A5o', 'A3o', 'J4s', 'K5s', 'Q6s', '93s'];
@@ -195,7 +190,8 @@ const SEAT_DIST = Object.fromEntries(SEAT_CHARTS.map((c) => [c.id, c.dist]));
 
 /**
  * Every situation the drill can ask, in kinds. `part` is the filter it belongs
- * to: 'seat' (no read), 'loose' (opens too many hands) or 'bluff' (folds, or does not).
+ * to: 'seat' (no read), 'loose' (opens many hands) or 'bluff' (folds a lot, or does not).
+ * The filter 'reads' is the last two together: the lesson "Reading the raiser".
  */
 export const WHICH_DECK = (() => {
   const items = [];
@@ -239,16 +235,19 @@ const MIX_BY_PART = { loose: { value: 1.5, merged: 3, 'not-merged': 3.5 } };
 
 export const WHICH_FILTERS = [
   { value: 'ALL', label: 'All' },
-  { value: 'seat', label: 'By seat' },
-  { value: 'loose', label: 'Loose raiser' },
+  { value: 'seat', label: 'By raiser' },
+  { value: 'reads', label: 'With a read' },
+  { value: 'loose', label: 'Opens many hands' },
   { value: 'bluff', label: 'Bluffs' },
 ];
 
-/** The next situation for "Which 3-bet?": a kind first, then the least settled hand of that kind. */
+/** The next situation for "3-bet or not": a kind first, then the least settled hand of that kind. */
 export function nextWhichSpot(getFilter) {
   return (round) => {
     const part = getFilter();
-    const pool = part === 'ALL' ? WHICH_DECK : WHICH_DECK.filter((x) => x.part === part);
+    const pool = part === 'ALL' ? WHICH_DECK
+      : part === 'reads' ? WHICH_DECK.filter((x) => x.part !== 'seat')
+      : WHICH_DECK.filter((x) => x.part === part);
     const kinds = [...new Set(pool.map((x) => x.kind))];
     const kind = weightedPick(kinds, (k) => (MIX_BY_PART[part] || MIX)[k]);
     const keyOf = (x) => `${x.seat}:${x.read}:${x.hand}`;
@@ -280,12 +279,13 @@ export function statBySeat(seat, hand) {
 export function describeAgainst(seat, hand) {
   const v = VALUE[seat];
   if (v.always.has(hand)) return `Always a value 3-bet against ${A_RAISE[seat]}.`;
-  if (v.maybe.has(hand) || (LATE.includes(seat) && MERGE.has(hand))) return 'A value 3-bet only against a raiser who opens too many hands.';
+  if (v.maybe.has(hand) || (LATE.includes(seat) && MERGE.has(hand))) return 'An optional hand: a value 3-bet only against a raiser who opens many hands.';
+
   if (BLUFF.has(hand)) return 'A bluff 3-bet, and only against a raiser who folds to 3-bets.';
   return `Not a 3-bet against ${A_RAISE[seat]}.`;
 }
 
-// ---- "Play the spot": the written spots, grouped the way the lessons run
+// ---- "Read the table": the written spots, grouped the way the lessons run
 
 export const GROUPS = [
   { value: 'ALL', label: 'All', lessons: null },

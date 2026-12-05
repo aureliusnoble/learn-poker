@@ -1,6 +1,6 @@
 // Offline support. The network is tried first, so a new version shows up as
 // soon as it is published; the cache answers only when the network cannot.
-const CACHE = 'learn-poker-v10';
+const CACHE = 'learn-poker-v11';
 
 // Fetched at install so the app works offline from the first visit.
 // test/ranges.test.mjs fails if a file under js/ or css/ is missing here.
@@ -27,6 +27,7 @@ const SHELL = [
   'js/spotdrill.js',
   'js/store.js',
   'js/table.js',
+  'js/today.js',
   'js/topicprogress.js',
   'js/trend.js',
   'js/trends.js',
@@ -36,6 +37,7 @@ const SHELL = [
   'js/coldcall/model.js',
   'js/coldcall/pages.js',
   'js/data/blinds.js',
+  'js/data/cards.js',
   'js/data/coldcall.js',
   'js/data/lessons.js',
   'js/data/lessons/blinds.js',

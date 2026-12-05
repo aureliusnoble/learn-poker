@@ -560,7 +560,7 @@ button { font: inherit; color: inherit; }
 .cell.is-ranged.is-heat3 { color: #ffffff; }
 .cell.is-ranged.is-heat4 { color: var(--heat-ink-hi); }
 .cell.is-focus { position: relative; z-index: 1; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ink); }
-.grid--mini .cell.is-focus { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 3.5px var(--bad); }
+.grid--mini .cell.is-focus { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 3.5px var(--ink); }
 
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--ink-2); font-size: 0.8125rem; }
 .legend li { display: flex; align-items: center; gap: 6px; }
@@ -629,11 +629,10 @@ button { font: inherit; color: inherit; }
 /* ---- Chart categories */
 
 .is-c-value { background: var(--accent); color: var(--accent-ink); }
-.is-c-merged { background: var(--c-merged); color: #0b0b0b; }
+.is-c-merged { background: var(--accent); color: var(--accent-ink); }
 .is-c-bluff { background: var(--c-bluff); color: #0b0b0b; }
 .is-c-call { background: var(--c-call); color: #0b0b0b; }
 .is-c-call2 { background: var(--c-call2); color: var(--c-call2-ink); }
-.cell.is-optional, .legend__swatch.is-optional { outline: 2px dotted var(--ink); outline-offset: -2px; }
 
 .catlist { display: grid; gap: 8px; }
 .catlist li { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; }
@@ -647,12 +646,13 @@ button { font: inherit; color: inherit; }
 .ptable { position: relative; height: 292px; margin-top: 8px; cursor: default; }
 .ptable__felt {
   position: absolute;
-  inset: 7% 5% 12%;
+  inset: 4% 2% 8%;
   border: 6px solid var(--rail);
   border-radius: 999px;
   background: radial-gradient(80% 70% at 50% 35%, var(--felt-hi), var(--felt) 78%);
   box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.06);
 }
+/* Six fixed places. Each seat is centred on its place; yours stands on the bottom edge. */
 .tseat {
   position: absolute;
   z-index: 2;
@@ -661,7 +661,7 @@ button { font: inherit; color: inherit; }
   align-items: center;
   transform: translate(-50%, -50%);
 }
-.tseat--hero { transform: translate(-50%, calc(-100% + 19px)); }
+.tseat--hero { transform: translate(-50%, -100%); }
 .tseat__plaque {
   position: relative;
   z-index: 1;
@@ -669,17 +669,23 @@ button { font: inherit; color: inherit; }
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  min-width: 60px;
-  padding: 5px 8px;
-  border: 1.5px solid var(--line);
+  min-width: 56px;
+  min-height: 26px;
+  justify-content: center;
+  padding: 4px 8px;
   border-radius: 10px;
-  background: var(--surface);
+  background: var(--seat, #f6f8fb);
+  color: var(--seat-ink, #111a2b);
+  box-shadow: 0 2px 5px rgb(4 12 28 / 0.35);
   line-height: 1.05;
 }
 .tseat__pos { display: flex; gap: 5px; align-items: baseline; font: 700 0.875rem/1 var(--font-display); letter-spacing: 0.06em; white-space: nowrap; }
 .tseat__pos em { font-style: normal; font-weight: 600; opacity: 0.8; }
-.tseat__stack { color: var(--muted); font-size: 0.6875rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.tseat__type { padding: 1px 5px; border-radius: 4px; background: var(--accent-soft); color: var(--ink); font: 600 0.6875rem/1.2 var(--font-display); letter-spacing: 0.05em; white-space: nowrap; }
+.tseat__did { font: 600 0.6875rem/1 var(--font-display); letter-spacing: 0.07em; text-transform: uppercase; white-space: nowrap; opacity: 0.8; }
+.tseat__stack { font-size: 0.6875rem; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: 0.75; }
+.tseat__stack:empty { display: none; }
+.tseat__type { padding: 1px 5px; border-radius: 4px; background: #dbe8fa; color: #111a2b; font: 600 0.6875rem/1.2 var(--font-display); letter-spacing: 0.05em; white-space: nowrap; }
+/* The dealer button sits on the corner of its seat that faces the table. */
 .tdealer {
   position: absolute;
   top: -8px;
@@ -688,72 +694,77 @@ button { font: inherit; color: inherit; }
   place-items: center;
   width: 18px;
   height: 18px;
-  border: 1.5px solid var(--warn-ink);
+  border: 1.5px solid #111a2b;
   border-radius: 50%;
-  background: var(--warn);
-  color: var(--warn-ink);
+  background: #ffffff;
+  color: #111a2b;
   font: 700 0.625rem/1 var(--font-body);
 }
+.tseat--at1 .tdealer, .tseat--at2 .tdealer { top: auto; bottom: -8px; right: auto; left: -8px; }
+.tseat--at4 .tdealer, .tseat--at5 .tdealer { top: auto; bottom: -8px; }
 /* Face-down cards for everyone still in the hand */
 .tseat__backs { display: flex; gap: 2px; margin-bottom: -9px; }
 .tseat__backs i {
   width: 15px;
   height: 21px;
-  border: 1.5px solid var(--card);
+  border: 1.5px solid #ffffff;
   border-radius: 3px;
   background: repeating-linear-gradient(45deg, var(--accent) 0 3px, var(--felt-hi) 3px 6px);
 }
+/* A folded seat: no cards, and a solid, quiet pill. */
 .tseat[data-status="folded"] .tseat__backs { visibility: hidden; }
-.tseat[data-status="folded"] .tseat__plaque { background: color-mix(in srgb, var(--surface) 55%, transparent); border-style: dashed; }
-.tseat[data-status="folded"] .tseat__pos, .tseat[data-status="folded"] .tseat__stack, .tseat[data-status="folded"] .tseat__type { opacity: 0.6; }
-.tseat[data-status="raised"] .tseat__plaque { border-color: var(--warn); box-shadow: 0 0 0 2px var(--warn); }
-.tseat--hero .tseat__plaque { border-color: var(--ink); background: var(--ink); color: var(--bg); min-width: 84px; }
-.tseat--hero .tseat__stack { color: inherit; opacity: 0.75; }
+.tseat[data-status="folded"] .tseat__plaque { background: var(--seat-out, #37507c); color: var(--seat-out-ink, #c8d4e9); box-shadow: none; }
+.tseat[data-status="folded"] .tseat__type { background: transparent; color: inherit; padding: 0; }
+.tseat[data-status="raised"] .tseat__plaque { box-shadow: 0 0 0 2.5px var(--c-merged), 0 2px 5px rgb(4 12 28 / 0.35); }
+.tseat--hero .tseat__plaque { background: var(--you, #0b1220); color: #ffffff; min-width: 84px; box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.85); }
+.tseat--hero[data-status] .tseat__plaque { flex-direction: row; gap: 8px; align-items: baseline; }
 .tseat--hero .cards { padding: 0; margin-bottom: -8px; }
-.ptable .pcard { width: 46px; height: 62px; border-radius: 7px; gap: 0; }
-.ptable .pcard__rank { font-size: 1.75rem; }
-.ptable .pcard__suit { width: 16px; height: 16px; }
+.ptable .pcard { width: 44px; height: 58px; border-radius: 7px; gap: 0; }
+.ptable .pcard__rank { font-size: 1.625rem; }
+.ptable .pcard__suit { width: 15px; height: 15px; }
 /* In "find your seat" mode the names stay off until the answer */
 .ptable--anon .tseat__pos b { display: none; }
-.ptable--anon .tseat:not(.tseat--hero) .tseat__pos { display: none; }
-.ptable--anon .tbet__act { display: none; }
+.ptable--anon .tseat:not(.tseat--hero) .tseat__pos { visibility: hidden; }
+.tseat--focus .tseat__plaque { box-shadow: 0 0 0 3px var(--felt), 0 0 0 6px #ffffff; }
 
-/* Five-handed there is no seat at the top, so the pot sits there, clear of the blinds' chips. */
-.ptable--5 .tpot { top: 18%; }
-
+/* A chip sits in front of its own seat. Blue is a raise, with a number that
+   says which raise it was; green is a call; a blind is plain. */
 .tbet {
   position: absolute;
   z-index: 3;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 1px;
-  padding: 3px 7px;
-  border-radius: 9px;
-  background: rgb(4 12 28 / 0.42);
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgb(4 12 28 / 0.5);
   color: var(--felt-ink);
   transform: translate(-50%, -50%);
-  line-height: 1;
+  font: 700 0.8125rem/1 var(--font-display);
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.tbet__act { font: 600 0.5625rem/1 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.8; }
-.tbet__amt { font: 700 0.8125rem/1 var(--font-display); letter-spacing: 0.03em; font-variant-numeric: tabular-nums; }
-.tbet[data-status="raised"] { background: var(--warn); color: var(--warn-ink); }
-.tbet[data-status="raised"] .tbet__act { opacity: 1; }
-.tbet[data-status="called"] { background: var(--felt-ink); color: var(--felt); }
-.tbet[data-status="folded"] { opacity: 0.55; }
-.ptable--plain .tseat:not([data-status="folded"]) .tseat__stack { display: none; }
+.tbet__n { display: grid; place-items: center; width: 15px; height: 15px; margin: -1px 0 -1px -4px; border-radius: 50%; background: #ffffff; color: #1c5cab; font-size: 0.6875rem; letter-spacing: 0; }
+.tbet[data-status="raised"] { background: #2a78d6; color: #ffffff; box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.85); }
+.tbet[data-status="called"] { background: var(--c-call); color: #0b0b0b; }
+.tbet[data-status="folded"] { opacity: 0.6; }
+.ptable--plain .tseat__stack { display: none; }
+/* The pot is printed once, in the middle. */
 .tpot {
   position: absolute;
   left: 50%;
-  top: 36%;
+  top: 46%;
   z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
   transform: translate(-50%, -50%);
   color: var(--felt-ink);
-  font: 700 1rem/1 var(--font-display);
-  letter-spacing: 0.05em;
   white-space: nowrap;
 }
+.tpot span { color: var(--felt-muted); font: 600 0.5625rem/1 var(--font-display); letter-spacing: 0.12em; text-transform: uppercase; }
+.tpot b { font: 700 1rem/1 var(--font-display); letter-spacing: 0.04em; }
 
 .spot__meta { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
 .spot__hand { color: var(--ink-2); }
@@ -930,24 +941,13 @@ a.linkbtn { padding: 4px 0; }
 
 /* ---- Walkthroughs */
 
-/* The table is smaller here, so the words under it are on screen with it. */
-.page--guide .ptable { height: 232px; margin-top: 2px; }
-.page--guide .ptable .pcard { width: 40px; height: 54px; }
-.page--guide .ptable .pcard__rank { font-size: 1.5rem; }
-.page--guide .ptable .pcard__suit { width: 14px; height: 14px; }
-.page--guide .tseat__plaque { min-width: 52px; padding: 4px 7px; }
-.page--guide .tseat--hero .tseat__plaque { min-width: 72px; }
-.page--guide .spot { gap: 6px; }
 .guide__play, .guide__ask, .whatif, .guide__head { scroll-margin: 12px 0 104px; }
 .guide__next { color: var(--ink-2); }
 
-.tseat--focus .tseat__plaque { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--warn); }
 .guide__body { display: grid; gap: 12px; }
 .guide__head { font: 700 1.5rem/1.12 var(--font-display); letter-spacing: 0.005em; text-wrap: balance; }
 .guide__text { font-size: 1.0625rem; line-height: 1.5; max-width: 34em; }
 .guide__text strong, .callout strong { font-weight: 600; }
-.guide__ask { display: grid; gap: 10px; }
-.guide__ask .ask { text-align: left; }
 .guide__play {
   display: flex;
   flex-wrap: wrap;
@@ -1045,8 +1045,6 @@ a.linkbtn { padding: 4px 0; }
 .pricetab tbody th { color: var(--ink-2); font-weight: 400; font-size: 0.9375rem; }
 .pricetab td { width: 3.25rem; font: 600 1.0625rem/1.25 var(--font-display); letter-spacing: 0.02em; }
 
-/* A lesson question with three answers side by side: room for "Raise 2.5bb" on one line. */
-.guide__ask .actions:not(.actions--stack) .btn { padding-inline: 4px; }
 
 /* ---- coldcall */
 
@@ -1062,3 +1060,364 @@ a.linkbtn { padding: 4px 0; }
 .setcalc__step { width: 44px; height: 44px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); font: 600 1.375rem/1 var(--font-display); cursor: pointer; }
 .setcalc__tag { color: var(--accent); font-size: 0.8125rem; font-weight: 600; }
 .calc__row.is-small output { color: var(--accent); }
+
+/* ---- r2 spine */
+
+/* The bottom bar: the three places of the app. It is fixed to the bottom of
+   the screen, and the frame leaves room for it. */
+.frame--tabs { padding-bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.tabbar__in { display: flex; max-width: 34rem; margin: 0 auto; }
+.tabbar__tab {
+  flex: 1 1 0;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-height: 58px;
+  padding: 8px 4px 7px;
+  color: var(--muted);
+  font: 600 0.8125rem/1.1 var(--font-display);
+  letter-spacing: 0.05em;
+  text-decoration: none;
+}
+.tabbar__icon { display: grid; }
+.tabbar__tab.is-on { color: var(--accent); }
+.tabbar__tab.is-on .tabbar__icon { position: relative; }
+.tabbar__tab.is-on .tabbar__icon::before {
+  content: "";
+  position: absolute;
+  inset: -3px -14px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  z-index: -1;
+}
+.tabbar__tab { position: relative; z-index: 0; }
+
+/* Home: today's practice, the next step, the chapters. One screen. */
+.hero--rest { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+.hero--rest .eyebrow, .hero--rest .hero__text { color: var(--muted); }
+.hero--rest .btn { background: var(--surface); color: var(--ink); }
+.page--home { gap: 14px; }
+.home__top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.home__about { flex: none; margin: -12px -8px -12px 0; padding: 12px 8px; color: var(--muted); font-size: 0.875rem; }
+.page--home .hero { gap: 6px; padding: 14px 16px 16px; }
+.nextcard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 64px;
+  padding: 10px 12px 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-decoration: none;
+}
+.nextcard .menu__title { color: var(--accent); font-size: 1.1875rem; }
+.nextcard .eyebrow { font-size: 0.75rem; }
+.page--home .block { gap: 4px; }
+
+/* A chapter in a list: number, name, and its true standing on the right. */
+.crow__stat {
+  color: var(--ink-2);
+  font: 600 0.9375rem/1.15 var(--font-display);
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.crow__stat--quiet { color: var(--muted); font-weight: 500; }
+.menu--compact .menu__item { min-height: 44px; padding: 5px 0; }
+.menu--compact .menu__title { font-size: 1.125rem; }
+.menu--compact .menu__num { font-size: 1.125rem; }
+
+/* Reviews due from one chapter, on its page. */
+.duebar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--ink);
+  text-decoration: none;
+}
+.duebar__n { font: 700 1.75rem/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.duebar__text { flex: 1; display: grid; gap: 1px; font-weight: 500; }
+.duebar__text span { color: var(--ink-2); font-size: 0.875rem; font-weight: 400; }
+
+/* Progress: one bar a chapter, with the pass mark drawn across it. */
+.cbars { display: grid; border-top: 1px solid var(--line); }
+.cbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 18px;
+  align-items: center;
+  gap: 5px 10px;
+  min-height: 60px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  text-decoration: none;
+}
+.cbar__name { font: 600 1.125rem/1.1 var(--font-display); letter-spacing: 0.01em; }
+.cbar__num { display: inline-block; width: 1.5rem; color: var(--muted); font-weight: 700; }
+.cbar__pct { font: 600 1.0625rem/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.cbar .menu__go { grid-row: 1 / span 3; grid-column: 3; }
+.cbar__track { grid-column: 1 / 3; position: relative; height: 8px; border-radius: 4px; background: var(--surface-2); }
+.cbar__fill { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--accent); }
+.cbar__mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; }
+.cbar__sub { grid-column: 1 / 3; color: var(--muted); font-size: 0.8125rem; }
+.weak__q { color: var(--ink-2); font-size: 0.9375rem; }
+.status-list li a { text-decoration: none; font-weight: 500; }
+
+/* ---- r2 frame */
+
+/* One frame for every drill and lesson: close and progress, a stage of fixed
+   size, one line of facts, the words, and the buttons pinned at the bottom.
+   The frame is exactly one screen tall, so nothing can hide under a bar. */
+:root { --stage: clamp(236px, 35vh, 300px); --seat: #f6f8fb; --seat-ink: #111a2b; --seat-out: #37507c; --seat-out-ink: #c8d4e9; --you: #0b1220; }
+@supports (height: 1dvh) { :root { --stage: clamp(236px, 35dvh, 300px); } }
+.frame.round {
+  position: relative;
+  flex: none;
+  gap: 4px;
+  height: calc(100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  padding-block: 4px 0;
+  overflow: hidden;
+}
+@supports (height: 1dvh) { .frame.round { height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); } }
+.round__top { flex: none; display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.round__close { flex: none; display: grid; place-items: center; width: 44px; height: 40px; margin-left: -11px; border-radius: 50%; color: var(--ink-2); }
+.round__top .progress { flex: 1; min-width: 0; }
+.round__chip {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 42%;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 0.8125rem/1 var(--font-display);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.round__chip--pick { cursor: pointer; overflow: visible; }
+.round__chip--pick::after { content: ""; position: absolute; inset: -7px -4px; }
+.round__caret { color: var(--muted); font-size: 0.75rem; }
+
+.round__main { flex: 1 1 0; min-height: 0; gap: 0; --stage-now: var(--stage); }
+.round__main--tall { --stage-now: min(100vw - 32px, 30rem, max(var(--stage), 100vh - 396px)); }
+@supports (height: 1dvh) { .round__main--tall { --stage-now: min(100vw - 32px, 30rem, max(var(--stage), 100dvh - 396px)); } }
+.round__stage { position: relative; flex: none; height: var(--stage-now); }
+.round__stage .ptable { height: 100%; margin: 0; }
+.round__stage > .axes { width: min(100%, var(--stage-now) - 14px); margin: 0 auto; container-type: inline-size; }
+.round__stage > .axes .cell { font-size: 3.1cqw; }
+@container (max-width: 300px) { .round__stage > .axes .cell { font-size: 0; } }
+.round__facts { flex: none; padding-top: 4px; }
+.factline { min-height: 20px; color: var(--ink-2); font-size: 0.875rem; line-height: 1.3; text-align: center; text-wrap: balance; }
+.factline strong { color: var(--ink); font: 600 1.0625rem/1 var(--font-display); letter-spacing: 0.03em; }
+.factline__dot { color: var(--muted); }
+/* The words. They scroll here, inside their own zone, when they do not fit: a shadow says there is more. */
+.round__mid {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 0 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background:
+    linear-gradient(var(--bg) 40%, transparent) top / 100% 20px no-repeat local,
+    linear-gradient(transparent, var(--bg) 60%) bottom / 100% 20px no-repeat local,
+    linear-gradient(rgb(17 26 43 / 0.16), transparent) top / 100% 7px no-repeat scroll,
+    linear-gradient(transparent, rgb(17 26 43 / 0.2)) bottom / 100% 7px no-repeat scroll;
+}
+.round__mid > * { flex: none; }
+.round__foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 6px 0 10px; }
+.round .actions { gap: 8px; }
+.round .actions--next { position: static; padding: 0; background: none; }
+.round .ask { font-size: 1.125rem; line-height: 1.3; }
+.round .reads { font-size: 0.875rem; }
+.round .banner { font-size: 0.8125rem; }
+
+/* Answers are all one kind of button. Blue is kept for the button that goes on. */
+.round .choice {
+  min-height: 56px;
+  padding-inline: 6px;
+  border-color: color-mix(in srgb, var(--ink) 30%, var(--line));
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.round .choice:disabled { box-shadow: none; text-decoration: line-through; }
+.round .actions--stack .choice { min-height: 48px; padding: 6px 12px; font-size: 1.0625rem; line-height: 1.2; white-space: normal; }
+.actions--grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.actions--per3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.actions--per5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.round .actions--row .choice { min-width: 0; }
+.round .actions--grid .choice { min-height: 46px; padding: 0 2px; font-size: 1.125rem; }
+
+/* After the answer: the buttons marked where they were, then Next. */
+.marks { display: flex; gap: 8px; }
+.marks--list { flex-direction: column; gap: 6px; }
+.mark {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 3px 6px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  font: 700 1.0625rem/1.15 var(--font-display);
+  letter-spacing: 0.02em;
+}
+.mark.is-right { border-color: var(--good); background: var(--good-soft); color: var(--good-ink); }
+.mark.is-wrong { border-color: var(--bad); background: var(--bad-soft); color: var(--bad-ink); }
+.mark.is-wrong .mark__label { text-decoration: line-through; }
+.mark.is-dim { border-style: dashed; color: var(--muted); }
+.mark__icon { flex: none; display: grid; }
+.mark__icon svg { width: 16px; height: 16px; }
+.marks--list .mark { flex: none; justify-content: flex-start; padding: 5px 10px; font: 500 0.9375rem/1.25 var(--font-body); letter-spacing: 0; }
+
+.round .feedback { display: grid; gap: 6px; align-content: start; min-height: 0; }
+.round .verdict { font: 700 1.25rem/1.15 var(--font-display); letter-spacing: 0.01em; }
+.round .feedback__rule { font-size: 0.9375rem; line-height: 1.4; color: var(--ink); }
+.round .feedback__you { color: var(--muted); font-size: 0.875rem; font-weight: 400; }
+.round .feedback__note { font-size: 0.875rem; padding: 6px 10px; }
+.disclose {
+  position: relative;
+  justify-self: start;
+  min-height: 32px;
+  margin-top: 2px;
+  padding: 0 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 600 0.875rem/1 var(--font-display);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.disclose::after { content: ""; position: absolute; inset: -6px; }
+.round__more { display: grid; gap: 10px; }
+.round__stage.is-covered > :not(.round__more) { visibility: hidden; }
+.round__stage > .round__more { position: absolute; inset: 0; z-index: 5; align-content: center; overflow-y: auto; background: var(--bg); }
+
+/* The one small chart for feedback. */
+.axes { display: grid; grid-template-columns: 0.75rem minmax(0, 1fr); grid-template-rows: 0.75rem auto; gap: 2px; width: 100%; }
+.axes__top { grid-column: 2; display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 2px; }
+.axes__side { grid-row: 2; display: grid; grid-template-rows: repeat(13, minmax(0, 1fr)); gap: 2px; }
+.axes__top span, .axes__side span { display: grid; place-items: center; color: var(--muted); font: 600 0.625rem/1 var(--font-display); }
+.axes > .grid { grid-column: 2; grid-row: 2; }
+.mini { display: grid; grid-template-columns: minmax(0, var(--mini, 150px)) minmax(0, 1fr); gap: 12px; align-items: center; }
+.mini .axes, .mini .axes__top, .mini .axes__side { gap: 1px; }
+.round__stage > .round__more .mini { grid-template-columns: minmax(0, calc(var(--stage-now) - 12px)) minmax(0, 1fr); }
+.mini__key { display: grid; gap: 6px; min-width: 0; }
+.mini__title { color: var(--ink-2); font-size: 0.8125rem; }
+.mini__hand { display: flex; align-items: center; gap: 6px; font: 600 1.0625rem/1 var(--font-display); letter-spacing: 0.02em; }
+.mini .legend { flex-direction: column; gap: 4px; }
+.mini .legend li { align-items: flex-start; }
+.mini .legend__swatch { margin-top: 2px; }
+.legend__swatch.is-off { background: var(--cell); }
+
+/* A question with no table sits in a card of the table's size. */
+.pcardbox {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 10px;
+  padding: 16px 20px;
+  border-radius: 22px;
+  background: radial-gradient(120% 90% at 50% 0%, var(--felt-hi), var(--felt) 70%);
+  color: var(--felt-ink);
+  text-align: center;
+}
+.pcardbox__q { font: 600 1.5rem/1.2 var(--font-display); letter-spacing: 0.01em; text-wrap: balance; }
+
+/* A sheet over the frame: leaving a round, choosing what to practise. */
+.round__sheet { position: absolute; inset: 0; z-index: 20; display: flex; align-items: flex-end; padding: 12px; background: rgb(4 12 28 / 0.5); }
+.sheet { width: 100%; max-height: 100%; display: grid; gap: 10px; padding: 16px; border-radius: 18px; background: var(--surface); box-shadow: 0 10px 30px rgb(4 12 28 / 0.35); overflow-y: auto; }
+.sheet__title { font: 700 1.375rem/1.1 var(--font-display); }
+.sheet__text { color: var(--ink-2); }
+.sheet__options { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.sheet__opt { min-height: 46px; padding: 4px 8px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: 600 1rem/1.1 var(--font-display); letter-spacing: 0.03em; cursor: pointer; }
+.sheet__opt.is-on { border-color: var(--accent); background: var(--accent-soft); }
+
+/* The end of a round, on one screen. */
+.round__main--summary .round__mid { gap: 12px; padding-top: 4px; }
+.result__score span { font-size: 1.75rem; }
+.result__line--pass { display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: var(--good-ink); font-weight: 600; }
+.result__tick { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--good); color: #ffffff; }
+.result__tick svg { width: 12px; height: 12px; }
+.result__leak { margin-top: 6px; font-weight: 600; }
+.result__clean { color: var(--ink-2); text-align: center; }
+.result__carry { text-align: center; }
+.missed { border-block: 1px solid var(--line); }
+.missed > summary { display: flex; align-items: center; justify-content: space-between; min-height: 48px; font: 600 1.1875rem/1 var(--font-display); letter-spacing: 0.01em; cursor: pointer; list-style: none; }
+.missed > summary::-webkit-details-marker, .misses summary::-webkit-details-marker { display: none; }
+.missed__hint { color: var(--accent); font: 600 0.875rem/1 var(--font-display); letter-spacing: 0.04em; }
+.missed[open] > summary .missed__hint { font-size: 0; }
+.missed[open] > summary .missed__hint::after { content: "Hide"; font-size: 0.875rem; }
+.missed .misses li { padding: 0; gap: 0; }
+.misses summary { min-height: 44px; padding: 6px 0; flex-wrap: wrap; row-gap: 4px; cursor: pointer; list-style: none; }
+.misses__play { font-weight: 600; }
+.misses summary::after { content: "Why"; margin-left: auto; color: var(--muted); font-size: 0.8125rem; }
+.misses details[open] summary::after { content: ""; }
+.missed .misses__rule { padding-bottom: 10px; }
+.menu--next { margin-top: 0; }
+.menu--next .menu__item { min-height: 52px; padding: 6px 0; }
+.menu--next .menu__title { color: var(--accent); }
+
+/* Lessons in the frame. */
+.round--guide .round__mid { padding-top: 8px; }
+.guide__body { align-content: start; gap: 10px; }
+.round--guide .guide__head { font-size: 1.375rem; }
+.round--guide .guide__text { font-size: 1rem; line-height: 1.45; }
+.guide__q { display: grid; gap: 8px; }
+.guide__q .ask { text-align: left; }
+.ask--asked { color: var(--muted); font-size: 0.9375rem !important; font-weight: 500; }
+.guide__q .verdict:not(:first-child) { align-items: flex-start; }
+.round--guide .callout { padding: 8px 12px; font-size: 0.9375rem; }
+.round--guide .guide__play { padding: 8px 12px; }
+.round--guide .guide__next { font-size: 0.9375rem; }
+
+/* A reference chart: the folds are blank and near the background, so the shape of the range is what is seen. */
+.grid--study .cell.is-off { background: color-mix(in srgb, var(--cell) 42%, var(--bg)); color: transparent; }
+.grid--study .cell.is-off.is-focus { color: var(--ink); }
+/* Optional hands: one pattern, laid over whatever colour the action has. */
+.cell.is-optional, .legend__swatch.is-optional {
+  outline: none;
+  background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.5) 0 1.5px, rgb(4 12 28 / 0.22) 1.5px 2.5px, transparent 2.5px 7px);
+}
+.grid--mini .cell.is-off { background: var(--cell); }
+
+@media (max-height: 600px) { .round .choice { min-height: 50px; } .round__foot { padding-bottom: 6px; } }
+/* Home fits one screen at 390x800: tighter rows and gaps than the other pages. */
+.page--home { gap: 12px; }
+.frame:has(.page--home) { gap: 8px; }
+.frame:has(.page--home) .bar__title--home { padding-top: 2px; }
+.page--home .menu--compact .menu__item { min-height: 42px; padding: 4px 0; }
+.frame--tabs { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+.crow__stat--line { text-align: left; margin-top: 2px; }
+/* A short screen: the marked answers and Next give a little height back to the reason. */
+@media (max-height: 680px) { .mark { min-height: 32px; } .round .actions--next .btn { min-height: 50px; } .round__mid { padding-top: 8px; gap: 6px; } .round .feedback { gap: 5px; } }

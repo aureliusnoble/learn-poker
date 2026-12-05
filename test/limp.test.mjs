@@ -33,10 +33,10 @@ test('every hand sits in exactly one tier', () => {
   assert.deepEqual(sorted(set(data.LIMP_ONLY)), sorted([...over].filter((h) => !optional.has(h))));
   // The chart the cheat sheet and "Your misses" draw has the same four tiers, with nothing claimed twice.
   const sizes = LIMP_CHART.categories.map((c) => c.hands.size);
-  assert.deepEqual(sizes, [18, 6, 23, 6]);
+  assert.deepEqual(sizes, [18, 29, 6]);
   assert.equal(LIMP_CHART.hands.size, 53);
   assert.deepEqual(LIMP_CHART.categories.map((c) => c.shorthand),
-    [data.ISO.default, data.ISO.strongerOptional, data.ISO.otherOptional, data.LIMP_ONLY].map((tokens) => tokens.join(', ')));
+    [data.ISO.default, data.ISO.optional, data.LIMP_ONLY].map((tokens) => tokens.join(', ')));
   assert.equal(tierRule('KTs'), tierRule('T9s'));
   assert.notEqual(tierRule('KTs'), tierRule('K9s'));
   assert.equal(tierRule('72o'), 'Fold.');
@@ -121,7 +121,7 @@ test('a short stack has one rule in the drill, the written spots and the facts',
   }
   const step = lessons.flatMap((l) => l.steps).find((x) => x.head === 'A short stack limps');
   assert.equal(readSpot(step.spot).effective, 24);
-  assert.ok(step.text.join(' ').includes('24bb') && step.text.join(' ').includes('30bb or less'));
+  assert.ok(JSON.stringify(step).includes('24bb') && JSON.stringify(step).includes('30bb or less'));
 });
 
 test('one size rule: the formula, and bigger only against a limper seen to call more', () => {
@@ -137,7 +137,7 @@ test('one size rule: the formula, and bigger only against a limper seen to call 
   const big = data.SPOTS.find((s) => s.id === 'iso-size-big');
   assert.match(big.question, /seen this limper call raises of up to 6bb/);
   assert.deepEqual(big.correct, ['six']);
-  assert.match(big.wrong.four, /a limper you know nothing about/);
+  assert.match(big.wrong.four, /with no read on the limper/);
   // The cheat sheet, the tricks and the facts state the same condition.
   const sheet = JSON.stringify(data.CHEAT);
   assert.ok(!/As big as still gets called/.test(sheet));
@@ -168,7 +168,7 @@ test('a read given as numbers is read the way the lesson teaches', () => {
   assert.equal(limperKind({ reads: { UTG: 'station' } }, 'UTG'), 'station');
   const a = adviseLimped(one('ATs', { stats: { UTG: [44, 5] } }));
   assert.deepEqual(a.correct, ['limp']);
-  assert.match(a.why, /^A player who plays 44% of hands is weak-loose: a calling station\./);
+  assert.match(a.why, /^A player who plays 44% of hands calls a lot\./);
 });
 
 test('a fold names where the playable hands stop', () => {
@@ -278,7 +278,7 @@ test('the lessons teach what the drills and the facts ask', () => {
   assert.match(reads, /77, ATs, KTs, QTs, JTs, T9s/);
   assert.match(reads, /This app draws the line at the six/);
   for (const lesson of lessons) {
-    assert.ok(lesson.steps.length >= 6 && lesson.steps.length <= 10, lesson.id);
+    assert.ok(lesson.steps.length >= 6 && lesson.steps.length <= 16, lesson.id);
     // Each lesson opens the drill on its own set, under the drill's own name.
     assert.equal(lesson.practice.route, 'limp-drill');
     assert.equal(lesson.practice.label, TITLES.drill);

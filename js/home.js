@@ -1,10 +1,11 @@
-// Home: what to do next, the chapters in order, then practice across them.
+// Home: one screen with one main button, today's practice. Below it, the next
+// step of the chapter being learned, and the chapters with their true standing.
 import { h, fill } from './dom.js';
 import { shell, ICON } from './components.js';
-import { today, dayStreak, storageMode, logOf } from './store.js';
-import { momentum, trendWord, asPct } from './trend.js';
-import { CHAPTERS } from './chapters.js';
-import { chapterState, standing } from './chapter.js';
+import { today, dayStreak, storageMode, resetProgress } from './store.js';
+import { CHAPTERS, chapterState, currentChapter, pathOf } from './chapters.js';
+import { chapterRow } from './chapter.js';
+import { plan, planWords, nextDue } from './today.js';
 import { installCard } from './install.js';
 
 const STORAGE_NOTE = {
@@ -13,79 +14,98 @@ const STORAGE_NOTE = {
   none: 'This browser is blocking storage, so progress lasts only until you close the page.',
 };
 
-function link({ route, title, text, stat }) {
-  return h('a', { class: 'menu__item', href: `#${route}` },
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** When the next review falls due, in words: 'tomorrow, 14 items'. */
+function nextDueWords(next) {
+  if (!next) return '';
+  const when = next.inDays === 1 ? 'tomorrow' : `in ${next.inDays} days`;
+  return `Next review: ${when}, ${plural(next.n, 'item')}.`;
+}
+
+/** The one card that says what to do now. */
+function todayCard(p) {
+  if (p.kind === 'start') {
+    const first = pathOf(CHAPTERS[0])[0];
+    return h('section', { class: 'hero' },
+      h('p', { class: 'eyebrow' }, 'Start here'),
+      h('h2', { class: 'hero__title' }, `Lesson 1: ${first.title}`),
+      h('p', { class: 'hero__text' }, 'A few minutes at the table. Its questions then come back here each day, until you know them.'),
+      h('a', { class: 'btn btn--primary btn--wide', href: `#${first.href}` }, 'Start the lesson'));
+  }
+  if (p.kind === 'done') {
+    return h('section', { class: 'hero hero--rest' },
+      h('p', { class: 'eyebrow' }, 'Today’s practice'),
+      h('h2', { class: 'hero__title' }, 'Done for today'),
+      h('p', { class: 'hero__text' }, `Nothing is due. ${nextDueWords(nextDue())}`.trim()),
+      h('a', { class: 'btn btn--quiet btn--wide', href: '#today' }, `Practise anyway: ${plural(p.total, 'question')}`));
+  }
+  const from = p.fresh && p.chapter ? ` from ${p.chapter.title}` : '';
+  return h('section', { class: 'hero' },
+    h('p', { class: 'eyebrow' }, 'Today’s practice'),
+    h('h2', { class: 'hero__title' }, plural(p.total, 'question')),
+    h('p', { class: 'hero__text' }, `${planWords(p)}${p.more ? '' : from}.`),
+    h('a', { class: 'btn btn--primary btn--wide', href: '#today' }, 'Practise'));
+}
+
+/** The next step on the path of the chapter being learned. */
+function continueRow(chapter) {
+  const state = chapterState(chapter);
+  const step = state.next;
+  if (!step) return null;
+  const at = state.steps.findIndex((s) => s.step === step) + 1;
+  return h('a', { class: 'nextcard', href: `#${step.href}` },
     h('span', { class: 'menu__text' },
-      h('span', { class: 'menu__title' }, title),
-      h('span', { class: 'menu__sub' }, text)),
-    stat ? h('span', { class: 'menu__stat' }, stat) : null,
+      h('span', { class: 'eyebrow' }, 'Continue learning'),
+      h('span', { class: 'menu__title' }, `${step.kind === 'lesson' ? 'Lesson' : 'Drill'}: ${step.title}`),
+      h('span', { class: 'menu__sub' }, `${chapter.title} · step ${at} of ${state.steps.length}`)),
     h('span', { class: 'menu__go', html: ICON.go }));
 }
 
 export function home(root) {
   const main = shell(root, { title: 'Learn Poker' });
+  main.classList.add('page--home');
   const day = today();
   const streak = dayStreak();
-  const lede = day.n
-    ? `${day.n} ${day.n === 1 ? 'answer' : 'answers'} today${streak > 1 ? ` · ${streak} days running` : ''}`
-    : streak > 0 ? `${streak} ${streak === 1 ? 'day' : 'days'} running. Keep it going today.`
-    : 'Pre-flop poker, learned at the table.';
-
-  const sim = momentum(logOf('sim/all'));
-  const overall = trendWord(momentum(logOf('all')).delta);
-  // The chapter to carry on with: the first one with something still to do.
-  const states = CHAPTERS.map(chapterState);
-  const at = states.findIndex((s) => s.next);
-  const current = at < 0 ? null : CHAPTERS[at];
-  const next = at < 0 ? null : states[at].next;
-  const begun = states.some((s) => s.started);
+  const p = plan();
+  const current = currentChapter();
+  const lede = [
+    day.n ? `${plural(day.n, 'answer')} today` : null,
+    streak > 1 ? `${streak} days running` : null,
+  ].filter(Boolean).join(' · ') || 'Pre-flop poker, learned at the table.';
 
   fill(main,
-    h('p', { class: 'lede' }, lede),
-
-    // One card says what to do now.
-    current
-      ? h('section', { class: 'hero' },
-        h('p', { class: 'eyebrow' }, begun ? 'Carry on' : 'Start here'),
-        h('h2', { class: 'hero__title' }, `${current.number}. ${current.title}`),
-        h('p', { class: 'hero__text' }, next.kind === 'lesson' ? `Lesson: ${next.title}. ${next.blurb}` : `Drill: ${next.title}. ${next.text}.`),
-        h('a', { class: 'btn btn--primary btn--wide', href: `#${next.route}` }, next.kind === 'lesson' ? 'Open the lesson' : 'Practise'))
-      : h('section', { class: 'hero' },
-        h('p', { class: 'eyebrow' }, 'All seven chapters done'),
-        h('h2', { class: 'hero__title' }, 'Pre-flop simulator'),
-        h('p', { class: 'hero__text' }, 'Keep them sharp: hands from every chapter at one table.'),
-        h('a', { class: 'btn btn--primary btn--wide', href: '#play' }, 'Play')),
-
+    h('p', { class: 'lede home__top' }, h('span', null, lede), h('a', { class: 'home__about', href: '#about' }, 'About')),
+    todayCard(p),
+    p.kind !== 'start' && current ? continueRow(current) : null,
     h('section', { class: 'block' },
       h('h2', { class: 'h2' }, 'Chapters'),
-      h('p', { class: 'hint' }, 'Each one has lessons at the table, then drills. They build on each other, so work from the top.'),
-      h('nav', { class: 'menu', 'aria-label': 'Chapters' }, CHAPTERS.map((c, i) =>
-        h('a', { class: c === current ? 'menu__item menu__item--main' : 'menu__item', href: `#${c.route}` },
-          h('span', { class: 'menu__num' }, String(c.number)),
-          h('span', { class: 'menu__text' },
-            h('span', { class: 'menu__title' }, c.title),
-            h('span', { class: 'menu__sub' }, c.blurb)),
-          h('span', { class: 'menu__stat' }, standing(c)),
-          states[i].started && !states[i].next
-            ? h('span', { class: 'menu__done' }, h('span', { html: ICON.check }), h('span', { class: 'sr' }, 'Done'))
-            : null,
-          h('span', { class: 'menu__go', html: ICON.go }))))),
-
-    h('section', { class: 'block' },
-      h('h2', { class: 'h2' }, 'Mixed practice'),
-      h('p', { class: 'hint' }, 'For once you have a few chapters behind you.'),
-      h('nav', { class: 'menu', 'aria-label': 'Mixed practice' },
-        link({ route: 'play', title: 'Pre-flop simulator', text: 'Whole hands from the chapters you have learned, marked against the book', stat: sim.now == null ? '' : asPct(sim.now) }),
-        link({ route: 'sizes', title: 'Size the raise', text: 'Raises over limpers, 3-bets and 4-bets' }),
-        link({ route: 'facts', title: 'Quick facts', text: 'The numbers and rules to know by heart' }))),
-
-    h('section', { class: 'block' },
-      h('h2', { class: 'h2' }, 'How you are doing'),
-      h('nav', { class: 'menu', 'aria-label': 'How you are doing' },
-        link({ route: 'trends', title: 'Progress over time', text: 'Your score on each exercise, round by round', stat: overall ? overall.text : '' }),
-        link({ route: 'report', title: 'Simulator report', text: 'Where you leave the book: by situation, seat and kind of mistake' }))),
-
-    installCard(),
-    h('p', { class: 'footnote' }, STORAGE_NOTE[storageMode()]),
+      h('nav', { class: 'menu menu--compact', 'aria-label': 'Chapters' }, CHAPTERS.map((c) => chapterRow(c, { current: c === current })))),
   );
+}
+
+/** About: where progress is kept, installing the app, and starting again. */
+export function aboutPage(root) {
+  const main = shell(root, { title: 'About', back: 'home' });
+  let confirming = false;
+  function draw() {
+    fill(main,
+      h('p', { class: 'lede' }, 'Learn Poker teaches pre-flop play from one book: short lessons at the table, then drills that bring each hand back until you know it.'),
+      h('section', { class: 'block' },
+        h('h2', { class: 'h2' }, 'How practice is timed'),
+        h('p', { class: 'hint' }, 'A hand you get right comes back after 1 day, then 3, 7, 16 and 35. A miss sends it back to the next day. A hand is known once you have it right on two separate days.')),
+      h('section', { class: 'block' },
+        h('h2', { class: 'h2' }, 'Your progress'),
+        h('p', { class: 'hint' }, STORAGE_NOTE[storageMode()])),
+      installCard(),
+      h('section', { class: 'block block--reset' },
+        confirming
+          ? h('div', { class: 'confirm' },
+            h('p', null, 'Erase all progress, in every chapter?'),
+            h('div', { class: 'actions' },
+              h('button', { type: 'button', class: 'btn btn--quiet', onclick: () => { confirming = false; draw(); } }, 'Keep it'),
+              h('button', { type: 'button', class: 'btn btn--danger', onclick: () => { resetProgress(); confirming = false; draw(); } }, 'Erase')))
+          : h('button', { type: 'button', class: 'linkbtn', onclick: () => { confirming = true; draw(); } }, 'Reset all progress')));
+  }
+  draw();
 }

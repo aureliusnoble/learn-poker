@@ -1,6 +1,6 @@
 // Opening ranges: what to ask next, and how well each seat is known.
 import {
-  POS, POSITIONS, SEAT_IDS, ALL_HANDS, LADDER, NOTE_ROWS, RANKS, explain, rowHands, rowOf, cellOf, firstSeat, OPEN_SIZE_BB,
+  POS, POSITIONS, SEAT_IDS, ALL_HANDS, LADDER, NOTE_ROWS, RANKS, explain, rowHands, rowOf, cellOf, firstSeat, OPEN_SIZE_BB, rowNoun, rowRule, atSeat,
 } from '../ranges.js';
 import { HOOKS } from '../data/preflop-ranges.js';
 import { stat, bucketOf, logOf } from '../store.js';
@@ -136,6 +136,35 @@ export function pickRow(seats, avoid = []) {
   // A row the seat does not open at all is worth asking, but less often.
   return weightedPick(fresh.length ? fresh : all,
     (it) => boxWeight(edgeStat(it.seat, it.row)) * (POS[it.seat].rows[it.row].lowest ? 1 : 0.5));
+}
+
+/**
+ * The lowest-hand question for one row at one seat, as a spot for the shared drill.
+ * Going below the lowest hand is opening too many hands; stopping above it, too few.
+ */
+export function edgeSpot(seat, row, chart = null) {
+  const pos = POS[seat];
+  if (!pos || !pos.rows[row]) return null;
+  const all = rowHands(row);
+  const low = pos.rows[row].lowest;
+  const at = low ? all.indexOf(low) : -1;
+  const options = [...all.map((hand) => ({ id: hand, label: hand })), ...(row === 'pairs' ? [] : [{ id: 'none', label: 'None' }])];
+  const leaks = {};
+  all.forEach((hand, i) => { if (hand !== low) leaks[hand] = i > at ? 'loose' : 'tight'; });
+  if (low) leaks.none = 'tight';
+  return {
+    topic: TOPIC,
+    bucket: 'edges',
+    key: `${seat}:${row}`,
+    title: `${seat}: lowest ${rowNoun(row)}`,
+    question: `What is the lowest ${rowNoun(row)} you open ${atSeat(seat, false)}?`,
+    options,
+    correct: [low || 'none'],
+    shuffle: false,
+    leaks,
+    why: rowRule(seat, row) + (pos.sameAs ? " The small blind uses the cutoff's hands." : ''),
+    lens: chart ? { chart, hand: low || all[0] } : null,
+  };
 }
 
 /**

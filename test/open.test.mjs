@@ -8,7 +8,7 @@ import {
   POS, POSITIONS, LADDER, ALL_HANDS, NOTE_ROWS, ROW_KEYS, expand, explain, rowRule, rowLabel, rowHands, rowOf, rowGap,
   additions, firstSeat,
 } from '../js/ranges.js';
-import { HOOKS, FACTS, SHARE_WORDS, OPEN_SIZE_BB } from '../js/data/preflop-ranges.js';
+import { HOOKS, FACTS, SHARE_WORDS, OPEN_SIZE_BB, SEAT_CODES } from '../js/data/preflop-ranges.js';
 import lessons from '../js/data/lessons/open.js';
 import { CHAPTERS } from '../js/chapters.js';
 import {
@@ -145,12 +145,18 @@ test('the quick facts are the facts', () => {
   }
 });
 
-test('two lessons, each short, each ending in a question, each leading to its drill', () => {
-  assert.deepEqual(lessons.map((l) => l.title), ['Your first raise', 'Reading the chart']);
-  assert.deepEqual(lessons.map((l) => l.practice.route), ['open-drill', 'open-edges']);
+test('six lessons, one seat at a time, each ending in a question, each leading to its drill', () => {
+  // Under the gun first (two short lessons), then one lesson for each later seat.
+  assert.deepEqual(lessons.map((l) => l.id), ['open-first', 'open-chart', 'open-mp', 'open-co', 'open-btn', 'open-sb']);
+  assert.deepEqual(lessons.map((l) => l.practice.route), ['open-drill', 'open-edges', 'open-drill', 'open-drill', 'open-drill', 'open-drill']);
+  assert.deepEqual(lessons.map((l) => l.practice.params.filter), ['UTG', 'UTG', 'MP', 'CO', 'BTN', 'SB']);
+  // Each seat's lesson states that seat's code.
+  for (const [id, seat] of [['open-first', 'UTG'], ['open-mp', 'MP'], ['open-co', 'CO'], ['open-btn', 'BTN']]) {
+    assert.ok(JSON.stringify(lessons.find((l) => l.id === id).steps).includes(SEAT_CODES[seat]), id);
+  }
   for (const lesson of lessons) {
     assert.equal(lesson.chapter, 'open');
-    assert.ok(lesson.steps.length >= 6 && lesson.steps.length <= 10, `${lesson.id}: ${lesson.steps.length} steps`);
+    assert.ok(lesson.steps.length >= 5 && lesson.steps.length <= 16, `${lesson.id}: ${lesson.steps.length} steps`);
     assert.ok(lesson.steps.at(-1).ask, `${lesson.id} ends on a question`);
     // The button at the end names the drill by its title on the chapter page.
     const drill = chapter.drills.find((d) => d.route === lesson.practice.route);
@@ -178,31 +184,27 @@ test('two lessons, each short, each ending in a question, each leading to its dr
 });
 
 test('the lessons teach the chart, the notation, pairs and the lowest hand', () => {
-  const [first, chart] = lessons;
+  const [first, chart, mp] = lessons;
   const all = (lesson) => lessonStrings(lesson).map(([, text]) => text).join('\n');
   // "Open" is defined once, as being the first to raise, and so is "lowest hand".
   assert.match(all(first), /Being the first to raise is called \*\*opening\*\*/);
   assert.equal(all(first).match(/\*\*lowest hand\*\*/g).length, 1);
-  assert.match(all(first), /Raise to 3 big blinds every time, whatever you hold\. Chapter 7 adds one exception\./);
-  assert.match(all(first), /Suited kings: KJ, KT, K9 for the first three seats, then a jump to K7 on the button\./);
+  assert.match(all(first), /Raise to 3bb every time, whatever you hold\. Chapter 7 adds one exception\./);
   assert.match(all(first), /\*\*pocket pair\*\*/);
   assert.match(all(chart), /\*\*row\*\*/);
   assert.match(all(chart), /\*\*range\*\*/);
-  assert.match(all(chart), /\*\*K9s\+\*\*/);
   assert.ok(chart.steps.filter((s) => s.chart).length >= 5, 'the chart is shown, not described');
 
-  // What the words say about each seat is what the ranges say.
+  // What the words say about the first seat is what the ranges say.
   const rows = (lesson, head) => Object.fromEntries(lesson.steps.find((s) => s.head === head).rows);
-  assert.deepEqual(rows(first, 'Remember one hand for each seat'),
-    { 'Under the gun': 'KJ suited', 'Middle position': 'KT suited', Cutoff: 'K9 suited', Button: 'K7 suited' });
+  assert.deepEqual(rows(first, 'Four hands to remember'),
+    { Pairs: 'Sixes', 'Suited aces': 'AT suited', 'Offsuit aces': 'AJ offsuit', 'Suited kings': 'KJ suited' });
+  assert.deepEqual(['pairs', 'As', 'Ao', 'Ks'].map((key) => low('UTG', key)), ['66', 'ATs', 'AJo', 'KJs']);
   assert.deepEqual(LADDER.map((id) => low(id, 'Ks')), ['KJs', 'KTs', 'K9s', 'K7s']);
-  assert.deepEqual(rows(chart, 'A whole seat on one chart'),
-    { Pairs: POS.UTG.rows.pairs.label, 'Suited aces': POS.UTG.rows.As.label, 'Offsuit aces': POS.UTG.rows.Ao.label, 'Suited kings': POS.UTG.rows.Ks.label, 'Single hands': 'KQo, JTs' });
   assert.deepEqual(NOTE_ROWS.filter((key) => POS.UTG.rows[key].single).map((key) => low('UTG', key)), ['KQo', 'JTs']);
   assert.equal(additions('UTG', 'MP').length, 7);
-  assert.match(all(chart), /the 7 hands middle position adds/);
+  assert.match(all(mp), /the 7 hands middle position adds/);
   assert.equal(low('CO', 'Ko'), 'KTo');
-  assert.equal(low('UTG', 'As'), 'ATs');
   assert.deepEqual(expand('K7s+'), ['KQs', 'KJs', 'KTs', 'K9s', 'K8s', 'K7s']);
   // Hand names are spelled out in the prose: no bare code like "K9s" outside the chart lesson.
   for (const [where, text] of lessonStrings(first)) assert.ok(!/\b[AKQJT2-9]{2}[so]\b/.test(text), `${where}: ${text}`);
@@ -216,7 +218,8 @@ test('the drills come in the order to work through them', () => {
   assert.ok(source('js/preflop/edges.js').includes("title: 'Lowest hand'"));
   assert.ok(source('js/preflop/paint.js').includes("title: 'One seat later'") && source('js/preflop/paint.js').includes("title: 'Paint the range'"));
   assert.ok(source('js/preflop/learn.js').includes("title: 'Cheat sheet'"));
-  assert.ok(source('js/preflop/progress.js').includes("title: 'Your misses'"));
+  // The chapter's detail is opened from the Progress page, under the chapter's own name.
+  assert.ok(source('js/preflop/progress.js').includes("title: 'Opening ranges', back: 'progress'"));
 });
 
 test('Raise or fold asks borderline hands, not obvious ones', () => {

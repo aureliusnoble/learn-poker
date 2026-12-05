@@ -1,8 +1,8 @@
 // Pieces the opening-range pages share: a labelled filter, the chart with rank
 // letters round it, the chart with one hand marked, and the end-of-round notes.
 import { h } from '../dom.js';
-import { segmented, rangeGrid, legend } from '../components.js';
-import { POS, RANKS, rowOf, rowHands, rowNoun, describeHand, atSeat } from '../ranges.js';
+import { segmented, miniChart } from '../components.js';
+import { POS, RANKS, rowOf, rowHands, rowNoun, atSeat } from '../ranges.js';
 
 /** A one-of-many switch with a word in front that says what it chooses. */
 export function filterRow(label, options, value, onChange) {
@@ -33,17 +33,15 @@ export function handMap(seatId, hand) {
   const key = rowOf(hand);
   const row = new Set(rowHands(key));
   const folded = [...row].some((cell) => !pos.hands.has(cell));
-  const grid = rangeGrid({ labels: false, variant: 'grid--mini' });
-  grid.paint((cell) => `${pos.hands.has(cell) ? 'is-in' : row.has(cell) ? 'is-row' : ''} ${cell === hand ? 'is-focus' : ''}`);
-  grid.el.setAttribute('role', 'img');
-  grid.el.setAttribute('aria-label', `The hands you open ${atSeat(seatId, false)}, with ${describeHand(hand)} marked`);
-  return h('div', { class: 'olens' },
-    withRanks(grid.el),
-    legend([
-      { cls: 'is-in', label: `You open these ${atSeat(seatId, false)}` },
-      folded ? { cls: 'is-row', label: `${key === 'pairs' ? 'Pairs' : `Other ${rowNoun(key, true)}`}: you fold these` } : null,
-      { cls: 'is-ring', label: describeHand(hand) },
-    ].filter(Boolean)));
+  return miniChart({
+    classOf: (cell) => (pos.hands.has(cell) ? 'is-in' : row.has(cell) ? 'is-row' : ''),
+    focus: hand,
+    label: `The hands you open ${atSeat(seatId, false)}`,
+    legend: [
+      { cls: 'is-in', label: 'Raise' },
+      folded ? { cls: 'is-row', label: `${key === 'pairs' ? 'Pairs' : `Other ${rowNoun(key, true)}`}: fold` } : { cls: 'is-off', label: 'Fold' },
+    ],
+  });
 }
 
 /** A way to remember, set off from the rule above it. */

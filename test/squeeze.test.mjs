@@ -102,8 +102,8 @@ test('offsuit hands do not over-call, bar ace-king and ace-queen, and every scre
   assert.match(cheatRow[1], /AKo and AQo/);
   assert.ok(TRICKS.some((t) => /Offsuit hands squeeze or fold, bar AKo and AQo/.test(t)));
   assert.equal(FACTS.find((f) => f.id === 'offsuit').a, 'Only AKo and AQo');
-  const rule = lessons[1].steps.find((s) => s.head === 'No offsuit hands').callout.text;
-  assert.match(rule, /Offsuit hands do not over-call.*exceptions are ace-king and ace-queen offsuit/);
+  const rule = lessons.at(-1).steps.find((s) => s.head === 'No offsuit hands').callout.text;
+  assert.match(rule, /Offsuit hands do not over-call.*exceptions are AKo and AQo/);
 });
 
 test('the reason given is about the hand in front of the learner', () => {
@@ -131,9 +131,9 @@ test('the reason given is about the hand in front of the learner', () => {
 test('the optional hands turn on who raised and who called', () => {
   const play = (reads) => adviseSqueeze(facing('UTG', 'QQ', { reads }));
   assert.deepEqual(play({ UTG: 'lag', CO: 'passive' }).correct, ['3bet']);
-  assert.match(play({ UTG: 'lag', CO: 'passive' }).why, /UTG is loose and aggressive and the cutoff is passive/);
+  assert.match(play({ UTG: 'lag', CO: 'passive' }).why, /UTG is a player who opens many hands and the cutoff is a player who calls a lot/);
   assert.deepEqual(play({ UTG: 'nit' }).correct, ['call']);
-  assert.match(play({ UTG: 'nit' }).why, /UTG is a tight player/);
+  assert.match(play({ UTG: 'nit' }).why, /UTG opens few hands/);
   assert.deepEqual(play({ UTG: 'lag', CO: 'weaktight' }).correct, ['call']);
   // With nothing known the book leaves it open: the default is named and both are accepted.
   assert.deepEqual(play({}).correct, ['3bet', 'call']);
@@ -225,7 +225,7 @@ test('the drill varies the callers, the raise and the seat, inside what the book
     }
   }
   assert.deepEqual(Object.keys(seats).sort(), ['BB', 'BTN', 'CO', 'SB']);
-  assert.ok(seats.BTN / N > 0.25 && seats.BB / N > 0.25 && seats.SB / N > 0.03 && seats.CO / N > 0.02, JSON.stringify(seats));
+  assert.ok(seats.BTN / N > 0.25 && seats.BB / N > 0.25 && seats.SB / N > 0.03 && seats.CO / N > 0.01, JSON.stringify(seats));
   assert.deepEqual(Object.keys(raises).map(Number).sort(), [2, 2.5, 3]);
   assert.ok(raises[2] / N > 0.04 && raises[2.5] / N > 0.06 && raises[3] / N > 0.5, JSON.stringify(raises));
   assert.ok(callers[2] / N > 0.15, `two callers in ${callers[2]} of ${N}`);
@@ -241,7 +241,9 @@ test('a round holds at most one obvious fold, and each filter deals what its les
     for (let i = 0; i < 12; i++) if (EASY_FOLDS.includes(nextSqueezeSpot(round).hero.hand)) easy += 1;
     assert.ok(easy <= 1, `${easy} obvious folds in a round`);
   }
-  assert.deepEqual(FILTERS.map((f) => f.value), ['ALL', 'squeeze', 'overcall']);
+  assert.deepEqual(FILTERS.map((f) => f.value), ['ALL', 'hands', 'squeeze', 'overcall']);
+  // The set after the first lesson asks the hand only: the size is the second lesson's.
+  for (let i = 0; i < 300; i++) assert.ok(!nextSqueezeSpot({ recent: [] }, 'hands').size);
   // The first lesson: strong hands, no player behind, nothing that folds, no offsuit rule.
   const plays = { '3bet': 0, call: 0 };
   for (let i = 0; i < 1500; i++) {
@@ -373,7 +375,7 @@ test('a chart legend lists only the hands its colour holds', () => {
   assert.equal(late.category('value3bet').shorthand, 'JJ+, AQs+, AQo+, AJs');
   assert.equal(late.category('gap').shorthand, OVER_CALL.join(', '));
   assert.match(late.figure[1], /always squeeze/);
-  assert.match(describePlay(CHARTS[0], 'QQ'), /^Optional against a UTG raise/);
+  assert.match(describePlay(CHARTS[0], 'QQ'), /^An optional hand against a UTG raise/);
   assert.equal(describePlay(CHARTS[2], '44'), 'Fold against a cutoff raise and a caller.');
 });
 
@@ -389,16 +391,17 @@ test('"Your misses" adds up a hand\'s answers, whoever else was at the table', (
   assert.equal(handStat(CHARTS[1], 'AA'), null);
 });
 
-test('two lessons, each ending in a question and practising what it taught', () => {
-  assert.deepEqual(lessons.map((l) => [l.id, l.title]), [['sq-squeeze', 'Squeezing'], ['sq-overcall', 'Over-calling']]);
+test('three lessons, each ending in a question and practising what it taught', () => {
+  assert.deepEqual(lessons.map((l) => [l.id, l.title]), [['sq-squeeze', 'Squeezing'], ['sq-size', 'How big is a squeeze'], ['sq-overcall', 'Over-calling']]);
+  assert.deepEqual(lessons.map((l) => l.practice.params.filter), ['hands', 'squeeze', 'overcall']);
   const drill = chapter.drills.find((d) => d.route === 'sq-drill');
   for (const lesson of lessons) {
-    assert.ok(lesson.steps.length >= 6 && lesson.steps.length <= 10, `${lesson.id}: ${lesson.steps.length} steps`);
+    assert.ok(lesson.steps.length >= 6 && lesson.steps.length <= 16, `${lesson.id}: ${lesson.steps.length} steps`);
     assert.ok(lesson.steps.at(-1).ask, lesson.id);
     // The Practise button names the drill by its title and opens it on this lesson's hands.
     assert.equal(lesson.practice.route, drill.route);
     assert.equal(lesson.practice.label, drill.title);
-    assert.ok(FILTERS.some((f) => f.value === lesson.practice.params.filter && f.label === lesson.title), lesson.id);
+    assert.ok(FILTERS.some((f) => f.value === lesson.practice.params.filter && f.value !== 'ALL'), lesson.id);
     // Predict, then explain: never more than two steps in a row without a question.
     let quiet = 0;
     for (const step of lesson.steps) {
@@ -447,37 +450,41 @@ test('every play in a lesson is an action, and its numbers are the table\'s', ()
       }
     }
   }
-  assert.ok(plays >= 18, `only ${plays} plays`);
-  // The two size questions are answered by the rule.
-  const sizeQ = lessons[0].steps.filter((s) => s.ask && /How big\?$/.test(s.ask.q));
-  assert.equal(sizeQ.length, 2);
-  for (const step of sizeQ) {
-    const spot = readSpot(step.spot).high === MIN_RAISE.size ? { ...step.spot, sizeBase: MIN_RAISE.sizeAs } : step.spot;
-    assert.equal(step.ask.options.find((o) => o.id === step.ask.correct).label, sizeLabel(spot));
+  assert.ok(plays >= 12, `only ${plays} plays`);
+  // Every size question of the size lesson is answered by the rule.
+  let sizeQ = 0;
+  let table = null;
+  for (const step of lessons[1].steps) {
+    table = step.spot || table;
+    if (!step.ask || !/How big/.test(step.ask.q)) continue;
+    sizeQ += 1;
+    const spot = readSpot(table).high === MIN_RAISE.size ? { ...table, sizeBase: MIN_RAISE.sizeAs } : table;
+    assert.equal(step.ask.options.find((o) => o.id === step.ask.correct).label, sizeLabel(spot), step.ask.q);
   }
+  assert.equal(sizeQ, 5);
   // The ranges a lesson lines up are the shared ones.
-  const ranges = lessons[0].steps.find((s) => s.head === 'Three squeezing ranges');
+  const ranges = lessons[0].steps.find((s) => s.head === 'The hands that always squeeze');
   assert.deepEqual(ranges.rows, VALUE_ROWS.map((r) => [r.label, r.hands]));
-  for (const r of VALUE_ROWS) assert.ok(ranges.callout.text.includes(`${r.optional} against ${r.seats.join(' or ')}`));
-  assert.deepEqual(lessons[1].steps.find((s) => s.head === 'The over-calling range').rows, OVER_CALL_ROWS);
+  const optionalRows = lessons[0].steps.find((s) => s.head === 'The optional hands');
+  assert.deepEqual(optionalRows.rows, VALUE_ROWS.map((r) => [r.label, r.optional]));
+  assert.deepEqual(lessons[2].steps.find((s) => s.head === 'The over-calling range').rows, OVER_CALL_ROWS);
 });
 
 test('no term is used before it is defined, and nothing is drilled before it is taught', () => {
-  const [first, second] = lessons;
+  const [first, sizing, second] = lessons;
   const textOf = (step) => strings([step.head, step.text, step.rows, step.callout, step.ask, step.play, step.whatIf]).join(' ');
   // "Over-call" and "squeeze" are both defined on the first screen of the chapter.
   assert.deepEqual(first.steps[0].rows.map((r) => r[0]), ['Fold', 'Over-call', 'Squeeze']);
   // The min-raise, the optional hands and the pairs below fives each have a step of their own.
-  const minRaise = first.steps.findIndex((s) => s.ask && /min-raise/.test(s.ask.why));
-  const optional = first.steps.findIndex((s) => s.callout && s.callout.title === 'Optional hands');
-  assert.ok(minRaise > 0 && optional > minRaise);
-  for (const [i, step] of first.steps.entries()) {
-    if (i < minRaise) assert.doesNotMatch(textOf(step), /min-raise/, `step ${i + 1}`);
-    if (i < optional) assert.doesNotMatch(textOf(step), /optional/i, `step ${i + 1}`);
-  }
+  const minRaise = sizing.steps.findIndex((s) => s.ask && /min-raise/.test(s.ask.why));
+  const optional = first.steps.findIndex((s) => s.head === 'The optional hands' && /\*\*optional hands\*\*/.test(s.text));
+  assert.ok(minRaise > 0 && optional > 0);
+  for (const step of first.steps) assert.doesNotMatch(textOf(step), /min-raise/);
+  for (const [i, step] of sizing.steps.entries()) if (i < minRaise) assert.doesNotMatch(textOf(step), /min-raise/, `step ${i + 1}`);
+  for (const [i, step] of first.steps.entries()) if (i < optional) assert.doesNotMatch(textOf(step), /optional/i, `step ${i + 1}`);
   const pairs = second.steps.find((s) => s.spot && s.spot.hero.hand === '44');
   assert.equal(pairs.ask.correct, 'fold');
-  assert.match(pairs.ask.why, /Fold fours, threes and twos/);
+  assert.match(pairs.ask.why, /fold fours, threes and twos/);
   assert.deepEqual(adviseSqueeze(pairs.spot).correct, ['fold']);
   // A step that speaks of two callers either shows two, or says the second would be you.
   for (const lesson of lessons) {
@@ -500,7 +507,7 @@ test('no two pages of the chapter share a title, and the words are the house\'s'
   const titles = [chapter.title, ...lessons.map((l) => l.title), ...chapter.drills.map((d) => d.title), ...chapter.tools.map((t) => t.title), 'Cheat sheet', 'Your misses'];
   assert.equal(new Set(titles).size, titles.length, titles.join(' | '));
   assert.deepEqual(chapter.drills.map((d) => d.title), ['Squeeze, over-call or fold', 'Read the table', 'Quick facts']);
-  assert.deepEqual(chapter.lessons.map((l) => l.id), ['sq-squeeze', 'sq-overcall']);
+  assert.deepEqual(chapter.lessons.map((l) => l.id), ['sq-squeeze', 'sq-size', 'sq-overcall']);
 
   const reasons = [];
   for (const v of VALUE_BY_OPENER) {

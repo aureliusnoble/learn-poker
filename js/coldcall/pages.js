@@ -9,7 +9,7 @@ import { topicProgress } from '../topicprogress.js';
 import { TOPIC, CHARTS, explain, nextCallSpot, nextSetSum, SET_HANDS, SUM_KINDS, READ_DECK, PRACTICE_POOL } from './model.js';
 
 // The drills' names, as the chapter page lists them (see js/chapters.js).
-const TITLES = { drill: 'Call, 3-bet or fold', spots: 'Read the table', sets: 'Set-mining practice', tool: 'Set-mining calculator' };
+const TITLES = { drill: 'Call, 3-bet or fold', spots: 'Read the table', sets: 'Set mine or fold', tool: 'Set-mining calculator' };
 
 const study = { id: 'UTG', hand: null };
 let filter = 'ALL';
@@ -46,7 +46,7 @@ function chartBrowser(redraw) {
     grid.el,
     legend([
       ...chart.categories.map((c) => ({ cls: c.cls, label: c.label })),
-      { cls: 'is-blank is-optional', label: 'Dotted: call or 3-bet' },
+      { cls: 'is-blank is-optional', label: 'Optional hands: call, or 3-bet a raiser who opens many hands' },
     ]),
     told
       ? h('p', { class: 'detail callchart__told', 'aria-live': 'polite' }, handTag(study.hand), h('span', null, h('strong', null, `${told.play}. `), told.why))
@@ -54,7 +54,7 @@ function chartBrowser(redraw) {
     h('dl', { class: 'cheat__rows' },
       [
         ['3-bet', src.value3bet.join(', ')],
-        ['Call or 3-bet', src.optional3bet.join(', ')],
+        ['Optional hands', src.optional3bet.join(', ')],
         ['Call', src.callLine],
       ].map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))));
 }
@@ -165,8 +165,8 @@ export function callDrill(root, params = {}) {
     back: 'ch-coldcall',
     topic: TOPIC,
     bucket: 'hands',
-    total: 20,
-    banner: 'A player you know nothing about raises to 3bb. Everyone has 100bb.',
+    total: 12,
+    banner: 'You have no read on the raiser, who makes it 3bb. Everyone has 100bb.',
     next: nextCallSpot(() => filter),
     filter: {
       label: 'Who raised',
@@ -214,11 +214,13 @@ export function callSpots(root, params = {}) {
   });
 }
 
-// A round of twelve: five sums, each just before a hand that needs it, and all seven hands.
+// A round of twelve: all seven hands, and five decisions from the stacks alone
+// (call or fold?), each just before a hand that needs it. The two pure sums
+// (what a call needs, what breaks even) are asked in Quick facts, not here.
 export const SET_ROUND = 'shsshhshhshh';
-const SUM_ORDER = [['need'], ['enough', 'raiser'], ['even'], ['enough', 'you'], ['enough', 'deep']];
+const SUM_ORDER = [['enough', 'raiser'], ['enough', 'deep'], ['enough', 'you'], ['enough', 'deep'], ['enough', 'raiser']];
 
-/** The 15-times rule as sums, then whole hands. `params.only` deals just the ones named. */
+/** The 15-times rule: call or fold from the stacks, and whole hands. `params.only` deals just the ones named. */
 export function setDrill(root, params = {}) {
   const only = missed([...SET_HANDS, ...SUM_KINDS], params.only);
   const hands = dealer(only || SET_HANDS, 'sets');

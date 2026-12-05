@@ -22,8 +22,8 @@ export const CHARTS = CALL_CHARTS.map((c) => makeChart({
   source: c,
   categories: [
     { id: 'value3bet', label: '3-bet', tokens: c.value3bet },
-    { id: 'gap', label: 'Call: ahead', tokens: c.gap },
-    { id: 'weaker', label: 'Call: for a big pot', tokens: c.weaker },
+    { id: 'gap', label: 'Call: ahead of the raiser', tokens: c.gap },
+    { id: 'weaker', label: 'Call: behind, but can win a big pot', tokens: c.weaker },
   ],
 }));
 
@@ -89,7 +89,7 @@ export function explain(chart, hand) {
     return {
       plays: ['call', '3bet'],
       play: 'Call or 3-bet',
-      why: `${name} ${is} ahead of the hands ${who} raises. The book allows both plays: call, or 3-bet for value.`,
+      why: `${name} ${is} ahead of the hands ${who} raises. It is an optional hand: call by default, and 3-bet it for value against a raiser who opens many hands. Both plays are marked right.`,
     };
   }
   if (cat === 'gap') {
@@ -264,7 +264,7 @@ export function nextSetSum(kind = pick(['need', 'even', 'enough', 'enough', 'eno
     options: ['fold', 'call'],
     correct: [enough ? 'call' : 'fold'],
     why: enough
-      ? `A ${bb(call)} call needs ${bb(need)} to win. The smaller stack is ${whose} ${bb(short)}, so it is there. Against a player you know nothing about, call.`
+      ? `A ${bb(call)} call needs ${bb(need)} to win. The smaller stack is ${whose} ${bb(short)}, so it is there. With no read on the raiser, call.`
       : `A ${bb(call)} call needs ${bb(need)} to win. The most you can win is the smaller stack, ${whose} ${bb(short)}. Fold.`,
     math: { call, effective: short },
     // Working out which stack counts is the question, so the answer is not printed under the table.

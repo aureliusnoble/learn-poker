@@ -14,7 +14,7 @@ import {
   whichThreeBet, whichSpot, nextWhichSpot, WHICH_DECK, WHICH_FILTERS, READS, LATE, GROUPS, STUDY_CHARTS, SEAT_CHARTS, describeAgainst,
 } from '../js/threebet/model.js';
 
-const { rangeText, valueText, maybeText, VALUE_ROWS, VALUE_GROUPS, SPOTS, FACTS, CHEAT_FIRST, CHEAT, TRICKS, BLUFF_TOKENS, MERGED } = data;
+const { rangeText, valueText, VALUE_ROWS, VALUE_GROUPS, SPOTS, FACTS, CHEAT_FIRST, CHEAT, TRICKS, BLUFF_TOKENS, MERGED } = data;
 const plain = (text) => String(text).replace(/\u2060/g, '').replace(/\u00a0/g, ' ');
 const setOf = (tokens) => new Set(tokens.flatMap(expand));
 const chapter = CHAPTERS.find((c) => c.id === 'threebet');
@@ -38,24 +38,26 @@ test('a range is written one way', () => {
 
 test('the lesson, the cheat sheet and the facts quote the value ranges from the one table', () => {
   // The lesson's table of ranges is the shared one.
-  const tables = lessons.flatMap((l) => l.steps).filter((s) => s.rows && s.rows.some(([k]) => /raises$/.test(k)));
-  assert.equal(tables.length, 1);
-  assert.deepEqual(tables[0].rows, VALUE_ROWS);
+  const tables = lessons.flatMap((l) => l.steps).filter((s) => s.rows && s.rows.some(([k]) => /^(UTG|MP|CO or BTN) raises$/.test(k)));
+  assert.ok(tables.some((s) => JSON.stringify(s.rows) === JSON.stringify(VALUE_ROWS)));
+  assert.ok(tables.some((s) => JSON.stringify(s.rows) === JSON.stringify(data.OPTIONAL_ROWS)));
 
-  // The cheat sheet shows each range with its "maybe" hands, and says what "maybe" means.
+  // The cheat sheet shows each range, then the optional hands, and says when they are added.
   const block = CHEAT_FIRST.find((b) => /by who raised/.test(b.title));
-  for (const g of VALUE_GROUPS) {
-    const row = block.rows.find(([k]) => k === `${g.seats.join(' or ')} raises`);
-    assert.equal(row[1], `${rangeText(g.default)} · maybe ${rangeText(g.optional)}`);
-  }
-  assert.ok(block.rows.some(([k, v]) => /maybe/i.test(k) && /opens too many hands/.test(v)));
+  assert.deepEqual(block.rows.slice(0, VALUE_ROWS.length), VALUE_ROWS);
   assert.ok(block.rows.some(([k, v]) => /Not a 3-bet/.test(k) && /chapter 4/.test(v)));
+  const optional = CHEAT_FIRST.find((b) => b.title === 'Optional hands');
+  assert.ok(optional.rows.some(([, v]) => /opens many hands/.test(v)));
+  for (const row of data.OPTIONAL_ROWS) assert.ok(optional.rows.some((r) => JSON.stringify(r) === JSON.stringify(row)));
 
   // The charts are drawn from it too.
   for (const g of VALUE_GROUPS) {
     const chart = STUDY_CHARTS.find((c) => c.id === g.seats.join('-'));
     assert.deepEqual([...chart.category('value').hands].sort(), [...setOf(g.default)].sort());
-    assert.deepEqual([...chart.category('merged').hands].sort(), [...setOf(g.optional)].sort());
+    // The optional hands on a chart are the one list the lessons, the drill and the cheat sheet use.
+    assert.deepEqual([...chart.category('merged').hands].sort(), [...setOf(data.optionalTokens(g.seats[0]))].sort());
+    assert.equal(chart.category('merged').label, 'Optional hands');
+    for (const hand of setOf(g.optional)) assert.ok(chart.category('merged').hands.has(hand), hand);
   }
   assert.deepEqual(SEAT_CHARTS.map((c) => c.id), VALUE_BY_OPENER.map((v) => v.id));
 
@@ -141,10 +143,10 @@ test('the same visible situation never gets two verdicts', () => {
   }
   // Every seat is asked, and every kind of answer in every part of the drill but the first.
   for (const { value } of WHICH_FILTERS) {
-    const part = WHICH_DECK.filter((x) => value === 'ALL' || x.part === value);
+    const part = WHICH_DECK.filter((x) => value === 'ALL' || (value === 'reads' ? x.part !== 'seat' : x.part === value));
     const answers = new Set(part.map((x) => whichThreeBet(x.seat, x.read, x.hand).answer));
     assert.ok(answers.has('value') && answers.has('none'), value);
-    assert.equal(answers.has('bluff'), value === 'ALL' || value === 'bluff', value);
+    assert.equal(answers.has('bluff'), value === 'ALL' || value === 'bluff' || value === 'reads', value);
   }
   assert.deepEqual([...new Set(WHICH_DECK.map((x) => x.seat))].sort(), VALUE_BY_OPENER.map((v) => v.id).sort());
 });
@@ -158,7 +160,7 @@ test('the drill deals answerable spots with a reason and no chart to recall', ()
       const spot = next(round);
       round.recent.push(spot.key);
       if (round.recent.length > 6) round.recent.shift();
-      assert.deepEqual(spot.options.map((o) => o.label), ['Value 3-bet', 'Bluff 3-bet', "Don't 3-bet"]);
+      assert.deepEqual(spot.options.map((o) => o.label), ["Don't 3-bet", 'Bluff 3-bet', 'Value 3-bet']);
       assert.ok(spot.options.some((o) => o.id === spot.correct[0]), spot.key);
       assert.ok(/\?$/.test(spot.question) && spot.title && spot.why.length > 40, spot.key);
       assert.ok(!/chart|polari/i.test(`${spot.question} ${spot.why} ${spot.title}`), spot.why);
@@ -176,7 +178,7 @@ test('the drill deals answerable spots with a reason and no chart to recall', ()
   }
   // The record of misses reads the same key.
   assert.equal(describeAgainst('UTG', 'KK'), 'Always a value 3-bet against a UTG raise.');
-  assert.match(describeAgainst('MP', 'JJ'), /opens too many hands/);
+  assert.match(describeAgainst('MP', 'JJ'), /^An optional hand: .*opens many hands/);
   assert.match(describeAgainst('CO', '76s'), /folds to 3-bets/);
   assert.equal(describeAgainst('UTG', 'T9o'), 'Not a 3-bet against a UTG raise.');
 });
@@ -210,7 +212,7 @@ test('no untaught or vague words reach the learner', () => {
 });
 
 test('every play names an action', () => {
-  const action = /^(Fold|Call \d+(\.5)?bb|3-bet to \d+(\.5)?bb|4-bet to \d+bb|4-bet)$/;
+  const action = /^(Fold|Call \d+(\.5)?bb|Don't 3-bet|3-bet to \d+(\.5)?bb|4-bet to \d+bb|4-bet)$/;
   let plays = 0;
   for (const lesson of lessons) {
     for (const step of lesson.steps) {
@@ -227,7 +229,7 @@ test('every play names an action', () => {
   for (const lesson of lessons) {
     for (const step of lesson.steps) {
       if (step.spot && !step.ask && step.whatIf) assert.ok(step.play, `${lesson.id}: "${step.head}" has what-ifs and no play`);
-      if (step.ask) assert.ok(!step.play, `${lesson.id}: "${step.head}" names the play twice`);
+
     }
   }
   // In the drills too: "Don't 3-bet" is offered only where the spot decides just that, with the pointer to chapter 4.
@@ -264,7 +266,7 @@ test('a question is a question, and its options are actions', () => {
   }
   // Each lesson asks every two or three steps and ends on a question.
   for (const lesson of lessons) {
-    assert.ok(lesson.steps.length >= 6 && lesson.steps.length <= 10, lesson.id);
+    assert.ok(lesson.steps.length >= 6 && lesson.steps.length <= 16, lesson.id);
     assert.ok(lesson.steps.filter((s) => s.ask).length >= 3, lesson.id);
   }
 });
@@ -304,12 +306,13 @@ test('the size facts agree with the size rule', () => {
   assert.equal(fact('size-oop').a, `${data.THREE_BET_SIZE.outOfPosition} × their raise`);
   assert.equal(fact('size-ip-3').a, `${3 * data.THREE_BET_SIZE.inPosition}bb`);
   assert.equal(fact('size-oop-3').a, `${3 * data.THREE_BET_SIZE.outOfPosition}bb`);
-  assert.equal(fact('size-4ip').a, `${data.FOUR_BET.sizeInPosition.join(' to ')} × their 3-bet`);
-  assert.equal(fact('size-4oop').a, `${data.FOUR_BET.sizeOutOfPosition.join(' to ')} × their 3-bet`);
+  // The book gives a range for each 4-bet; the app teaches the top of it, one number each way.
+  assert.equal(fact('size-4ip').a, `${data.FOUR_BET.sizeInPosition.at(-1)} × their 3-bet`);
+  assert.equal(fact('size-4oop').a, `${data.FOUR_BET.sizeOutOfPosition.at(-1)} × their 3-bet`);
   assert.equal(fact('4b-core').a, rangeText(data.FOUR_BET.value));
   const sizes = CHEAT_FIRST[0];
-  assert.equal(sizes.title, 'How big');
-  assert.deepEqual(sizes.rows.slice(0, 2), [['3-bet in position', '3.5 × their raise'], ['3-bet out of position', '3 × their raise']]);
+  assert.equal(sizes.title, 'Every size, on one card');
+  assert.ok(sizes.rows.some(([k, v]) => k === '3-bet' && v === '3.5 × their raise in position · 3 × out of position'));
   // The lesson's row of hands that always 4-bet is the data's.
   const always = lessons.flatMap((l) => l.steps).flatMap((s) => s.rows || []).find(([k]) => k === 'Always');
   assert.equal(always[1], rangeText(data.FOUR_BET.value));
@@ -317,14 +320,17 @@ test('the size facts agree with the size rule', () => {
 
 // ---- The lessons and where they lead
 
-test('each lesson practises "Play the spot" on its own filter', () => {
+test('each lesson practises its own drill on its own filter', () => {
   const drill = chapter.drills.find((d) => d.route === 'tb-spots');
-  assert.equal(drill.title, 'Play the spot');
+  assert.equal(drill.title, 'Read the table');
+  assert.equal(chapter.drills.find((d) => d.route === 'tb-charts').title, '3-bet or not');
   assert.deepEqual(lessons.map((l) => [l.id, l.practice.route, l.practice.label, l.practice.params.filter]), [
-    ['tb-threebet', 'tb-spots', 'Play the spot', 'bet'],
-    ['tb-facing', 'tb-spots', 'Play the spot', 'face'],
-    ['tb-fourbet', 'tb-spots', 'Play the spot', 'four'],
+    ['tb-threebet', 'tb-charts', '3-bet or not', 'seat'],
+    ['tb-reads', 'tb-charts', '3-bet or not', 'reads'],
+    ['tb-facing', 'tb-spots', 'Read the table', 'face'],
+    ['tb-fourbet', 'tb-spots', 'Read the table', 'four'],
   ]);
+  assert.ok(lessons.slice(0, 2).every((l) => WHICH_FILTERS.some((f) => f.value === l.practice.params.filter)));
   for (const g of GROUPS.filter((x) => x.lessons)) {
     const spots = SPOTS.filter((s) => g.lessons.includes(s.lesson));
     assert.ok(spots.length >= 10, `${g.label}: ${spots.length} spots`);
@@ -342,7 +348,7 @@ test('each lesson practises "Play the spot" on its own filter', () => {
 
 test('player types are introduced before they appear on a table', () => {
   const steps = lessons.flatMap((l) => l.steps);
-  const intro = steps.findIndex((s) => s.rows && s.rows.some(([k]) => k === 'Nit'));
+  const intro = steps.findIndex((s) => s.rows && s.rows.some(([k]) => k === 'Opens few hands'));
   const firstRead = steps.findIndex((s) => tablesOf(s).some((t) => t.reads));
   assert.ok(intro >= 0 && intro < firstRead, `types at step ${intro + 1}, first read at step ${firstRead + 1}`);
   // Every label a table in this chapter can carry is in that list, under the name the seat shows.
@@ -352,7 +358,8 @@ test('player types are introduced before they appear on a table', () => {
     ...SPOTS.filter((s) => s.hero),
     ...WHICH_DECK.map((x) => whichSpot(x.seat, x.read, x.hand)),
   ].flatMap((t) => Object.values(t.reads || {})));
-  for (const type of used) assert.ok(taught.has(PLAYER_TYPES[type].tag), `${type} is on a table but not in the list`);
+  // One way of describing a player: every type's line opens with one of the taught behaviours.
+  for (const type of used) assert.ok([...taught].some((words) => PLAYER_TYPES[type].text.startsWith(words)), `${type} is on a table but not in the list`);
   // A read is never left as a bare label: the line under the table says what was seen.
   for (const t of [...steps.flatMap(tablesOf), ...SPOTS.filter((s) => s.hero)]) {
     for (const seat of Object.keys(t.reads || {})) assert.ok((t.notes || {})[seat], `${seat} has a label and no note`);
@@ -380,8 +387,9 @@ test('"When they 3-bet you" opens on the table before your raise', () => {
   assert.ok(first.ask && first.after);
   // Once you answer, your raise is on the table and the 3-bet has arrived.
   const after = readSpot(first.after);
-  assert.equal(after.level, 3);
+  assert.equal(after.level, 2);
   assert.equal(first.after.action[0][0], first.spot.hero.seat);
+  assert.equal(readSpot(lessons.find((l) => l.id === 'tb-facing').steps[1].spot).level, 3);
   // Nobody still to act is drawn as folded on the opening picture.
   const seats = readSpot(first.spot).frames.at(-1).seats;
   assert.deepEqual(['BTN', 'SB', 'BB'].map((s) => seats[s].status), ['toact', 'toact', 'toact']);

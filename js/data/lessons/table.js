@@ -1,4 +1,5 @@
 // Walkthroughs for the chapter "The table". See js/walkthrough.js for what a step may carry.
+// A step holds one heading, about 30 words and at most one callout.
 
 const raise = (seat, to = 3) => [seat, 'raise', to];
 
@@ -13,12 +14,10 @@ export default [
       {
         spot: { players: 6, hero: { seat: 'CO', hand: 'KQs' }, dealt: true },
         head: 'Your chair',
-        text: [
-          'This is a table of six, seen from your chair. You always sit at the bottom of the picture, with your two cards face up.',
-          'The other five players run clockwise from you. That is also the order in which they act.',
-        ],
+        text: 'This is a table of six, seen from your chair. You always sit at the bottom of the picture, with your two cards face up. The other five players run clockwise from you.',
         callout: { kind: 'tip', text: 'Clubs are drawn in green and diamonds in blue, so the four suits are easy to tell apart on a small screen.' },
       },
+
       {
         focus: ['BTN'],
         head: 'Start with the button',
@@ -31,15 +30,35 @@ export default [
         focus: ['SB', 'BB'],
         head: 'The two blinds',
         text: 'The two seats after the button must bet before they see their cards. The **small blind** (SB) puts in half a bet. The **big blind** (BB) puts in a whole one.',
-        callout: { kind: 'term', title: 'bb', text: 'Everything is counted in big blinds, written bb. A raise to 3bb is three times the big blind. A stack of 100bb is a hundred of them.' },
+        callout: { kind: 'term', title: 'bb', text: 'Everything is counted in big blinds, written bb. A raise to 3bb is three times the big blind.' },
       },
       {
         focus: ['UTG'],
         head: 'Who acts first',
-        text: [
-          'Before the flop, the seat after the big blind goes first. It is called **under the gun**, or UTG.',
-          'The action then runs clockwise: UTG, middle position (MP), cutoff (CO), button (BTN), and last the two blinds.',
-        ],
+        text: 'The cards are dealt, and the two blinds have bet already. The players act one at a time, clockwise.',
+        ask: {
+          q: 'Who is the first to decide what to do with their cards?',
+          options: [
+            { id: 'sb', label: 'The small blind', why: 'The small blind has bet already. Its turn comes later, once the others have decided.' },
+            { id: 'utg', label: 'The seat after the big blind' },
+            { id: 'btn', label: 'The button', why: 'The button acts late. Only the two blinds come after it.' },
+          ],
+          correct: 'utg',
+          why: 'The seat after the big blind goes first, and it is called **under the gun**, or UTG.',
+        },
+      },
+      {
+        head: 'Then round the table',
+        text: 'The action runs clockwise from UTG: middle position (MP), the cutoff (CO), the button (BTN), then the blinds.',
+        ask: {
+          q: 'Before the flop, who acts last?',
+          options: [
+            { id: 'btn', label: 'The button', why: 'The two blinds sit after the button, so they act after it.' },
+            { id: 'bb', label: 'The big blind' },
+          ],
+          correct: 'bb',
+          why: 'The big blind is the last seat clockwise from UTG, so before the flop it acts last.',
+        },
       },
       {
         focus: ['CO', 'BTN'],
@@ -49,32 +68,38 @@ export default [
       },
       {
         spot: { players: 6, hero: { seat: 'BTN', hand: 'KQs' }, action: [raise('MP')] },
-        head: 'Position',
-        text: [
-          'After the flop the order changes. The small blind acts first and the button acts last, on every round of betting.',
-          'Here MP has raised and you are on the button. On every later round you will see what MP does before you decide. That is being **in position**.',
-        ],
-        base: 'You are on the button',
-        whatIf: [
-          {
-            label: 'You are in the big blind',
-            head: 'Out of position',
-            spot: { players: 6, hero: { seat: 'BB', hand: 'KQs' }, action: [raise('MP')] },
-            text: 'From the big blind you act before MP on every later round, without knowing what they will do. That is being **out of position**.',
-          },
-        ],
+        head: 'After the flop the order changes',
+        text: 'Three shared cards are dealt: the flop. From then on the small blind acts first and the button acts last, on every round of betting.',
       },
       {
-        spot: { players: 6, hero: { seat: 'SB', hand: 'KQs' }, action: [raise('CO')] },
-        head: 'Your turn',
+        head: 'In position',
+        text: 'MP has raised and you are on the button. On every later round you see what MP does before you decide. That is being **in position**.',
+      },
+      {
+        spot: { players: 6, hero: { seat: 'BB', hand: 'KQs' }, action: [raise('MP')] },
+        head: 'The same raise, a different seat',
+        text: 'Now you are in the big blind, and MP has raised again.',
         ask: {
-          q: 'The cutoff raises and you are in the small blind. After the flop, who acts first?',
+          q: 'After the flop, who acts first?',
           options: [
             { id: 'you', label: 'You do' },
-            { id: 'them', label: 'The cutoff does', why: 'After the flop the order starts with the small blind, not with the raiser.' },
+            { id: 'them', label: 'MP does', why: 'After the flop the order starts with the blinds, not with the raiser.' },
           ],
           correct: 'you',
-          why: 'After the flop the small blind always acts first. You are out of position against the cutoff, and against everyone else.',
+          why: 'After the flop the blinds act before everyone else. Acting before your opponent is being **out of position**.',
+        },
+      },
+      {
+        spot: { players: 6, hero: { seat: 'CO', hand: 'KQs' }, action: [raise('UTG')] },
+        head: 'In or out?',
+        ask: {
+          q: 'UTG raises and you are in the cutoff. After the flop, are you in position or out of position?',
+          options: [
+            { id: 'in', label: 'In position' },
+            { id: 'out', label: 'Out of position', why: 'After the flop the order runs from the small blind round to the button. UTG comes before the cutoff.' },
+          ],
+          correct: 'in',
+          why: 'UTG acts before the cutoff on every round, so you see what they do first: you are in position.',
         },
       },
       {
@@ -84,15 +109,21 @@ export default [
           'With five players there is no UTG seat. The first to act is MP.',
           'The seats near the button keep their names, so count from the button, not from the first seat.',
         ],
-        base: 'Five players',
-        whatIf: [
-          {
-            label: 'Four players',
-            head: 'Four players',
-            spot: { players: 4, hero: { seat: 'CO', hand: 'KQs' }, dealt: true },
-            text: 'With four there is no MP either. The cutoff acts first, then the button and the two blinds.',
-          },
-        ],
+      },
+      {
+        spot: { players: 4, hero: { seat: 'BTN', hand: 'KQs' }, dealt: true },
+        head: 'Four players',
+        text: 'With four players, MP is gone as well.',
+        ask: {
+          q: 'Who acts first before the flop?',
+          options: [
+            { id: 'CO', label: 'The cutoff' },
+            { id: 'BTN', label: 'The button', why: 'One seat still sits before the button: the cutoff.' },
+            { id: 'SB', label: 'The small blind', why: 'The small blind acts first after the flop. Before it, the blinds act last.' },
+          ],
+          correct: 'CO',
+          why: 'The earliest seats go first, so four players leaves the cutoff, the button and the two blinds.',
+        },
       },
       {
         spot: { players: 5, hero: { seat: 'CO' }, dealt: true },

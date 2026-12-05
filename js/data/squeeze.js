@@ -3,7 +3,9 @@
 // marked source: 'book' are its practice hands; 'derived' ones follow directly
 // from a rule it states. Everything the chapter's pages say about a range or a
 // size is built from the constants in this file, so no two screens can differ.
-// (No imports: the 3-betting data reads VALUE_BY_OPENER from here.)
+// (It imports only the shared cards: the 3-betting data reads VALUE_BY_OPENER from here.)
+
+import { SIZES_CARD } from './cards.js';
 
 /**
  * Value 3-bets by the seat the raise comes from. With a caller in between they
@@ -122,7 +124,7 @@ export const CHEAT = [
       ...VALUE_ROWS.map((r) => [r.label, r.hands]),
       ['As a bluff', 'Never at small stakes'],
       ['Optional hands', VALUE_ROWS.map((r) => `${r.seats.join(' or ')}: ${r.optional}`).join(' · ')],
-      ['Squeeze the optional hands', 'Only when the raiser plays a lot of hands and the caller calls with weak ones'],
+      ['Squeeze the optional hands', 'Only when the raiser opens many hands and the caller calls a lot'],
     ],
   },
   {
@@ -137,11 +139,12 @@ export const CHEAT = [
   {
     title: 'Look behind you',
     rows: [
-      ['A 3-bettor still to act', 'Fold the over-calls'],
+      ['A player still to act who 3-bets a lot', 'Fold the over-calls'],
       ['The same, holding JJ or AQs', 'Still over-call: they can carry on against a 3-bet'],
-      ['Passive players still to act', 'Over-call as usual'],
+      ['Players still to act who call a lot', 'Over-call as usual'],
     ],
   },
+  SIZES_CARD,
 ];
 
 /** Why two of the book's own hands show a different size. Shown under the first block. */
@@ -171,7 +174,7 @@ export const FACTS = [
   { id: 'val-utg', q: 'Which hands always squeeze against a UTG raise and a caller?', a: rangeOf('UTG'), wrong: [rangeOf('MP'), rangeOf('CO'), 'Any pair'], why: 'UTG raises only strong hands, so few of yours are ahead.' },
   { id: 'val-mp', q: 'Which hands always squeeze against an MP raise and a caller?', a: rangeOf('MP'), wrong: [rangeOf('UTG'), rangeOf('CO'), 'TT+, AJ+'], why: 'One seat later than UTG, and one more pair: queens.' },
   { id: 'val-late', q: 'Which hands always squeeze against a cutoff or button raise and a caller?', a: rangeOf('CO'), wrong: [rangeOf('UTG'), rangeOf('MP'), 'Any pair'], why: 'Late seats raise a lot of hands, so more of yours are ahead.' },
-  { id: 'optional', q: 'When do you squeeze the optional hands?', a: 'The raiser plays a lot of hands and the caller calls with weak ones', wrong: ['Always', 'Whenever you are in position', 'Only from the blinds'], why: 'Against a tight raiser they are not far enough ahead. Over-call them instead.' },
+  { id: 'optional', q: 'When do you squeeze the optional hands?', a: 'The raiser opens many hands and the caller calls a lot', wrong: ['Always', 'Whenever you are in position', 'Only from the blinds'], why: 'Against a raiser who opens few hands they are not far enough ahead. Over-call them instead.' },
   { id: 'caller', q: 'What does a player who just calls a raise usually hold?', a: 'A middling hand', wrong: ['Aces or kings', 'Nothing at all', 'The same hands as the raiser'], why: 'With a big hand they would usually have re-raised.' },
   { id: 'pair-floor', q: 'The smallest pair that over-calls?', a: FLOOR.pair, wrong: ['22', '77', 'TT'], why: `The pairs on the over-calling chart run from TT down to ${FLOOR.pair}.` },
   { id: 'connector-floor', q: 'The lowest suited connector that over-calls?', a: FLOOR.connector, wrong: ['54s', '65s', '98s'], why: `Suited connectors over-call from ${connectors[0]} down to ${FLOOR.connector}.` },
@@ -205,7 +208,7 @@ export const SPOTS = [
     hero: { seat: 'SB', hand: 'TT' },
     stacks: { CO: 50 },
     reads: { CO: 'rec' },
-    notes: { CO: 'Min-raises: usually a hand too weak to raise properly' },
+    notes: { CO: 'Calls a lot: min-raises hands too weak to raise properly' },
     action: [['CO', 'raise', MIN_RAISE.size], ['BTN', 'call']],
     options: ['fold', 'call', '3bet'],
     correct: ['3bet'],
@@ -213,7 +216,7 @@ export const SPOTS = [
     leaks: { call: false },
     sizeBase: MIN_RAISE.sizeAs,
     why: 'By the chart, pocket tens over-call a cutoff raise. This hand is an exception: squeeze.',
-    note: 'Three things change the play. A min-raise from a weak player means a weak hand. The big blind can call cheaply behind you. And you would be first to act after the flop, against three players. Squeeze, and you win the pot now or play it against one opponent.',
+    note: 'Three things change the play. A min-raise from a player who calls a lot means a weak hand. The big blind can call cheaply behind you. And you would be first to act after the flop, against three players. Squeeze, and you win the pot now or play it against one opponent.',
   },
   {
     id: 'sq-book-3',
@@ -223,11 +226,11 @@ export const SPOTS = [
     hero: { seat: 'BB', hand: '76s', stack: 116 },
     stacks: { BTN: 108, SB: 104 },
     reads: { BTN: 'lag', SB: 'passive' },
-    notes: { BTN: 'Opens wide and bets half of all flops' },
+    notes: { BTN: 'Opens many hands: bets half of all flops', SB: 'Calls a lot' },
     action: [['BTN', 'raise', 3], ['SB', 'call']],
     options: ['fold', 'call', '3bet'],
     correct: ['call'],
-    why: '76 suited is far too weak to squeeze, and a bluff squeeze does not work at small stakes. But calling costs only 2bb more, nobody is left to re-raise, and the hand can make a straight or a flush against a loose raiser and a caller who makes mistakes.',
+    why: '76 suited is far too weak to squeeze, and a bluff squeeze does not work at small stakes. But calling costs only 2bb more, nobody is left to re-raise, and the hand can make a straight or a flush against a raiser who opens many hands and a caller who calls a lot.',
   },
   {
     id: 'sq-book-4',
@@ -237,7 +240,7 @@ export const SPOTS = [
     hero: { seat: 'BTN', hand: '55', stack: 104 },
     stacks: { UTG: 188, MP: 60, SB: 49, BB: 86 },
     reads: { SB: 'passive', BB: 'lag' },
-    notes: { SB: 'Has yet to raise a hand', BB: 'Raises often but 3-bets only 4% of the time' },
+    notes: { SB: 'Calls a lot: has yet to raise a hand', BB: 'Opens many hands: but 3-bets only 4% of the time' },
     action: [['UTG', 'raise', 3], ['MP', 'call']],
     options: ['fold', 'call', '3bet'],
     correct: ['call'],
@@ -253,7 +256,7 @@ export const SPOTS = [
     action: [['UTG', 'raise', 3], ['MP', 'call']],
     options: ['fold', 'call', '3bet'],
     correct: ['fold'],
-    why: '98 suited is an over-calling hand, but the big blind re-raises a lot. If you call, they see a raise and two callers: a big pot to steal. You would have to fold to their squeeze, so fold now.',
+    why: '98 suited is an over-calling hand, but the big blind 3-bets a lot. If you call, they see a raise and two callers: a big pot to steal. You would have to fold to their squeeze, so fold now.',
   },
   {
     id: 'sq-derived-offsuit',
@@ -315,26 +318,26 @@ export const SPOTS = [
     id: 'sq-derived-optional',
     source: 'derived',
     lesson: 'value',
-    title: 'Queens against a loose raiser',
+    title: 'Queens against a raiser who opens many hands',
     hero: { seat: 'BTN', hand: 'QQ' },
     reads: { UTG: 'lag', MP: 'passive' },
-    notes: { UTG: 'Raises a lot of hands from every seat', MP: 'Calls raises with weak hands' },
+    notes: { UTG: 'Opens many hands: from every seat', MP: 'Calls a lot: calls raises with weak hands' },
     action: [['UTG', 'raise', 3], ['MP', 'call']],
     options: ['fold', 'call', '3bet'],
     correct: ['3bet'],
-    why: 'Pocket queens are an optional squeeze against a UTG raise, and this is the time for it: the raiser plays a lot of hands and the caller calls with weak ones.',
+    why: 'Pocket queens are an optional squeeze against a UTG raise, and this is the time for it: the raiser opens many hands and the caller calls a lot.',
   },
   {
     id: 'sq-derived-optional-tight',
     source: 'derived',
     lesson: 'value',
-    title: 'Queens against a tight raiser',
+    title: 'Queens against a raiser who opens few hands',
     hero: { seat: 'BTN', hand: 'QQ' },
     reads: { UTG: 'nit' },
-    notes: { UTG: 'Raises only strong hands from the early seats' },
+    notes: { UTG: 'Opens few hands: only strong ones from the early seats' },
     action: [['UTG', 'raise', 3], ['MP', 'call']],
     options: ['fold', 'call', '3bet'],
     correct: ['call'],
-    why: 'Pocket queens are an optional squeeze against a UTG raise, and this is not the time for it: a tight player raising from the first seat has a strong hand. Queens are still too strong to fold, so over-call.',
+    why: 'Pocket queens are an optional squeeze against a UTG raise, and this is not the time for it: a player who opens few hands and raises from the first seat has a strong hand. Queens are still too strong to fold, so over-call.',
   },
 ];

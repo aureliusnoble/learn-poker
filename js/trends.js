@@ -1,152 +1,92 @@
-// Progress over time: is the score on each exercise getting better?
+// Progress: one page. How each chapter is going, the kinds of mistake made
+// lately in any drill, and the hands missed most with one button to practise them.
 import { h, fill } from './dom.js';
-import { shell } from './components.js';
-import { logOf } from './store.js';
-import { SITUATIONS } from './play.js';
-import { CHAPTERS } from './chapters.js';
-import {
-  rounds, momentum, trendWord, sparkSvg, chartSvg, dayLabel, whenLabel, asPct, WINDOW, FEW, POOL,
-} from './trend.js';
+import { shell, handTag, ICON } from './components.js';
+import { logOf, leakCounts, practiceSpan, dayStreak } from './store.js';
+import { LEAKS } from './drill.js';
+import { CHAPTERS, chapterState } from './chapters.js';
+import { momentum, trendWord, asPct, TICK_SHARE } from './trend.js';
+import { dueCount, missedMost } from './today.js';
 
-// Every exercise that keeps a history: the chapters' drills, read from the
-// chapter list so names and order never drift, then the practice that mixes them.
-const GROUPS = [
-  ...CHAPTERS.map((c) => ({
-    title: `${c.number}. ${c.title}`,
-    items: c.drills.map((d) => ({ id: d.log, name: d.title, route: d.route })),
-  })),
-  {
-    title: 'Mixed practice',
-    items: [
-      { id: 'sim/all', name: 'Simulator: every situation', route: 'play' },
-      ...SITUATIONS.map((s) => ({ id: `sim/${s.value}`, name: `Simulator: ${s.name.toLowerCase()}`, route: 'play' })),
-      { id: 'table/sizes', name: 'Size the raise', route: 'sizes' },
-      { id: 'table/facts', name: 'Quick facts', route: 'facts' },
-    ],
-  },
-];
+/** Answers, and days they were given on, before a trend is put into words. */
+export const TREND_ANSWERS = 50;
+export const TREND_DAYS = 2;
+/** Days of mistakes the leak list looks back over. */
+const LEAK_DAYS = 14;
 
-const ARROW = {
-  up: '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M6 1.5 11 10H1Z" fill="currentColor"/></svg>',
-  down: '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M6 10.5 1 2h10Z" fill="currentColor"/></svg>',
-  level: '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M1.5 4.5h9M1.5 7.5h9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-};
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** Up, down or level, said with a mark and words, never colour alone. */
-function change(m, long = false) {
+/** Up, down or level on the answers before: only once there is enough behind it to mean something. */
+export function trendLine(span = practiceSpan(), m = momentum(logOf('all'))) {
+  if (span.answers < TREND_ANSWERS || span.days < TREND_DAYS || m.now == null) return null;
   const word = trendWord(m.delta);
-  if (!word) return null;
-  return h('span', { class: `change change--${word.dir}`, title: `${word.text} on the ${WINDOW} answers before` },
-    h('span', { html: ARROW[word.dir] }),
-    long ? word.text : word.short,
-    long ? null : h('span', { class: 'sr' }, ` ${word.dir === 'level' ? '' : word.dir}`));
+  const tail = !word ? '' : word.dir === 'level' ? ` Level with the ${m.nBefore} before.` : ` ${word.text} on the ${m.nBefore} before.`;
+  return `Last ${m.nNow} answers: ${asPct(m.now)} right.${tail}`;
 }
 
-/** 'today', 'yesterday', or the date as written. */
-function lastPlayed(key) {
-  const label = dayLabel(key);
-  return label === 'Today' || label === 'Yesterday' ? label.toLowerCase() : label;
+/** Where each chapter's detail lives. */
+export const detailRoute = (chapter) => chapter.progress || `${chapter.id}-progress`;
+
+function chapterBar(chapter) {
+  const st = chapterState(chapter);
+  const due = dueCount(chapter.id);
+  const v = st.score == null ? 0 : st.score;
+  const sub = !st.started ? 'Not started'
+    : st.score == null ? `${plural(st.lessonsDone, 'lesson')} read, no drill played yet`
+    : `${due ? `${due} to review` : st.complete ? 'Every step ticked' : `${st.steps.filter((s) => s.state.done).length} of ${st.steps.length} steps ticked`}`;
+  return h('li', null,
+    h('a', { class: 'cbar', href: `#${detailRoute(chapter)}` },
+      h('span', { class: 'cbar__name' }, h('span', { class: 'cbar__num' }, String(chapter.number)), chapter.title),
+      h('span', { class: 'cbar__pct' }, st.score == null ? '–' : asPct(st.score)),
+      h('span', { class: 'cbar__track', role: 'img', 'aria-label': st.score == null ? 'No answers yet' : `${asPct(v)} right lately. The pass mark is ${asPct(TICK_SHARE)}.` },
+        h('span', { class: `cbar__fill${v >= TICK_SHARE ? ' is-pass' : ''}`, style: `width:${(v * 100).toFixed(1)}%` }),
+        h('span', { class: 'cbar__mark', style: `left:${TICK_SHARE * 100}%` })),
+      h('span', { class: 'cbar__sub' }, sub),
+      h('span', { class: 'menu__go', html: ICON.go })));
 }
 
-/** What the headline number is, in words. */
-function basis(m) {
-  if (m.now == null) return m.nNow ? `${m.nNow} ${m.nNow === 1 ? 'answer' : 'answers'} so far. A score shows after 10.` : 'No answers yet.';
-  const from = `Last ${m.nNow} answers`;
-  if (m.delta == null) return `${from}. A comparison shows once there are 10 more before them.`;
-  return `${from}: ${asPct(m.now)}. The ${m.nBefore} before: ${asPct(m.before)}.`;
-}
+export function progressPage(root) {
+  const main = shell(root, { title: 'Progress' });
+  const span = practiceSpan();
+  const streak = dayStreak();
+  const leaks = Object.entries(leakCounts(LEAK_DAYS)).filter(([id]) => LEAKS[id]).sort((a, b) => b[1] - a[1]);
+  const missed = missedMost(6);
+  const trend = trendLine(span);
 
-/** The full chart for one exercise, with the day under your finger spelled out and a table below. */
-function detail(entry, state, redraw, { route = null } = {}) {
-  const s = rounds(entry);
-  if (!s.points.length) return h('p', { class: 'hint' }, 'No rounds recorded yet.');
-  const at = Math.min(state.day == null ? s.points.length - 1 : state.day, s.points.length - 1);
-  const p = s.points[at];
-  const chart = h('div', { class: 'tchart-wrap', html: chartSvg(s, at) });
-  chart.addEventListener('click', (e) => {
-    const hit = e.target.closest('.tc-hit');
-    if (!hit) return;
-    state.day = Number(hit.dataset.i);
-    redraw();
-  });
-  const few = s.points.some((x) => x.n < FEW);
-  return h('div', { class: 'trend-detail' },
-    chart,
-    h('p', { class: 'trend-day' }, h('strong', null, whenLabel(p)), `: ${asPct(p.pct)} right, from ${p.n} ${p.n === 1 ? 'answer' : 'answers'}${p.parts > 1 ? ` over ${p.parts} short rounds` : ''}`),
-    h('p', { class: 'hint' }, `Each dot is one round, oldest on the left. Rounds with fewer than ${POOL} answers are joined to the next one that day.${few ? ` Hollow dots have fewer than ${FEW} answers.` : ''}`),
-    h('details', { class: 'more' },
-      h('summary', null, 'Every round as a table'),
-      h('table', { class: 'sum' },
-        h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'When'), h('th', { scope: 'col' }, 'Right'), h('th', { scope: 'col' }, 'Answers'))),
-        h('tbody', null, [...s.points].reverse().map((x) => h('tr', null,
-          h('th', { scope: 'row' }, whenLabel(x)), h('td', null, asPct(x.pct)), h('td', null, String(x.n))))))),
-    route ? h('a', { class: 'btn btn--quiet', href: `#${route}` }, 'Practise this') : null);
-}
+  fill(main,
+    h('p', { class: 'lede' }, span.answers
+      ? `${plural(span.answers, 'answer')} over ${plural(span.days, 'day')}${streak > 1 ? ` · ${streak} days running` : ''}`
+      : 'Nothing recorded yet. Answer a few questions and this page fills in.'),
+    trend ? h('p', { class: 'note' }, trend) : null,
 
-export function trendsPage(root) {
-  const main = shell(root, { title: 'Progress over time', back: 'home' });
-  const view = { open: null, day: null, allDay: null };
+    h('section', { class: 'block' },
+      h('h2', { class: 'h2' }, 'By chapter'),
+      h('p', { class: 'hint' }, `Share right in each chapter's latest answers. The line marks ${asPct(TICK_SHARE)}, the pass mark. Tap a chapter for its detail.`),
+      h('ul', { class: 'cbars' }, CHAPTERS.map(chapterBar))),
 
-  function row(item) {
-    const entry = logOf(item.id);
-    const m = momentum(entry);
-    const s = rounds(entry);
-    const open = view.open === item.id;
-    const last = s.points[s.points.length - 1];
-    return h('li', { class: open ? 'trend is-open' : 'trend' },
-      h('button', {
-        type: 'button',
-        class: 'trend__row',
-        'aria-expanded': String(open),
-        onclick: () => { view.open = open ? null : item.id; view.day = null; draw(); },
-      },
-        h('span', { class: 'trend__name' }, item.name,
-          h('span', { class: 'trend__sub' }, `${s.total} ${s.total === 1 ? 'answer' : 'answers'}${last ? ` · ${lastPlayed(last.key)}` : ''}`)),
-        h('span', { class: 'trend__spark', html: sparkSvg(s) }),
-        h('span', { class: 'trend__now' }, m.now == null ? '–' : asPct(m.now)),
-        h('span', { class: 'trend__change' }, change(m))),
-      open
-        ? h('div', { class: 'trend__body' },
-          h('p', { class: 'hint' }, basis(m)),
-          detail(entry, view, draw, { route: item.route }))
-        : null);
-  }
+    h('section', { class: 'block' },
+      h('h2', { class: 'h2' }, 'Your leaks'),
+      leaks.length
+        ? [
+          h('p', { class: 'hint' }, `The kinds of mistake you made in the last ${LEAK_DAYS} days, in any drill.`),
+          h('ul', { class: 'leaks' }, leaks.slice(0, 4).map(([id, n]) => h('li', null,
+            h('span', { class: 'leaks__name' }, LEAKS[id].name, h('span', { class: 'pill pill--missed' }, plural(n, 'time'))),
+            h('span', { class: 'leaks__tip' }, LEAKS[id].tip)))),
+        ]
+        : h('p', { class: 'hint' }, 'Each mistake at the table is named here: too loose, too tight, too passive, overplayed, wrong size.')),
 
-  function draw() {
-    const all = logOf('all');
-    const m = momentum(all);
-    const started = [];
-    const waiting = [];
-    for (const group of GROUPS) {
-      const items = group.items.filter((it) => logOf(it.id));
-      if (items.length) started.push({ title: group.title, items });
-      waiting.push(...group.items.filter((it) => !logOf(it.id)).map((it) => it.name));
-    }
+    h('section', { class: 'block' },
+      h('h2', { class: 'h2' }, 'Hands you miss most'),
+      missed.length
+        ? [
+          h('ul', { class: 'weak' }, missed.map((m) => h('li', null,
+            h('span', { class: 'weak__hand' }, m.hand ? handTag(m.hand) : null, m.text ? h('span', { class: m.hand ? 'tag' : 'weak__q' }, m.text) : null),
+            h('span', { class: 'weak__count' }, `missed ${m.missed} of ${m.item.n}`),
+            h('span', { class: 'weak__rule' }, [m.chapter ? m.chapter.title : '', m.drill ? m.drill.title : ''].filter(Boolean).join(' · '))))),
+          h('a', { class: 'btn btn--primary btn--wide', href: '#today/misses' }, missed.length === 1 ? 'Practise this one' : 'Practise these'),
+        ]
+        : h('p', { class: 'hint' }, 'A hand you miss is listed here until you have it right on two separate days.')),
 
-    fill(main,
-      h('section', { class: 'block' },
-        h('div', { class: 'headline' },
-          h('div', null,
-            h('p', { class: 'eyebrow' }, 'All practice'),
-            h('p', { class: 'headline__figure' }, m.now == null ? '–' : asPct(m.now), h('span', null, m.now == null ? '' : ' right lately'))),
-          change(m, true)),
-        h('p', { class: 'hint' }, basis(m)),
-        all ? detail(all, { get day() { return view.allDay; }, set day(v) { view.allDay = v; } }, draw)
-          : h('p', { class: 'note' }, 'Nothing recorded yet. Play any drill and its line starts here.')),
-
-      started.length
-        ? h('p', { class: 'hint' }, `Each exercise below shows its score over its last ${WINDOW} answers, and whether that is up or down on the ${WINDOW} before. Tap one for its chart.`)
-        : all ? h('p', { class: 'note' }, 'Each exercise keeps its own line from now on. Play one and it appears below.') : null,
-
-      started.map((group) => h('section', { class: 'block' },
-        h('h2', { class: 'h2' }, group.title),
-        h('ul', { class: 'trends' }, group.items.map(row)))),
-
-      waiting.length && started.length
-        ? h('p', { class: 'hint' }, `${waiting.length} more ${waiting.length === 1 ? 'exercise appears' : 'exercises appear'} here once you have played ${waiting.length === 1 ? 'it' : 'them'}.`)
-        : null,
-    );
-  }
-
-  draw();
+    h('a', { class: 'linkbtn', href: '#about' }, 'About, install and reset'),
+  );
 }

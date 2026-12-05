@@ -6,6 +6,8 @@
 // Each fact lives here once. The lessons, the drills, the cheat sheet and the
 // quick facts read from this file, and test/coldcall.test.mjs holds them together.
 
+import { LADDER_CARD, SIZES_CARD } from './cards.js';
+
 /**
  * Default ranges for calling a raise, by the raiser's seat. They assume the
  * conservative opening ranges, 100bb stacks and an opponent we know nothing
@@ -80,13 +82,13 @@ export const SET_MINING = {
   // How the charts and the rule fit together. Against UTG the chart stops at 44.
   chartFirst: 'The chart comes first. Against a UTG raise, threes and twos fold by default, however deep the stacks. The checks decide whether a pair that is on the chart is still a call.',
   // Between break-even and the rule, as the book plays its own hand.
-  between: 'Short of 15 times the call but past 9: call only against a player with a very strong hand who will not fold it, like a nit who has 3-bet. Otherwise fold.',
+  between: 'Short of 15 times the call but past 9: call only against a player with a very strong hand who will not fold it: one who 3-bets few hands. Otherwise fold.',
 };
 
 /** What an aggressive 3-bettor still to act does to your calls, said once. */
 export const RULES = {
-  threeBettor: 'With an aggressive 3-bettor still to act, call only hands that can carry on against a 3-bet, such as ace-queen suited and jacks. Fold the rest.',
-  bluff: 'Fold is the default. Against a raiser you know folds to 3-bets often, you can 3-bet as a bluff instead.',
+  threeBettor: 'With a player who 3-bets a lot still to act, call only hands that can carry on against a 3-bet, such as ace-queen suited and jacks. Fold the rest.',
+  bluff: 'Fold is the default. Against a raiser who folds a lot to 3-bets, you can 3-bet as a bluff instead.',
   noReads: 'With no reads, follow the chart. Adjust once you know the players.',
 };
 
@@ -95,9 +97,9 @@ export const RULES = {
 export const CRITERIA = [
   { id: 'equity', name: 'Ahead', ask: 'Is your hand ahead of the hands this player raises?', text: 'Hands that are ahead of the raiser, but not strong enough to 3-bet, call for their strength. The book calls them the gap concept hands.' },
   { id: 'implied', name: 'Big pot', ask: 'When you hit, can you win a big pot?', text: 'A hand that is behind can still call if it wins a big pot when it hits. The book calls this implied odds. It helps when the raiser is strong and will pay off, stacks are deep (150bb or more), weak players are likely to call too, or the hand makes very strong hands: suited connectors and one-gappers, small pairs, suited aces.' },
-  { id: 'position', name: 'Position', ask: 'Do you act after a raiser who plays too many hands?', text: 'When the raiser opens a wide range and you act after them on every later round, you can call with more hands.' },
-  { id: 'sizing', name: 'Raise size', ask: 'Is it a big raise from a player who rarely raises?', text: 'Read the size of the raise. A big raise from a passive player means a very strong range.' },
-  { id: 'behind', name: 'Players behind', ask: 'Who is still to act: a 3-bettor, or weak players who call?', text: 'The more players still to act, the fewer hands you call. An aggressive 3-bettor behind: fold the hands that cannot carry on against a 3-bet. Weak players behind who will call: add hands that play well in a crowd.' },
+  { id: 'position', name: 'Position', ask: 'Do you act after a raiser who opens many hands?', text: 'When the raiser opens a wide range and you act after them on every later round, you can call with more hands.' },
+  { id: 'sizing', name: 'Raise size', ask: 'Is it a big raise from a player who rarely raises?', text: 'Read the size of the raise. A big raise from a player who calls a lot and rarely raises means a very strong range.' },
+  { id: 'behind', name: 'Players behind', ask: 'Who is still to act: a player who 3-bets a lot, or players who call a lot?', text: 'The more players still to act, the fewer hands you call. A player behind who 3-bets a lot: fold the hands that cannot carry on against a 3-bet. Players behind who call a lot: add hands that play well in a crowd.' },
 ];
 
 // The three set-mining checks, in the order to make them.
@@ -187,14 +189,14 @@ export const CALL_SPOTS = [
     options: ['fold', 'call', '3bet'],
     correct: ['fold'],
     why: `AT suited is a call against MP by the chart, but the button is likely to 3-bet and AT suited cannot carry on. ${RULES.threeBettor}`,
-    note: 'The book gives one other option: against a raiser you know folds to 3-bets often, 3-bet as a bluff instead of folding. Nothing here says MP does.',
+    note: 'The book gives one other option: against a raiser who folds a lot to 3-bets, 3-bet as a bluff instead of folding. Nothing here says MP does.',
     factors: [['behind', 'against', 'The button 3-bets often'], ['equity', 'against', 'Not ahead of the hands MP raises']],
   },
   {
     id: 'cc-derived-2b',
     source: 'derived',
     lesson: 'ranges',
-    title: 'Nobody aggressive behind',
+    title: 'Nobody behind who raises a lot',
     hero: { seat: 'CO', hand: 'ATs' },
     reads: { MP: 'unknown' },
     action: [['MP', 'raise', 3]],
@@ -210,11 +212,11 @@ export const CALL_SPOTS = [
     title: 'A 3-bettor behind, and a raiser who folds',
     hero: { seat: 'CO', hand: 'ATs' },
     reads: { BTN: 'aggro3b' },
-    notes: { MP: 'Folds to 3-bets often' },
+    notes: { MP: 'Folds a lot to 3-bets' },
     action: [['MP', 'raise', 3]],
     options: ['fold', 'call', '3bet'],
     correct: ['3bet', 'fold'],
-    why: `Calling is out with the 3-bettor behind. ${RULES.bluff} This MP folds to 3-bets often, so both plays are fine here.`,
+    why: `Calling is out with the 3-bettor behind. ${RULES.bluff} This MP folds a lot to 3-bets, so both plays are fine here.`,
     factors: [['behind', 'against', 'The button 3-bets often, so a call is out']],
   },
   {
@@ -266,8 +268,8 @@ export const CALL_SPOTS = [
     action: [['CO', 'raise', 3]],
     options: ['fold', 'call', '3bet'],
     correct: ['call'],
-    why: '97 suited is not on the chart against a cutoff raise, but this table makes it a call: the raiser plays too many hands, both blinds are likely to call too, the hand plays well in a crowd, and you act last.',
-    factors: [['position', 'for', 'You act last, after a raiser who plays too many hands'], ['behind', 'for', 'Two weak players in the blinds who will call'], ['implied', 'for', 'A suited one-gapper wins big pots when it hits']],
+    why: '97 suited is not on the chart against a cutoff raise, but this table makes it a call: the raiser opens many hands, both blinds are likely to call too, the hand plays well in a crowd, and you act last.',
+    factors: [['position', 'for', 'You act last, after a raiser who opens many hands'], ['behind', 'for', 'Two players in the blinds who call a lot'], ['implied', 'for', 'A suited one-gapper wins big pots when it hits']],
   },
   {
     id: 'cc-derived-3b',
@@ -286,14 +288,14 @@ export const CALL_SPOTS = [
     id: 'cc-derived-3c',
     source: 'derived',
     lesson: 'criteria',
-    title: 'A loose raiser, a 3-bettor in the big blind',
+    title: 'A raiser who opens many hands, a 3-bettor in the big blind',
     hero: { seat: 'BTN', hand: '97s' },
     reads: { CO: 'lag', BB: 'aggro3b' },
     action: [['CO', 'raise', 3]],
     options: ['fold', 'call', '3bet'],
     correct: ['fold'],
-    why: 'The raiser plays too many hands and you act after them, but the big blind 3-bets often. 97 suited is not on the chart and cannot carry on against a 3-bet. Fold.',
-    factors: [['position', 'for', 'You act after a raiser who plays too many hands'], ['behind', 'against', 'The big blind 3-bets often']],
+    why: 'The raiser opens many hands and you act after them, but the big blind 3-bets often. 97 suited is not on the chart and cannot carry on against a 3-bet. Fold.',
+    factors: [['position', 'for', 'You act after a raiser who opens many hands'], ['behind', 'against', 'The big blind 3-bets often']],
   },
   {
     id: 'cc-derived-3d',
@@ -305,8 +307,8 @@ export const CALL_SPOTS = [
     action: [['CO', 'raise', 3]],
     options: ['fold', 'call', '3bet'],
     correct: ['call'],
-    why: 'A5 suited is not on the chart against a cutoff raise. But the raiser plays too many hands, both blinds are likely to call too, and a suited ace plays well in a crowd. You act last. Call.',
-    factors: [['position', 'for', 'You act last, after a raiser who plays too many hands'], ['behind', 'for', 'Two weak players in the blinds who will call'], ['implied', 'for', 'A suited ace can make a very strong hand']],
+    why: 'A5 suited is not on the chart against a cutoff raise. But the raiser opens many hands, both blinds are likely to call too, and a suited ace plays well in a crowd. You act last. Call.',
+    factors: [['position', 'for', 'You act last, after a raiser who opens many hands'], ['behind', 'for', 'Two players in the blinds who call a lot'], ['implied', 'for', 'A suited ace can make a very strong hand']],
   },
   {
     id: 'cc-book-4',
@@ -326,43 +328,43 @@ export const CALL_SPOTS = [
     id: 'cc-book-5',
     source: 'book',
     lesson: 'criteria',
-    title: 'A big raise from a passive player',
+    title: 'A big raise from a player who rarely raises',
     hero: { seat: 'BTN', hand: 'JTs' },
     reads: { MP: 'passive' },
-    notes: { MP: 'Rarely raises: 6% of hands' },
+    notes: { MP: 'Calls a lot: raises only 6% of hands' },
     action: [['MP', 'raise', 4]],
     options: ['fold', 'call', '3bet'],
     correct: ['call'],
-    why: 'A passive player who rarely raises and makes it 4bb has a very strong range, so you are not ahead. But JT suited makes two pair, straights and flushes that a strong hand pays off, and you act last. Call, as long as nobody in the blinds 3-bets often.',
-    factors: [['equity', 'against', 'Not ahead of a range this strong'], ['sizing', 'for', 'A big raise from a passive player: very strong hands, which pay off'], ['implied', 'for', 'JT suited makes two pair, straights and flushes']],
+    why: 'A player who calls a lot and rarely raises, and now makes it 4bb, has a very strong range, so you are not ahead. But JT suited makes two pair, straights and flushes that a strong hand pays off, and you act last. Call, as long as nobody in the blinds 3-bets often.',
+    factors: [['equity', 'against', 'Not ahead of a range this strong'], ['sizing', 'for', 'A big raise from a player who rarely raises: very strong hands, which pay off'], ['implied', 'for', 'JT suited makes two pair, straights and flushes']],
   },
   {
     id: 'cc-derived-5b',
     source: 'derived',
     lesson: 'criteria',
-    title: 'A passive player raises big from UTG',
+    title: 'A big UTG raise from a player who rarely raises',
     hero: { seat: 'CO', hand: 'AQo' },
     reads: { UTG: 'passive' },
-    notes: { UTG: 'Rarely raises: 5% of hands' },
+    notes: { UTG: 'Calls a lot: raises only 5% of hands' },
     action: [['UTG', 'raise', 4]],
     options: ['fold', 'call', '3bet'],
     correct: ['fold'],
-    why: 'AQ offsuit calls an ordinary UTG raise because it is ahead. A passive player who rarely raises and makes it 4bb has a very strong range: now AQ offsuit is behind, and it rarely makes a hand that wins a big pot. With no reason left to call, fold.',
-    factors: [['sizing', 'against', 'A big raise from a passive player: a very strong range'], ['equity', 'against', 'Not ahead of a range this strong'], ['implied', 'against', 'An offsuit hand rarely makes a very strong hand']],
+    why: 'AQ offsuit calls an ordinary UTG raise because it is ahead. A player who calls a lot and rarely raises, and now makes it 4bb, has a very strong range: now AQ offsuit is behind, and it rarely makes a hand that wins a big pot. With no reason left to call, fold.',
+    factors: [['sizing', 'against', 'A big raise from a player who rarely raises: a very strong range'], ['equity', 'against', 'Not ahead of a range this strong'], ['implied', 'against', 'An offsuit hand rarely makes a very strong hand']],
   },
   {
     id: 'cc-derived-5c',
     source: 'derived',
     lesson: 'criteria',
-    title: 'Kings against a big raise from a passive player',
+    title: 'Kings against a big raise from a player who rarely raises',
     hero: { seat: 'BTN', hand: 'KK' },
     reads: { MP: 'passive' },
-    notes: { MP: 'Rarely raises: 6% of hands' },
+    notes: { MP: 'Calls a lot: raises only 6% of hands' },
     action: [['MP', 'raise', 4]],
     options: ['fold', 'call', '3bet'],
     correct: ['3bet'],
-    why: 'A big raise from a passive player is a very strong range, but kings are ahead of almost all of it. A hand that is well ahead 3-bets for value, whoever raised.',
-    factors: [['sizing', 'neutral', 'A big raise from a passive player: a very strong range'], ['equity', 'for', 'Only aces beat kings']],
+    why: 'A big raise from a player who rarely raises is a very strong range, but kings are ahead of almost all of it. A hand that is well ahead 3-bets for value, whoever raised.',
+    factors: [['sizing', 'neutral', 'A big raise from a player who rarely raises: a very strong range'], ['equity', 'for', 'Only aces beat kings']],
   },
   {
     id: 'cc-derived-6',
@@ -386,14 +388,14 @@ export const SET_SPOTS = [
     id: 'sm-book-1',
     source: 'book',
     lesson: 'setmine',
-    title: 'A maniac raises',
+    title: 'A raiser who raises a lot',
     hero: { seat: 'BB', hand: '22' },
     reads: { CO: 'maniac' },
     stacks: { CO: 168 },
     action: [['CO', 'raise', 4]],
     options: ['fold', 'call'],
     correct: ['call'],
-    why: 'From the big blind the call is 3bb, so you need 45bb, and there is 100bb to win. A maniac often has a weak hand, which is a mark against. But a maniac bluffs and overplays one pair, so a set still gets paid.',
+    why: 'From the big blind the call is 3bb, so you need 45bb, and there is 100bb to win. A player who raises a lot often has a weak hand, which is a mark against. But this one bluffs and overplays one pair, so a set still gets paid.',
     factors: [['stacks', 'for', 'Need 45bb, 100bb to win'], ['strength', 'against', 'Often does not have a strong hand'], ['style', 'for', 'Bluffs, and bets one pair heavily']],
     math: { call: 3, effective: 100 },
   },
@@ -408,7 +410,7 @@ export const SET_SPOTS = [
     action: [['UTG', 'raise', 3], ['MP', 'call', 3]],
     options: ['fold', 'call'],
     correct: ['call'],
-    why: 'You need 45bb, and both opponents started with more. A UTG raise is a strong range, and with two opponents a set is more likely to get paid. Call, unless an aggressive 3-bettor is still to act behind you.',
+    why: 'You need 45bb, and both opponents started with more. A UTG raise is a strong range, and with two opponents a set is more likely to get paid. Call, unless a player who 3-bets a lot is still to act behind you.',
     factors: [['stacks', 'for', 'Need 45bb: 105bb to win from the raiser, 47bb from the caller'], ['strength', 'for', 'A UTG raise is a strong range'], ['style', 'for', 'Two opponents who can flop a pair worth paying with']],
     math: { call: 3, effective: 105 },
   },
@@ -416,15 +418,15 @@ export const SET_SPOTS = [
     id: 'sm-book-3',
     source: 'book',
     lesson: 'setmine',
-    title: 'A nit 3-bets your raise',
+    title: 'A 3-bet from a player who 3-bets few hands',
     hero: { seat: 'CO', hand: '33', stack: 89 },
     reads: { BTN: 'nit' },
     stacks: { BTN: 89 },
     action: [['CO', 'raise', 3], ['BTN', 'raise', 10]],
     options: ['fold', 'call'],
     correct: ['call'],
-    why: 'Calling costs 7bb and there is 89bb to win: 12.7 times the call. That is short of 15 times but well past 9, and a nit who 3-bets has AA, KK, QQ or AK suited and will not let go of it. This is the one kind of player to call against here.',
-    factors: [['stacks', 'against', 'Need 105bb, 89bb to win: 12.7 times the call'], ['strength', 'for', 'A nit 3-bets only AA, KK, QQ and AK suited'], ['style', 'for', 'Will not fold a big pair']],
+    why: 'Calling costs 7bb and there is 89bb to win: 12.7 times the call. That is short of 15 times but well past 9, and a player who 3-bets few hands has AA, KK, QQ or AK suited and will not let go of it. This is the one kind of player to call against here.',
+    factors: [['stacks', 'against', 'Need 105bb, 89bb to win: 12.7 times the call'], ['strength', 'for', '3-bets few hands: only AA, KK, QQ and AK suited'], ['style', 'for', 'Will not fold a big pair']],
     math: { call: 7, effective: 89 },
   },
   {
@@ -461,7 +463,7 @@ export const SET_SPOTS = [
     id: 'sm-derived-3bet',
     source: 'derived',
     lesson: 'setmine',
-    title: 'An aggressive player 3-bets your raise',
+    title: 'A 3-bet from a player who raises a lot',
     hero: { seat: 'CO', hand: '22' },
     reads: { BTN: 'aggro3b' },
     stacks: { BTN: 100 },
@@ -483,7 +485,7 @@ export const SET_SPOTS = [
     action: [['MP', 'raise', 4]],
     options: ['fold', 'call'],
     correct: ['call'],
-    why: 'A 4bb call needs 60bb, and you both started with 100bb. Threes are on the chart against MP, and you know nothing against this player. Call.',
+    why: 'A 4bb call needs 60bb, and you both started with 100bb. Threes are on the chart against MP, and you have no read on this player. Call.',
     factors: [['stacks', 'for', 'Need 60bb, 100bb to win'], ['strength', 'neutral', 'No reads on this player']],
     math: { call: 4, effective: 100 },
   },
@@ -492,6 +494,11 @@ export const SET_SPOTS = [
 // ---- The short version: what to know, and how to remember it
 
 export const CHEAT = [
+  LADDER_CARD,
+  {
+    title: 'Call one pair below the ladder',
+    rows: [['UTG raises', 'QQ down to 44'], ['MP raises', 'JJ down to 22'], ['Cutoff raises', 'TT down to 22']],
+  },
   {
     title: 'Five checks before you call',
     rows: CRITERIA.map((c) => [c.name, c.ask]),
@@ -503,15 +510,16 @@ export const CHEAT = [
       ['Break even', `Win ${SET_MINING.breakEvenMultiple} times the call`],
       ['The rule', `Call only with ${SET_MINING.ruleMultiple} times the call to win`],
       ['A 3bb call needs', '45bb'],
-      ['Short of 15, past 9', 'Call only against a nit who has 3-bet'],
+      ['Short of 15, past 9', 'Call only against a player who 3-bets few hands'],
       ['Then check', 'Their hand is strong. They pay off'],
     ],
   },
+  SIZES_CARD,
 ];
 
 export const TRICKS = [
   'Three zones against a raise: 3-bet the top, call the middle, fold the rest.',
-  'Call one pair below your 3-bets. UTG: 3-bet KK+, call QQ down. MP: 3-bet QQ+, call JJ down. Cutoff: 3-bet JJ+, call TT down.',
+  `${LADDER_CARD.title}: ${LADDER_CARD.text[0].toLowerCase()}${LADDER_CARD.text.slice(1)} Call one pair below each rung: queens, jacks, tens.`,
   'The pairs stop at 44 against UTG. Against MP and the cutoff, every pair plays.',
   'Suited connectors drop two each seat: down to 98s against UTG, 76s against MP, 54s against the cutoff.',
   'Dominated hands fold. KT suited against a UTG raise loses to KJ, KQ and AK.',
@@ -522,8 +530,8 @@ export const FACTS = [
   { id: 'gap', q: 'What is the gap, in one line?', a: 'Calling a raise needs a better hand than making one', wrong: ['Call with any hand you would raise', 'Never call a raise', 'Only call with pairs'], why: 'You need a better hand to call a raise than to raise yourself.' },
   { id: 'zones', q: 'Against a raise, what do you do with a good hand that is not strong enough to 3-bet?', a: 'Call', wrong: ['3-bet', 'Fold', 'Go all-in'], why: '3-bet the strongest, call the good ones that are not strong enough to 3-bet, fold the rest.' },
   { id: 'kts', q: 'KT suited facing a UTG raise?', a: 'Fold', wrong: ['Call', '3-bet', 'All-in'], why: 'It is behind, and dominated by KJ, KQ and AK when it pairs the king.' },
-  { id: 'behind-3b', q: 'An aggressive 3-bettor is still to act behind you. Do you call with more hands, or fewer?', a: 'Fewer', wrong: ['More', 'The same', 'None: go all-in instead'], why: RULES.threeBettor },
-  { id: 'behind-rec', q: 'Weak players behind you are likely to call too. Which hands can you add?', a: 'Hands that play well in a crowd', wrong: ['Offsuit hands with a gap', 'Hands that need to win without help', 'Any two cards'], why: 'Suited connectors, small pairs and suited aces win bigger pots when more players come along.' },
+  { id: 'behind-3b', q: 'A player who 3-bets a lot is still to act behind you. Do you call with more hands, or fewer?', a: 'Fewer', wrong: ['More', 'The same', 'None: go all-in instead'], why: RULES.threeBettor },
+  { id: 'behind-rec', q: 'The players behind you call a lot and will probably come along. Which hands can you add?', a: 'Hands that play well in a crowd', wrong: ['Offsuit hands with a gap', 'Hands that need to win without help', 'Any two cards'], why: 'Suited connectors, small pairs and suited aces win bigger pots when more players come along.' },
   { id: 'pairs-utg', q: 'Which pairs call a UTG raise?', a: 'QQ down to 44', wrong: ['Every pair', 'TT down to 22', 'KK down to 99'], why: 'KK+ 3-bets. QQ to 44 call. 33 and 22 fold by default.' },
   { id: 'pairs-mp', q: 'Which pairs call an MP raise?', a: 'JJ down to 22', wrong: ['QQ down to 44', 'TT down to 22', 'JJ down to 55'], why: 'QQ+ 3-bets against MP, and every smaller pair calls.' },
   { id: 'pairs-co', q: 'Which pairs call a cutoff raise?', a: 'TT down to 22', wrong: ['QQ down to 44', 'JJ down to 22', 'Only 99 and 88'], why: 'JJ+ 3-bets against the cutoff, and every smaller pair calls.' },
@@ -533,5 +541,5 @@ export const FACTS = [
   { id: 'set-rule', q: 'To call for a set, how much must there be to win?', a: `${SET_MINING.ruleMultiple} times the call`, wrong: ['5 times the call', '9 times the call', '50 times the call'], why: 'Call only if there is at least 15 times the call to win.' },
   { id: 'set-45', q: 'To call 3bb for a set, there must be at least how much to win?', a: '45bb', wrong: ['15bb', '27bb', '100bb'], why: '15 times 3bb.' },
   { id: 'set-eff', q: 'What is the effective stack?', a: 'The smaller of your stack and theirs', wrong: ['Your stack', 'Their stack', 'Both stacks added'], why: 'It is the most you can win from that opponent.' },
-  { id: 'set-between', q: 'There is 12 times the call to win: past break-even, short of the rule. When do you still call?', a: 'Against a nit who has 3-bet', wrong: ['Always', 'Against a maniac', 'When you are in position'], why: SET_MINING.between },
+  { id: 'set-between', q: 'There is 12 times the call to win: past break-even, short of the rule. When do you still call?', a: 'Against a player who 3-bets few hands', wrong: ['Always', 'Against a player who raises a lot', 'When you are in position'], why: SET_MINING.between },
 ];

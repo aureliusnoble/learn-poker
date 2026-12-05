@@ -1,12 +1,16 @@
 // Walkthroughs for the chapter "Calling a raise". See js/walkthrough.js for what a step may carry.
 //
-// Three lessons, each followed by its own drill: the charts ("Call, 3-bet or
-// fold"), the players ("Read the table") and small pairs ("Set-mining
-// practice"). The charts, the checks and the rules are read from the chapter's
-// data, so a lesson cannot say something the drills mark wrong.
+// Four lessons, each followed on the chapter's path by its own drill:
+//   call-gap      the gap, the three zones, the chart against UTG   -> Call, 3-bet or fold, against UTG
+//   call-later    MP and the cutoff, one pair below the ladder       -> Call, 3-bet or fold, every raiser
+//   call-reads    the players change the answer                      -> Read the table
+//   call-setmine  small pairs and the 15-times rule                  -> Set mine or fold
+// The charts, the checks and the rules are read from the chapter's data, so a
+// lesson cannot say something the drills mark wrong.
 // No example here is a card in the "Read the table" or set-mining decks, except
 // the first hand, which the deck leaves out.
 import { CALL_CHARTS, CRITERIA, SET_CRITERIA, SET_MINING, RULES } from '../coldcall.js';
+import { LADDER_CARD } from '../cards.js';
 
 const raise = (seat, to = 3) => [seat, 'raise', to];
 const call = (seat) => [seat, 'call'];
@@ -18,7 +22,10 @@ const chartOf = (id) => {
   return { lit: [...c.gap, ...c.weaker], also: c.value3bet };
 };
 
-const PASSIVE_4BB = { reads: { MP: 'passive' }, notes: { MP: 'Rarely raises: 6% of hands' } };
+const THREE_BETTOR = { reads: { BTN: 'aggro3b' }, notes: { BTN: 'Raises a lot: 3-bets often' } };
+const PASSIVE_4BB = { reads: { MP: 'passive' }, notes: { MP: 'Calls a lot: raises only 6% of hands' } };
+const LOOSE_TABLE = { reads: { CO: 'lag', SB: 'rec', BB: 'rec' }, notes: { CO: 'Opens many hands', SB: 'Calls a lot', BB: 'Calls a lot' } };
+const FEW_3BETS = { reads: { BTN: 'nit' }, notes: { BTN: '3-bets few hands' }, stacks: { BTN: 100 } };
 
 export default [
   {
@@ -26,24 +33,22 @@ export default [
     chapter: 'coldcall',
     title: 'When to call',
     blurb: 'Someone raises before you. Which hands are worth a call?',
-    practice: { route: 'call-drill', label: 'Call, 3-bet or fold' },
+    practice: { route: 'call-drill', label: 'Call, 3-bet or fold', params: { filter: 'UTG' } },
     steps: [
       {
         spot: at('MP', 'AQs', [raise('UTG')]),
         head: 'UTG raises. You hold ace-queen suited',
-        text: [
-          'Ace-queen suited is a hand you would raise yourself. But UTG has raised first, to 3bb. Now you can fold, call or 3-bet.',
-          'Calling a raise when nobody has called before you is **cold-calling**.',
-        ],
+        text: 'You would raise this hand yourself. But UTG has raised first, to 3bb.',
+        callout: { kind: 'term', title: 'Cold call', text: 'Calling a raise when nobody has called before you is **cold-calling**.' },
       },
       {
         head: 'A raise sets a higher bar',
-        text: 'UTG is first to act, with five players still to come. Players raise from that seat with only a short list of strong hands. Your hand now has to do well against that list.',
+        text: 'UTG acts first, with five players still to come, so they raise only a short list of strong hands. Your hand has to do well against that list.',
         callout: { kind: 'rule', title: 'The gap', text: 'You need a better hand to call a raise than to make one.' },
       },
       {
         head: 'Three zones',
-        text: 'Against a raise, every hand you hold falls into one of three zones.',
+        text: 'You met the three zones in chapter 3, which covered the top one. This chapter is the other two: call, or fold?',
         rows: [['Your strongest hands', '3-bet'], ['Good, but not strong enough to 3-bet', 'Call'], ['Everything else', 'Fold']],
       },
       {
@@ -56,9 +61,10 @@ export default [
             { id: '3bet', label: '3-bet', why: 'Too much. After a 3-bet, UTG folds the hands you beat and carries on with the hands that beat you.' },
           ],
           correct: 'call',
-          why: 'Ace-queen suited wins a little over half the time against the hands UTG raises. That is enough to call. It is not enough to 3-bet for value.',
+          why: 'Ace-queen suited wins a little over half the time against the hands UTG raises: enough to call, not enough to 3-bet.',
         },
         after: at('MP', 'AQs', [raise('UTG'), call('MP')]),
+        play: 'Call 3bb',
         expect: { by: 'call', play: 'call' },
       },
       {
@@ -73,21 +79,14 @@ export default [
             { id: '3bet', label: '3-bet', why: 'A 3-bet is for your strongest hands. This one is not good enough to call.' },
           ],
           correct: 'fold',
-          why: 'When you pair your king, UTG often has king-jack, king-queen or ace-king, and you lose a big pot. King-ten suited is **dominated**.',
+          why: 'When you pair your king, UTG often has king-jack, king-queen or ace-king, and you lose a big pot.',
         },
-        callout: { kind: 'term', title: 'Dominated', text: 'You share a card with a better hand, and their other card beats yours.' },
+        play: 'Fold',
         expect: { by: 'call', play: 'fold' },
-        base: 'UTG raises',
-        whatIf: [
-          {
-            label: 'The cutoff raises',
-            head: 'Against the cutoff it is a call',
-            spot: at('BTN', 'KTs', [raise('CO')]),
-            text: 'The cutoff raises more than twice as many hands as UTG, so far fewer of them dominate you. King-ten suited is still not ahead, but now it is good enough to call. The next step says why.',
-            play: 'Call 3bb',
-            expect: { by: 'call', play: 'call' },
-          },
-        ],
+      },
+      {
+        head: 'Dominated',
+        text: 'King-ten against king-queen is **dominated**: you share a card with a better hand, and their other card beats yours. Dominated hands fold to an early raise.',
       },
       {
         spot: at('BTN', 'T9s', [raise('UTG')]),
@@ -100,29 +99,85 @@ export default [
       {
         chart: chartOf('UTG'),
         head: 'What calls a UTG raise',
-        text: [
-          'The three zones on the chart: green hands call, the blue corner 3-bets, the rest fold.',
-          'Remember two edges. The pairs that call run from queens down to fours. The suited connectors stop at nine-eight.',
-        ],
+        text: 'The three zones on the chart: green hands call, the blue corner 3-bets, the rest fold. The suited connectors that call stop at nine-eight.',
+      },
+      {
+        chart: chartOf('UTG'),
+        head: 'Read the pairs',
+        text: 'The pairs run down the diagonal. Kings and aces are blue: they 3-bet.',
+        ask: {
+          q: 'Which is the lowest pair that calls a UTG raise?',
+          options: [
+            { id: '22', label: 'Twos', why: 'Twos and threes are not green. Against UTG they fold.' },
+            { id: '44', label: 'Fours' },
+            { id: '77', label: 'Sevens', why: 'Look further down the diagonal: sixes, fives and fours are green too.' },
+          ],
+          correct: '44',
+          why: 'Against UTG the pairs that call run from queens down to fours. Threes and twos fold.',
+        },
+      },
+      {
+        spot: at('CO', 'JJ', [raise('UTG')]),
+        head: 'Your turn',
+        ask: {
+          q: 'UTG raises to 3bb. You hold pocket jacks in the cutoff. What do you do?',
+          options: [
+            { id: 'fold', label: 'Fold', why: 'Jacks are too strong to fold to one raise.' },
+            { id: 'call', label: 'Call 3bb' },
+            { id: '3bet', label: '3-bet', why: `Remember ${LADDER_CARD.title.toLowerCase().replace('k-q-j', 'K-Q-J')}: against UTG you need kings or better.` },
+          ],
+          correct: 'call',
+          why: 'Against UTG you 3-bet kings or better. Jacks are in the middle zone: too good to fold, not enough to 3-bet.',
+        },
+        after: at('CO', 'JJ', [raise('UTG'), call('CO')]),
+        play: 'Call 3bb',
+        expect: { by: 'call', play: 'call' },
+      },
+    ],
+  },
+  {
+    id: 'call-later',
+    chapter: 'coldcall',
+    title: 'Later raisers',
+    blurb: 'The later the raiser sits, the more hands you call.',
+    practice: { route: 'call-drill', label: 'Call, 3-bet or fold', params: { filter: 'ALL' } },
+    steps: [
+      {
+        spot: at('BTN', 'KTs', [raise('CO')]),
+        head: 'The cutoff raises',
+        text: 'King-ten suited folded to a UTG raise: too many of UTG\'s hands dominate it. The cutoff raises more than twice as many hands as UTG.',
+        ask: {
+          q: 'The cutoff raises to 3bb. What do you do with king-ten suited?',
+          options: [
+            { id: 'fold', label: 'Fold', why: 'Right against UTG. The cutoff raises many more hands, and far fewer of them dominate you.' },
+            { id: 'call', label: 'Call 3bb' },
+            { id: '3bet', label: '3-bet', why: 'King-ten suited is still not ahead of the hands that call a 3-bet.' },
+          ],
+          correct: 'call',
+          why: 'Far fewer of the cutoff\'s hands dominate you, so king-ten suited is now good enough to call.',
+        },
+        after: at('BTN', 'KTs', [raise('CO'), call('BTN')]),
+        play: 'Call 3bb',
+        expect: { by: 'call', play: 'call' },
       },
       {
         chart: chartOf('MP'),
-        head: 'MP raises instead',
-        text: 'MP raises a few more hands than UTG does.',
+        head: 'MP raises',
+        text: 'MP sits between UTG and the cutoff, and raises a few more hands than UTG does.',
         ask: {
-          q: 'Against an MP raise, do you call with more hands or fewer?',
+          q: 'Against an MP raise, do you call with more hands than against UTG, or fewer?',
           options: [
             { id: 'more', label: 'More hands' },
             { id: 'fewer', label: 'Fewer hands', why: 'A later raiser has more hands, and weaker ones. More of your hands do well against them, not fewer.' },
           ],
           correct: 'more',
-          why: 'The later the raiser, the more hands you call. Against MP every pair below queens calls, down to twos, and the suited connectors run down to seven-six.',
+          why: 'The later the raiser, the more hands you call. Against MP every pair below queens calls, down to twos.',
         },
       },
       {
         chart: chartOf('CO'),
-        head: 'The cutoff raises',
-        text: 'The cutoff raises more hands again, so you call more again.',
+        head: 'The cutoff on the chart',
+        text: 'The cutoff raises more hands again, so you call more again. And more of your hands are strong enough to 3-bet.',
         ask: {
           q: 'Read the chart. Which pairs call a cutoff raise?',
           options: [
@@ -131,9 +186,42 @@ export default [
             { id: 'co', label: 'TT to 22' },
           ],
           correct: 'co',
-          why: 'Against the cutoff you 3-bet jacks or better, so the calls start one pair below, at tens. The suited connectors now run down to five-four.',
+          why: 'Against the cutoff you 3-bet jacks or better, so the calls start one pair below, at tens.',
         },
-        callout: { kind: 'tip', text: 'Call one pair below your 3-bets. UTG: 3-bet kings or better, call queens down. MP: 3-bet queens or better, call jacks down. Cutoff: 3-bet jacks or better, call tens down.' },
+      },
+      {
+        table: false,
+        head: LADDER_CARD.title,
+        text: 'The ladder from chapter 3 sets the top zone here too. It is the lowest pair that 3-bets.',
+        rows: LADDER_CARD.rows,
+      },
+      {
+        table: false,
+        head: 'Call one pair below',
+        text: 'The pairs that call start one rung below the ladder.',
+        rows: [['UTG raises', 'Queens down to fours'], ['MP raises', 'Jacks down to twos'], ['Cutoff raises', 'Tens down to twos']],
+      },
+      {
+        table: false,
+        head: 'Where the suited connectors stop',
+        text: 'The second edge to remember. The later the raiser, the lower the suited connectors you call with.',
+        rows: [['UTG raises', '98 suited'], ['MP raises', '76 suited'], ['Cutoff raises', '54 suited']],
+      },
+      {
+        spot: at('BTN', '65s', [raise('MP')]),
+        head: 'Just below the edge',
+        ask: {
+          q: 'MP raises to 3bb. You hold six-five suited on the button. What do you do?',
+          options: [
+            { id: 'fold', label: 'Fold' },
+            { id: 'call', label: 'Call 3bb', why: 'Against MP the suited connectors that call stop at seven-six. Six-five is one below.' },
+            { id: '3bet', label: '3-bet', why: 'A 3-bet is for the top zone. Six-five suited is not good enough to call.' },
+          ],
+          correct: 'fold',
+          why: 'Against MP the suited connectors stop at seven-six. Six-five suited calls only a cutoff raise.',
+        },
+        play: 'Fold',
+        expect: { by: 'call', play: 'fold' },
       },
       {
         spot: at('BTN', 'JJ', [raise('CO')]),
@@ -146,9 +234,10 @@ export default [
             { id: '3bet', label: '3-bet' },
           ],
           correct: '3bet',
-          why: 'Against the cutoff you 3-bet jacks or better for value, and call one pair below: tens down to twos. On the button you are in position, so the 3-bet is 3.5 times the raise: 10.5bb.',
+          why: 'The ladder: against the cutoff, jacks or better 3-bet. In position that is 3.5 times the raise: 10.5bb.',
         },
         after: at('BTN', 'JJ', [raise('CO'), raise('BTN', 10.5)]),
+        play: '3-bet to 10.5bb',
         expect: { by: 'call', play: '3bet' },
       },
     ],
@@ -163,76 +252,95 @@ export default [
       {
         spot: at('CO', 'T9s', [raise('UTG')]),
         head: 'The chart is where you start',
-        text: [
-          'UTG raises, and you hold ten-nine suited in the cutoff.',
-          'The charts are for a table you know nothing about. With no **reads** (things you know about the players), follow the chart: ten-nine suited calls.',
-        ],
+        text: 'UTG raises, and you hold ten-nine suited in the cutoff. The charts are for players you have no read on. With no read, follow the chart: ten-nine suited calls.',
         play: 'Call 3bb',
         expect: { by: 'call', play: 'call' },
       },
       {
-        spot: at('CO', 'T9s', [raise('UTG')], { reads: { BTN: 'aggro3b' } }),
+        spot: at('CO', 'T9s', [raise('UTG')], THREE_BETTOR),
         head: 'Look behind you',
-        text: 'The same hand, and now you know one thing. The button, who acts after you, 3-bets often.',
+        text: 'The same hand, and now you have one read. The button, who acts after you, raises a lot: they 3-bet often.',
         ask: {
           q: 'UTG has raised to 3bb. What do you do with ten-nine suited now?',
           options: [
             { id: 'fold', label: 'Fold' },
-            { id: 'call', label: 'Call 3bb', why: 'The button will often 3-bet. Ten-nine suited cannot carry on against that, and your 3bb is gone.' },
+            { id: 'call', label: 'Call 3bb', why: 'The button will often 3-bet, and ten-nine suited cannot carry on.' },
             { id: '3bet', label: '3-bet', why: 'Ten-nine suited is not strong enough to 3-bet a UTG raise for value.' },
           ],
           correct: 'fold',
-          why: `Call, get 3-bet, fold: you lose 3bb for nothing. ${RULES.threeBettor}`,
+          why: 'Call, get 3-bet, fold: you lose 3bb for nothing.',
         },
+        play: 'Fold',
         base: 'The button 3-bets often',
         whatIf: [
           {
-            label: 'You hold ace-queen suited',
-            head: 'A hand that can carry on',
-            spot: at('CO', 'AQs', [raise('UTG')], { reads: { BTN: 'aggro3b' } }),
-            text: 'Ace-queen suited is strong enough to carry on if the button 3-bets, so you can still call. So are jacks.',
-            play: 'Call 3bb',
-            expect: { by: 'call', play: 'call' },
-          },
-          {
-            label: 'UTG folds to 3-bets often',
+            label: 'UTG folds a lot to 3-bets',
             head: 'One other way out',
-            spot: at('CO', 'T9s', [raise('UTG')], { reads: { BTN: 'aggro3b' }, notes: { UTG: 'Folds to 3-bets often' } }),
-            text: 'Calling is still out with the 3-bettor behind. But this UTG folds to 3-bets often, so you can 3-bet as a bluff instead of folding. Without that read, fold.',
+            spot: at('CO', 'T9s', [raise('UTG')], { reads: { BTN: 'aggro3b' }, notes: { BTN: 'Raises a lot: 3-bets often', UTG: 'Folds a lot to 3-bets' } }),
+            text: 'This UTG folds a lot to 3-bets, so you can 3-bet as a bluff instead of folding (chapter 3).',
             play: '3-bet to 10.5bb',
           },
         ],
       },
       {
-        spot: at('BTN', 'T8s', [raise('CO')], { reads: { CO: 'lag', SB: 'rec', BB: 'rec' }, notes: { CO: 'Raises too many hands', SB: 'Calls too much', BB: 'Calls too much' } }),
-        head: 'Weak players behind you',
+        spot: at('CO', 'AQs', [raise('UTG')], THREE_BETTOR),
+        head: 'A stronger hand, the same table',
+        text: 'The button still 3-bets often. This time you hold ace-queen suited.',
         ask: {
-          q: 'Ten-eight suited is not on the chart against a cutoff raise. But look at the players. What do you do?',
+          q: 'UTG has raised to 3bb. What do you do with ace-queen suited?',
           options: [
-            { id: 'fold', label: 'Fold', why: 'With no reads, yes. But this table gives you three reasons to call.' },
+            { id: 'fold', label: 'Fold', why: 'Ten-nine suited folds here because it cannot carry on against a 3-bet. Ace-queen suited can.' },
+            { id: 'call', label: 'Call 3bb' },
+            { id: '3bet', label: '3-bet', why: 'Against UTG you 3-bet kings or better and ace-king suited.' },
+          ],
+          correct: 'call',
+          why: 'Ace-queen suited is strong enough to carry on if the button 3-bets, so it still calls.',
+        },
+        play: 'Call 3bb',
+        expect: { by: 'call', play: 'call' },
+      },
+      {
+        table: false,
+        head: 'A 3-bettor behind you',
+        text: 'A call is only worth making if you get to see the flop.',
+        callout: { kind: 'rule', text: RULES.threeBettor },
+      },
+      {
+        spot: at('BTN', 'T8s', [raise('CO')], LOOSE_TABLE),
+        head: 'Players who call a lot behind you',
+        text: 'Ten-eight suited is not on the chart against a cutoff raise. But read the lines under the table.',
+        ask: {
+          q: 'The cutoff raises to 3bb. What do you do with ten-eight suited?',
+          options: [
+            { id: 'fold', label: 'Fold', why: 'With no reads, yes. This table gives three reasons to call.' },
             { id: 'call', label: 'Call 3bb' },
             { id: '3bet', label: '3-bet', why: 'Ten-eight suited is nowhere near strong enough to 3-bet for value.' },
           ],
           correct: 'call',
-          why: 'Three things make it a call. The raiser plays too many hands. You act last. And the two weak players in the blinds will probably call too, so there is a bigger pot to win.',
+          why: 'Three reasons: the raiser opens many hands, you act last, and the blinds will probably call too and make a bigger pot.',
         },
-        callout: { kind: 'why', text: 'The hands to add at a table like this are the ones that play well in a crowd: suited connectors and one-gappers, small pairs, suited aces.' },
-        base: 'A loose raiser, weak blinds',
+        play: 'Call 3bb',
+        base: 'A raiser who opens many hands',
         whatIf: [
           {
             label: 'No reads on anyone',
             head: 'With no reads, fold',
             spot: at('BTN', 'T8s', [raise('CO')]),
-            text: 'Take the reads away and nothing is left to make it a call. Ten-eight suited is not on the chart against a cutoff raise.',
+            text: 'With no reads nothing makes it a call: ten-eight suited is not on the chart against a cutoff raise.',
             play: 'Fold',
             expect: { by: 'call', play: 'fold' },
           },
         ],
       },
       {
+        table: false,
+        head: 'Hands for a crowd',
+        text: 'The hands to add at a table like that are the ones that play well against several players: suited connectors, suited cards one apart, small pairs and suited aces.',
+      },
+      {
         spot: at('BTN', '98s', [raise('MP', 4)], PASSIVE_4BB),
         head: 'Read the size of the raise',
-        text: 'A passive player who rarely raises makes it 4bb. That is a short list of very strong hands. Nothing you call with is ahead of it.',
+        text: 'MP calls a lot and rarely raises. Now they raise, and to 4bb. That is a short list of very strong hands.',
         ask: {
           q: 'What do you do with nine-eight suited on the button?',
           options: [
@@ -241,18 +349,25 @@ export default [
             { id: '3bet', label: '3-bet', why: 'Against hands this strong, a 3-bet is only called or raised by better.' },
           ],
           correct: 'call',
-          why: 'Nine-eight suited makes straights and flushes, and a player holding aces pays you off when you make one. You also act last. Call, as long as nobody in the blinds 3-bets often.',
+          why: 'Nine-eight suited calls to win a big pot, and a player holding aces pays off a straight or a flush.',
         },
-        base: 'You hold nine-eight suited',
-        whatIf: [
-          {
-            label: 'You hold ace-queen offsuit',
-            head: 'A hand that needs to be ahead',
-            spot: at('BTN', 'AQo', [raise('MP', 4)], PASSIVE_4BB),
-            text: 'Ace-queen offsuit calls an ordinary MP raise because it is ahead. Against hands this strong it is behind, and it rarely makes a hand that wins a big pot. With no reason left to call, fold.',
-            play: 'Fold',
-          },
-        ],
+        play: 'Call 4bb',
+      },
+      {
+        spot: at('BTN', 'AQo', [raise('MP', 4)], PASSIVE_4BB),
+        head: 'A hand that needs to be ahead',
+        text: 'The same big raise from the same player. Ace-queen offsuit calls an ordinary MP raise because it is ahead.',
+        ask: {
+          q: 'What do you do with ace-queen offsuit this time?',
+          options: [
+            { id: 'fold', label: 'Fold' },
+            { id: 'call', label: 'Call 4bb', why: 'It called before because it was ahead. Against hands this strong it is behind.' },
+            { id: '3bet', label: '3-bet', why: 'Against hands this strong, a 3-bet is only called or raised by better.' },
+          ],
+          correct: 'fold',
+          why: 'Against hands this strong, ace-queen offsuit is behind, and it rarely makes a hand that wins a big pot.',
+        },
+        play: 'Fold',
       },
       {
         table: false,
@@ -261,18 +376,19 @@ export default [
         rows: CRITERIA.map((c) => [c.name, c.ask]),
       },
       {
-        spot: at('CO', '76s', [raise('MP')], { reads: { BTN: 'aggro3b' } }),
+        spot: at('CO', '76s', [raise('MP')], THREE_BETTOR),
         head: 'Your turn',
         ask: {
           q: 'MP raises to 3bb. Seven-six suited is on the chart against MP, but the button 3-bets often. What do you do?',
           options: [
             { id: 'fold', label: 'Fold' },
-            { id: 'call', label: 'Call 3bb', why: 'The chart says call, but the chart knows nothing about the button. Seven-six suited cannot carry on against a 3-bet.' },
-            { id: '3bet', label: '3-bet', why: 'Nothing here says MP folds to 3-bets often, so a bluff has no reason behind it.' },
+            { id: 'call', label: 'Call 3bb', why: 'The chart knows nothing about the button. Seven-six suited cannot carry on against a 3-bet.' },
+            { id: '3bet', label: '3-bet', why: 'Nothing here says MP folds a lot to 3-bets.' },
           ],
           correct: 'fold',
-          why: `This is the check on players behind. ${RULES.threeBettor} Seven-six suited is not one of those hands.`,
+          why: 'Check the players behind: against a likely 3-bet, seven-six suited folds.',
         },
+        play: 'Fold',
       },
     ],
   },
@@ -281,13 +397,13 @@ export default [
     chapter: 'coldcall',
     title: 'Set mining',
     blurb: 'Calling with a small pair, hoping to flop three of a kind.',
-    practice: { route: 'call-sets', label: 'Set-mining practice' },
+    practice: { route: 'call-sets', label: 'Set mine or fold' },
     steps: [
       {
         spot: at('BTN', '44', [raise('UTG')]),
         head: 'UTG raises. You hold pocket fours',
-        text: 'Fours are not ahead of the hands UTG raises. You call for the implied odds: flop a third four, and you can win a big pot from a strong hand.',
-        callout: { kind: 'term', title: 'Set', text: 'Three of a kind made with a pair in your hand. Calling with a small pair (twos to fives) to flop one is **set mining**.' },
+        text: 'Fours are not ahead of the hands UTG raises. You call for the implied odds: flop a third four, and you can win a big pot.',
+        callout: { kind: 'term', title: 'Set', text: 'Three of a kind made with a pair in your hand. Calling with a small pair to flop one is **set mining**.' },
       },
       {
         table: false,
@@ -298,11 +414,22 @@ export default [
       {
         table: false,
         head: 'What one hit must win',
-        text: [
-          `You pay 3bb every time, and most times you lose it. To be safe, the book rounds 1 in ${SET_MINING.hitOneIn} up to 1 in 9: one hit has to pay for ${SET_MINING.breakEvenMultiple} calls.`,
-          'That only breaks even, and you will not win a whole stack every time you hit. So the book asks for more.',
-        ],
-        rows: [['Break even', `${SET_MINING.breakEvenMultiple} times the call: 27bb`], ['The rule', `${SET_MINING.ruleMultiple} times the call: 45bb`]],
+        text: `You pay 3bb every time, and most times you lose it. To be safe, the book rounds 1 in ${SET_MINING.hitOneIn} up to 1 in ${SET_MINING.breakEvenMultiple}.`,
+        ask: {
+          q: 'How much must one hit win for the calls to break even?',
+          options: [
+            { id: '9', label: '9bb', why: 'That pays for three calls. You miss about eight times for every hit.' },
+            { id: '27', label: '27bb' },
+            { id: '100', label: '100bb', why: 'More than it needs. One hit has to pay for nine calls of 3bb.' },
+          ],
+          correct: '27',
+          why: `One hit has to pay for ${SET_MINING.breakEvenMultiple} calls: ${SET_MINING.breakEvenMultiple} times 3bb is 27bb.`,
+        },
+      },
+      {
+        table: false,
+        head: 'The rule asks for more',
+        text: 'That only breaks even, and you will not win a whole stack every time you hit. So the book asks for more.',
         callout: { kind: 'rule', title: `${SET_MINING.ruleMultiple} times the call`, text: `Call for a set only if there is at least ${SET_MINING.ruleMultiple} times the call to win. A 3bb call needs 45bb.` },
       },
       {
@@ -311,23 +438,21 @@ export default [
         text: 'You can only win what the smaller stack holds. You and UTG both started with 100bb, so the 45bb is there to win.',
         callout: { kind: 'term', title: 'Effective stack', text: 'The smaller of your stack and theirs. It is the most you can win from them.' },
         play: 'Call 3bb',
-        base: 'Both have 100bb',
-        whatIf: [
-          {
-            label: 'UTG has 25bb',
-            head: 'A short-stacked raiser',
-            spot: at('BTN', '44', [raise('UTG')], { stacks: { UTG: 25 } }),
-            text: 'UTG started the hand with 25bb, so 25bb is the most you can win. A 3bb call needs 45bb. Fold.',
-            play: 'Fold',
-          },
-          {
-            label: 'You have 25bb',
-            head: 'You are the short stack',
-            spot: { players: 6, hero: { seat: 'BTN', hand: '44', stack: 25 }, stacks: { UTG: 100 }, action: [raise('UTG')] },
-            text: 'Now the smaller stack is yours. You can only win what you can match: 25bb. A 3bb call needs 45bb. Fold.',
-            play: 'Fold',
-          },
-        ],
+      },
+      {
+        spot: at('BTN', '44', [raise('UTG')], { stacks: { UTG: 25 } }),
+        head: 'A short-stacked raiser',
+        text: 'A new hand. This UTG started with only 25bb.',
+        ask: {
+          q: 'UTG raises to 3bb. What do you do with pocket fours?',
+          options: [
+            { id: 'fold', label: 'Fold' },
+            { id: 'call', label: 'Call 3bb', why: 'You have 100bb, but you can only win what UTG has: 25bb.' },
+          ],
+          correct: 'fold',
+          why: 'The most you can win is 25bb, and a 3bb call needs 45bb.',
+        },
+        play: 'Fold',
       },
       {
         spot: at('CO', '55', [raise('MP', 4)], { stacks: { MP: 50 } }),
@@ -339,60 +464,67 @@ export default [
             { id: 'call', label: 'Call 4bb', why: 'Against a 3bb raise, 50bb would be enough. This call is 4bb, and 15 times 4bb is 60bb.' },
           ],
           correct: 'fold',
-          why: 'A bigger call needs more to win: 15 times 4bb is 60bb. The most you can win is the 50bb MP started with. Fold.',
+          why: 'A bigger call needs more to win: 15 times 4bb is 60bb, and MP has only 50bb.',
         },
+        play: 'Fold',
       },
       {
-        spot: at('BTN', '44', [raise('UTG')], { reads: { UTG: 'tag' }, stacks: { UTG: 100 } }),
+        spot: at('BTN', '44', [raise('UTG')], { reads: { UTG: 'tag' }, notes: { UTG: 'Opens few hands' }, stacks: { UTG: 100 } }),
         head: 'Then check the player',
-        text: 'Deep stacks are not enough. The money only goes in if your opponent has a hand worth paying with, and is the kind of player who pays. A UTG raise from a tight player is a strong hand.',
+        text: 'Deep stacks are not enough. The money goes in only if your opponent has a hand worth paying with. This UTG opens few hands, so the raise is strong.',
         play: 'Call 3bb',
-        base: 'A tight player raises',
+        base: 'One raiser',
         whatIf: [
-          {
-            label: 'A maniac raises',
-            head: 'A maniac raises',
-            spot: at('BTN', '44', [raise('UTG')], { reads: { UTG: 'maniac' }, stacks: { UTG: 100 } }),
-            text: 'A maniac often has a weak hand, which is a mark against. But a maniac bluffs and overplays one pair, so a set still gets paid.',
-            play: 'Call 3bb',
-          },
           {
             label: 'MP calls too',
             head: 'A raise and a call',
-            spot: at('BTN', '44', [raise('UTG'), call('MP')], { reads: { UTG: 'tag' }, stacks: { UTG: 100, MP: 60 } }),
-            text: 'With two opponents, check each stack: is there 45bb to win from the raiser, and from the caller? Here there is. A second player is one more who can pay off a set.',
+            spot: at('BTN', '44', [raise('UTG'), call('MP')], { reads: { UTG: 'tag' }, notes: { UTG: 'Opens few hands' }, stacks: { UTG: 100, MP: 60 } }),
+            text: 'With two opponents, check each stack: is there 45bb to win from the raiser, and from the caller? Here there is.',
             play: 'Call 3bb',
           },
         ],
+      },
+      {
+        spot: at('BTN', '44', [raise('UTG')], { reads: { UTG: 'maniac' }, notes: { UTG: 'Raises a lot, weak hands too' }, stacks: { UTG: 100 } }),
+        head: 'A raiser who raises a lot',
+        text: 'A different UTG. This one raises a lot, with weak hands too, and keeps betting after the flop.',
+        ask: {
+          q: 'UTG raises to 3bb. Both of you have 100bb. What do you do with pocket fours?',
+          options: [
+            { id: 'fold', label: 'Fold', why: 'A weak hand is a mark against, but this player bluffs and overplays one pair. A set still gets paid.' },
+            { id: 'call', label: 'Call 3bb' },
+          ],
+          correct: 'call',
+          why: 'A weak range is a mark against. But a player who bluffs and overplays one pair still pays off a set.',
+        },
+        play: 'Call 3bb',
       },
       {
         table: false,
         head: 'Short of 15 times',
-        text: [
-          'Sometimes there is less than 15 times the call to win, but more than the 9 times that breaks even.',
-          'In that gap the book calls against one kind of player only.',
-        ],
+        text: 'Sometimes there is less than 15 times the call to win, but more than the 9 times that breaks even.',
         callout: { kind: 'rule', title: 'Between 9 and 15 times', text: SET_MINING.between },
       },
       {
-        spot: at('CO', '55', [raise('CO'), raise('BTN', 10.5)], { reads: { BTN: 'nit' }, stacks: { BTN: 100 } }),
-        head: 'A nit 3-bets your raise',
-        text: 'You raise with fives, and a nit on the button 3-bets to 10.5bb. Calling costs 7.5bb. There is 100bb to win: about 13 times the call.',
+        spot: at('CO', '55', [raise('CO'), raise('BTN', 10.5)], FEW_3BETS),
+        head: 'A 3-bet from a player who 3-bets few hands',
+        text: 'You raise with fives, and the button 3-bets to 10.5bb. Calling costs 7.5bb, and there is 100bb to win: about 13 times the call.',
         ask: {
-          q: '13 times the call is short of 15 and past 9. What do you do against the nit?',
+          q: '13 times the call is short of 15 and past 9. What do you do?',
           options: [
-            { id: 'fold', label: 'Fold', why: 'By 15 times alone, yes. But past 9 times, a nit who has 3-bet is the one player the book calls against.' },
+            { id: 'fold', label: 'Fold', why: 'By 15 times alone, yes. Past 9 times, the book calls against a player who 3-bets few hands.' },
             { id: 'call', label: 'Call 7.5bb' },
           ],
           correct: 'call',
-          why: 'A nit who 3-bets has aces, kings, queens or ace-king, and will not let go of them. That is the very strong hand that pays off a set.',
+          why: 'This player has aces, kings, queens or ace-king and will not let go of them. That hand pays off a set.',
         },
-        base: 'A nit 3-bets',
+        play: 'Call 7.5bb',
+        base: '3-bets few hands',
         whatIf: [
           {
-            label: 'An aggressive 3-bettor',
+            label: 'Raises a lot',
             head: 'Not against this player',
-            spot: at('CO', '55', [raise('CO'), raise('BTN', 10.5)], { reads: { BTN: 'aggro3b' }, stacks: { BTN: 100 } }),
+            spot: at('CO', '55', [raise('CO'), raise('BTN', 10.5)], { reads: { BTN: 'aggro3b' }, notes: { BTN: 'Raises a lot: 3-bets often' }, stacks: { BTN: 100 } }),
             text: 'This player 3-bets often, bluffs included. Many of those hands cannot pay off a set. Short of 15 times the call, fold.',
             play: 'Fold',
           },
@@ -403,7 +535,11 @@ export default [
         head: 'Three checks, in order',
         text: 'Before you call with a small pair, make three checks.',
         rows: SET_CRITERIA.map((c) => [c.name, c.ask]),
-        callout: { kind: 'watch', text: SET_MINING.chartFirst },
+      },
+      {
+        table: false,
+        head: 'The chart comes first',
+        text: SET_MINING.chartFirst.replace(/^The chart comes first\. /, ''),
       },
       {
         // No `stacks` here: the readout would print the effective stack, which is the question.
@@ -413,11 +549,12 @@ export default [
           q: 'MP raises to 3bb and has 100bb. You started the hand with 40bb. What do you do with pocket threes?',
           options: [
             { id: 'fold', label: 'Fold' },
-            { id: 'call', label: 'Call 3bb', why: 'MP has plenty, but you can only win what you can match: your own 40bb. A 3bb call needs 45bb.' },
+            { id: 'call', label: 'Call 3bb', why: 'You can only win what you can match: your own 40bb. A 3bb call needs 45bb.' },
           ],
           correct: 'fold',
-          why: 'The most you can win is the smaller stack, and here that is yours: 40bb. A 3bb call needs 15 times 3bb, which is 45bb. Fold.',
+          why: 'The smaller stack is yours: 40bb. A 3bb call needs 15 times 3bb, which is 45bb.',
         },
+        play: 'Fold',
       },
     ],
   },

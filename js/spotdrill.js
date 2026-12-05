@@ -1,6 +1,10 @@
 // The spot drill: one runner for every "what do you do here?" exercise.
 // It seats the spot at the table, plays the action out, takes the answer (and
 // the bet size, where a raise needs one), and explains the result.
+// It draws in the one frame (drillFrame in drill.js): the table never moves,
+// the answer takes the place of the buttons, and nothing goes on until Next.
+// A round is kept through a reload or the back button, and the next round
+// opens with what this one missed.
 //
 // A spot is a table description (see table.js) plus:
 //   key        what to record progress under (defaults to id)
@@ -20,18 +24,18 @@
 //   hideSeats  true to leave seat names off the table until answered
 //   hideDepth  true to keep the effective stack off the readout until answered
 //   quick      true for a snap decision: its thinking time is recorded
-import { h, fill, shuffle, units } from './dom.js';
-import { shell, segmented, dealSuits, handTag } from './components.js';
-import { describeHand } from './ranges.js';
-import { record, recordTime, stat, batch, logAnswer, logOf } from './store.js';
+import { h, shuffle } from './dom.js';
+import { dealSuits, handTag } from './components.js';
+import { record, recordTime, recordLeak, stat, batch, logAnswer, logOf } from './store.js';
+import { noteFilter } from './nav.js';
 import { roundNote } from './trend.js';
-import { newRound, score, dueRetry, roundOver, progressRow, verdict, roundSummary, boxWeight, onKeys, LEAKS } from './drill.js';
-import { readSpot, tableView, spotFacts, readsList, optionLabel, optionPhrase, SEAT_NAMES } from './table.js';
+import {
+  ROUND, newRound, nextItem, missesOf, score, roundOver, roundSummary, boxWeight, onKeys,
+  drillFrame, promptCard, verdictText, orderAnswers, playLike, midSentence, roundKey, saveRound, loadRound, clearRound, leaveText,
+} from './drill.js';
+import { readSpot, tableView, spotLine, readsList, optionLabel, optionPhrase } from './table.js';
 import { factorList, setMath, rangeLens } from './feedback.js';
 import { nextSteps } from './chapters.js';
-
-// Answers that decline to act are drawn quietly; the active ones carry the colour.
-const QUIET = new Set(['fold', 'check', 'pass', 'none', 'no']);
 
 const DEFAULT_QUESTION = {
   1: 'Raise or fold?',
@@ -62,7 +66,7 @@ const keyOf = (s) => s.key || s.id;
 export function deckOf(spots, topic, bucket) {
   return (round) => {
     const sig = spots.map(keyOf).join('|');
-    if (round.deckSig !== sig || !round.deck.length) {
+    if (round.deckSig !== sig || !round.deck || !round.deck.length) {
       // A weighted shuffle: the heavier a spot, the nearer the front it tends to land.
       const order = spots
         .map((s) => ({ s, at: Math.random() ** (1 / boxWeight(stat(s.topic || topic, s.bucket || bucket, keyOf(s)))) }))
@@ -74,6 +78,13 @@ export function deckOf(spots, topic, bucket) {
       round.deck = order;
       round.deckSig = sig;
     }
+    // A round picked up after a reload holds its deck as keys: turn them back into spots.
+    if (round.deck.some((s) => typeof s === 'string')) {
+      round.deck = round.deck.map((s) => (typeof s === 'string' ? spots.find((x) => keyOf(x) === s) : s)).filter(Boolean);
+      if (!round.deck.length) return spots[0];
+    }
+    // Written down, the deck is just its keys (a spot may hold working parts that cannot be saved).
+    round.deck.toJSON = function keys() { return this.map(keyOf); };
     return round.deck.shift();
   };
 }
@@ -85,16 +96,17 @@ export const pickSpots = (spots, only) => {
 };
 
 /**
- * cfg: { title, back, topic, bucket, total (a number, or a function of nothing),
+ * cfg: { title, back, topic, bucket, total (a number, or a function of nothing; 12 when left out),
  *        next(round), criteria?,
  *        log?: the exercise id for the history, or (spot) => ids,
- *        filter?: { options, get(), set(v), label }, depth?, onAnswer?(spot, result),
+ *        filter?: { options, get(), set(v), label }: chosen from the chip at the top; a
+ *                 new choice is a new round,
+ *        key?: the name the round is kept under when the address and filter are not enough
+ *              (a round of chosen spots, say),
+ *        depth?, onAnswer?(spot, result),
  *        banner?: a line above the first question, steps?: where to go after the round }
  */
 export function spotDrill(root, cfg) {
-  const main = shell(root, { title: cfg.title, back: cfg.back });
-  main.classList.add('page--drill');
-
   let round;
   let spot;
   let info;
@@ -104,7 +116,18 @@ export function spotDrill(root, cfg) {
   let result;
   let suits;
   let second; // true while a missed spot is having its second try
+  let carried; // true for a miss brought over from the last round
+  let resumed = false; // true for the first question of a round picked back up
   let t0;
+
+  const filter = cfg.filter || null;
+  const key = () => cfg.key || roundKey(filter ? filter.get() : '');
+  const frame = drillFrame(root, {
+    back: cfg.back,
+    guard: () => (phase === 'summary' ? null : leaveText(round)),
+    onLeave: () => clearRound(key()),
+  });
+  const main = frame.main;
 
   const isCustom = (id) => spot.options.some((o) => typeof o !== 'string' && o.id === id);
   const phraseIn = (s, at, id) => {
@@ -112,43 +135,94 @@ export function spotDrill(root, cfg) {
     return custom ? custom.label : optionPhrase(id, at);
   };
   const phrase = (id) => phraseIn(spot, info, id);
-  // "to fold", "not to 3-bet": the choice as it reads after "the play is".
+  // "to fold", "not to 3-bet": the choice as it reads after "You chose".
   const inf = (p) => (p.startsWith('not ') ? `not to ${p.slice(4)}` : `to ${p}`);
+  // The play with its size, where it has one: "3-bet to 10.5bb".
+  const playIn = (s, at, id) => {
+    const p = phraseIn(s, at, id);
+    const size = s.size && s.size.when === id ? s.size.options.find((o) => o.id === s.size.correct) : null;
+    return size && !/\d/.test(p) ? `${p} to ${size.label}` : p;
+  };
+  const total = () => cfg.total ?? ROUND;
 
-  function start() {
-    round = newRound(cfg.total);
+  function start(carry = []) {
+    round = newRound(total(), { carry });
     round.leaks = {};
     round.rules = new Set();
+    resumed = false;
     ask();
   }
 
-  function ask() {
-    const again = dueRetry(round);
-    second = !!again;
-    spot = again || cfg.next(round);
+  /** Opens the drill: the round left unfinished under this filter, or a new one. */
+  function begin() {
+    const saved = loadRound(key());
+    const x = saved ? saved.extra : null;
+    if (!saved || !x.spot || !Array.isArray(x.order) || !Array.isArray(x.spot.options)) return start();
+    round = saved.round;
+    round.leaks = round.leaks || {};
+    round.rules = round.rules instanceof Set ? round.rules : new Set();
+    spot = x.spot;
+    second = !!x.second;
+    carried = !!x.carried;
+    result = x.result || null;
+    phase = x.phase === 'done' && result ? 'done' : x.phase === 'size' && result && spot.size ? 'size' : 'ask';
+    resumed = phase === 'ask' && round.i > 0;
+    seat(false);
+    const all = spot.options.map((o) => (typeof o === 'string' ? { id: o, label: optionLabel(o, info) } : o));
+    choices = x.order.map((id) => all.find((o) => o.id === id)).filter(Boolean);
+    if (choices.length !== all.length) choices = all;
+    if (phase !== 'ask' && view) {
+      view.finish();
+      if (phase === 'done') view.reveal();
+    }
+    draw();
+  }
+
+  /** Puts the spot on the table. */
+  function seat(animate) {
     info = spot.hero ? readSpot(spot) : null;
     suits = spot.hero && spot.hero.hand ? dealSuits(spot.hero.hand) : null;
+    // Stacks are drawn only when the spot gives one: at 100bb all round they are noise.
+    view = spot.hero ? tableView(spot, info, { suits, animate, hideSeats: !!spot.hideSeats, plain: !spot.stacks && !spot.hero.stack }) : null;
+    t0 = performance.now();
+  }
+
+  const keep = () => saveRound(key(), round, {
+    spot, second, carried, phase, result, order: choices.map((o) => o.id),
+  });
+
+  function ask() {
+    const dealt = nextItem(round, cfg.next);
+    spot = dealt.item;
+    second = dealt.second;
+    carried = dealt.carried;
+    // A spot carried over from the last round is not dealt a second time from the deck.
+    if (carried && Array.isArray(round.deck)) {
+      const rest = round.deck.filter((s) => (typeof s === 'string' ? s : keyOf(s)) !== keyOf(spot));
+      round.deck.splice(0, round.deck.length, ...rest);
+    }
+    seat(true);
     choices = spot.options.map((o) => (typeof o === 'string' ? { id: o, label: optionLabel(o, info) } : o));
-    // Written answers come out in a new order each time, so the position is no clue.
-    // Sizes and seats keep their natural order.
-    const written = spot.options.every((o) => typeof o !== 'string') && !choices.every((o) => /^[\d≈]/.test(o.label));
-    if (spot.shuffle ?? written) choices = shuffle(choices);
+    // One fixed order: fold, call, raise; seats in table order; sizes ascending.
+    // Written answers have no such order, so they come out shuffled and the position is no clue.
+    const fixed = spot.shuffle === false ? choices : orderAnswers(choices);
+    choices = spot.shuffle === true || !fixed ? shuffle(choices) : fixed;
     result = null;
     phase = 'ask';
-    // Stacks are drawn only when the spot gives one: at 100bb all round they are noise.
-    view = spot.hero ? tableView(spot, info, { suits, hideSeats: !!spot.hideSeats, plain: !spot.stacks && !spot.hero.stack }) : null;
-    t0 = performance.now();
+    keep();
     draw();
   }
 
   function answer(id) {
     if (phase !== 'ask') return;
+    resumed = false;
     const ok = spot.correct.includes(id);
     // The right raise still needs the right size.
     if (ok && spot.size && spot.size.when === id) {
       result = { id };
       phase = 'size';
       if (view) view.finish();
+      keep();
       return draw();
     }
     // `leaks: { call: false }` says a wrong answer is no habit to name: the usual play, wrong only here.
@@ -180,116 +254,97 @@ export function spotDrill(root, cfg) {
       if (cfg.log && !second) logAnswer(logIds(), res.ok ? 1 : 0, round.t);
     });
     if (res.leak && !second) {
+      recordLeak(res.leak);
       round.leaks[res.leak] = (round.leaks[res.leak] || 0) + 1;
       const rule = res.leak === 'size' ? (spot.size || spot).rule : null;
       if (rule) round.rules.add(rule);
     }
     if (cfg.onAnswer) cfg.onAnswer(spot, res);
     score(round, keyOf(spot), res.ok, spot.quick ? ms : null, spot, { slip: res.playOk && !res.ok });
+    keep();
     // Nothing moves on by itself: the feedback stays until Next is tapped.
     draw();
   }
 
   const logIds = () => (typeof cfg.log === 'function' ? cfg.log(spot) : [cfg.log]);
 
-  function leakReport() {
-    const rows = Object.entries(round.leaks).sort((a, b) => b[1] - a[1]);
-    if (!rows.length) return null;
-    const tip = (id) => (id === 'size' && round.rules.size ? [...round.rules].join(' ') : LEAKS[id].tip);
-    return h('section', { class: 'block' },
-      h('h2', { class: 'h2' }, 'What to work on'),
-      h('ul', { class: 'leaks' }, rows.map(([id, n]) => h('li', null,
-        h('span', { class: 'leaks__name' }, LEAKS[id].name, h('span', { class: 'pill pill--missed' }, `${n} ${n === 1 ? 'time' : 'times'}`)),
-        h('span', { class: 'leaks__tip' }, tip(id))))));
-  }
-
   function advance() {
     if (!roundOver(round)) return ask();
     result = null;
     phase = 'summary';
+    clearRound(key());
     const log = cfg.log ? logIds()[0] : null;
+    const last = round;
     roundSummary(main, round, {
       back: cfg.back,
-      again: start,
+      // The next round opens with what this one missed.
+      again: () => start(missesOf(last)),
       note: log ? roundNote(logOf(log), round.i, round.right) : null,
-      extra: leakReport(),
       next: cfg.steps ? cfg.steps(round) : nextSteps(log, { missed: round.misses.length > 0 }),
       missRow: (s, miss) => {
         const at = s.hero ? readSpot(s) : { toCall: 0, level: 2, callers: [], limpers: [] };
-        const play = s.correct.map((id) => phraseIn(s, at, id)).join(' or ');
+        const play = s.correct.map((id) => playIn(s, at, id)).join(' or ');
         const said = play.startsWith('not ') ? `Do ${play}` : play.replace(/^./, (c) => c.toUpperCase());
         return [
           [
             s.hero && s.hero.hand ? handTag(s.hero.hand) : null,
             s.hero && !s.hideSeats ? h('span', { class: 'tag' }, s.hero.seat) : null,
-            h('span', { class: 'misses__title' }, s.title || ''),
+            s.title ? h('span', { class: 'misses__title' }, s.title) : null,
+            h('span', { class: 'misses__play' }, said),
           ],
-          miss && miss.slip && s.size ? `Right play, wrong size. ${s.size.why}` : `${said}. ${s.why}`,
+          miss && miss.slip && s.size ? `Right play, wrong size. ${s.size.why}` : s.why,
         ];
       },
     });
   }
 
-  function feedback() {
-    const right = spot.correct.map(phrase);
-    const sized = spot.size && spot.correct.includes(spot.size.when);
-    const lines = [];
+  /** What the frame's feedback needs to say about this answer. */
+  function told() {
+    const sizeMiss = result.sizeId && !result.sizeOk;
+    const label = (id) => spot.size.options.find((o) => o.id === id).label;
+    const extra = (from) => (typeof from.explain === 'function' ? from.explain(result.sizeId || result.id) || '' : '');
     let head;
-    if (result.sizeId && !result.sizeOk) {
-      const label = (id) => spot.size.options.find((o) => o.id === id).label;
-      head = 'Right play, wrong size.';
-      lines.push(`You chose ${label(result.sizeId)}. It is ${label(spot.size.correct)}.${spot.size.explain ? ` ${spot.size.explain(result.sizeId) || ''}` : ''}`);
+    let chose = null;
+    if (sizeMiss) {
+      head = verdictText({ ok: false, size: label(spot.size.correct) });
+      chose = `You chose ${label(result.sizeId)}. ${extra(spot.size)}`.trim();
     } else if (result.ok) {
       const others = spot.correct.filter((id) => id !== result.id);
-      head = others.length && !result.sizeId && !isCustom(others[0]) ? `Correct. You could also ${phrase(others[0])}.` : 'Correct.';
+      head = verdictText({ ok: true, also: others.length && !result.sizeId && !isCustom(others[0]) ? `You could also ${phrase(others[0])}.` : null });
     } else if (isCustom(spot.correct[0])) {
-      head = `Not this time. The answer: ${right.join(' or ')}.`;
+      // A written answer that is a play is said as one: "The play: bluff 3-bet."
+      const right = spot.correct.map(phrase);
+      head = right.every(playLike)
+        ? verdictText({ ok: false, leak: result.leak, play: right.map(midSentence).join(' or ') })
+        : verdictText({ ok: false, leak: result.leak, answer: right.map(midSentence).join(' or ') });
       // A spot that is itself a size question can say what the wrong size would have suited.
-      lines.push(`You said: ${phrase(result.id)}.${spot.explain ? ` ${spot.explain(result.id) || ''}` : ''}`);
+      const mine = midSentence(phrase(result.id));
+      chose = `${mine.length <= 28 ? `You chose ${mine.replace(/\.$/, '')}. ` : ''}${extra(spot)}`.trim();
     } else {
-      const name = result.leak ? LEAKS[result.leak].name : 'Not this time';
-      head = `${name}. You chose ${inf(phrase(result.id))}; the play is ${right.map(inf).join(' or ')}.`;
+      head = verdictText({ ok: false, leak: result.leak, play: spot.correct.map((id) => playIn(spot, info, id)).join(' or ') });
+      chose = `You chose ${inf(phrase(result.id))}.`;
     }
-    return h('div', { class: 'feedback__body' },
-      verdict(result.ok, head),
-      lines.map((text) => h('p', { class: 'feedback__you' }, text)),
-      h('p', { class: 'feedback__rule' }, spot.why),
-      sized && (result.sizeId || !result.ok) ? h('p', { class: 'feedback__rule' }, spot.size.why) : null,
-      spot.note ? h('p', { class: 'feedback__note' }, spot.note) : null,
-      spot.factors && (spot.criteria || cfg.criteria) ? factorList(spot.factors, spot.criteria || cfg.criteria) : null,
+    const criteria = spot.criteria || cfg.criteria;
+    const tools = [
+      spot.lens && spot.lens.chart ? rangeLens(spot.lens.chart, spot.lens.hand) : null,
       spot.math ? setMath(spot.math) : null,
-      spot.lens ? rangeLens(spot.lens.chart, spot.lens.hand) : null);
-  }
-
-  function filterRow(filter) {
-    const row = segmented(filter.options, filter.get(), (v) => {
-      // A new selection is a new round: the answers so far are already saved.
-      filter.set(v);
-      start();
-    }, filter.label);
-    // Long lists of choices wrap onto a second line.
-    if (filter.options.length > 5) {
-      row.classList.add('seg--wrap');
-      row.style.setProperty('--per', filter.options.length > 8 ? 5 : 4);
-    }
-    return row;
+      spot.factors && criteria ? factorList(spot.factors, criteria) : null,
+    ].filter(Boolean);
+    return {
+      verdict: head,
+      why: sizeMiss ? spot.size.why : spot.why,
+      chose: chose || null,
+      note: spot.note || null,
+      more: tools.length
+        ? { label: spot.lens && spot.lens.chart ? 'Show chart' : spot.math ? 'Show the sum' : 'Show the reasons', node: tools }
+        : null,
+    };
   }
 
   function draw() {
     const sizing = phase === 'size';
-    const opts = sizing ? spot.size.options : choices;
-    const pick = sizing ? answerSize : answer;
-    // Stacked when one label is long, or when three or more are too long together for one row on a phone.
-    const wordy = opts.some((o) => o.label.length > 14) || (opts.length >= 3 && opts.reduce((n, o) => n + o.label.length, 0) > 30);
-    const filter = cfg.filter;
     const done = phase === 'done';
-
-    const choice = (o) => h('button', {
-      type: 'button',
-      class: `btn choice ${sizing || !QUIET.has(o.id) ? 'btn--primary' : 'btn--quiet'}`,
-      onclick: () => pick(o.id),
-    }, units(o.label));
-
+    const sized = done && result.sizeId;
     const limpers = info && info.level === 1 ? info.limpers.length : 0;
     const callers = info && info.level === 2 ? info.callers.length : 0;
     const question = sizing ? spot.size.question
@@ -297,36 +352,58 @@ export function spotDrill(root, cfg) {
       || (limpers ? `${limpers === 1 ? 'A limper' : `${limpers} limpers`} in front. What is your play?`
         : callers ? `A raise and ${callers === 1 ? 'a caller' : `${callers} callers`}. What is your play?`
         : DEFAULT_QUESTION[info ? info.level : 2]);
-    const banner = second ? 'You missed this one earlier. Try it again.' : spot.banner || (round.i === 0 ? cfg.banner : null);
-
-    fill(main,
-      filter ? filterRow(filter) : null,
-      progressRow(round),
-      banner ? h('p', { class: 'banner' }, banner) : null,
-      spot.hero
-        ? h('section', { class: 'spot' },
-          view.el,
-          h('div', { class: 'spot__meta' },
-            h('p', { class: 'spot__hand' },
-              spot.hero.hand ? h('strong', null, describeHand(spot.hero.hand)) : null,
-              spot.hideSeats && !done ? null : [spot.hero.hand ? ' · ' : '', SEAT_NAMES[spot.hero.seat]]),
-            spot.hideSeats ? null : spotFacts(info, { depth: !(spot.hideDepth && !done) && !!(cfg.depth || spot.math || spot.stacks || spot.hero.stack) })),
-          readsList(spot))
-        : null,
-      h('p', { class: 'ask' }, question),
-      done ? h('div', { class: 'feedback feedback--open', 'aria-live': 'polite' }, feedback()) : null,
-      done
-        ? h('div', { class: 'actions actions--next' },
-          h('button', { type: 'button', class: 'btn btn--primary btn--wide', onclick: advance },
-            roundOver(round) ? 'See the round' : 'Next'))
-        : h('div', { class: `actions ${wordy ? 'actions--stack' : ''} ${opts.length > 4 ? 'actions--many' : ''}` }, opts.map(choice)),
-    );
-    if (done) main.querySelector('.feedback').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    const banner = second ? 'You missed this one earlier. Try it again.'
+      : resumed ? 'Carrying on where you left off.'
+        : carried ? 'From your last round.'
+          : spot.banner || (round.i === 0 ? cfg.banner : null);
+    const zones = {
+      round,
+      chip: filter ? {
+        label: filter.label,
+        value: filter.get(),
+        options: filter.options,
+        started: round.i > 0,
+        // A new choice is a new round: the answers so far are already saved.
+        onChange: (v) => { clearRound(key()); filter.set(v); noteFilter(v); begin(); },
+      } : null,
+      // With no table, the question itself is the picture: it sits where the table would.
+      stage: spot.hero ? view.el : promptCard(h('p', { class: 'pcardbox__q' }, question)),
+      facts: spot.hero ? spotLine(spot, info, {
+        hideSeat: !!spot.hideSeats && !done,
+        depth: !(spot.hideDepth && !done) && !!(cfg.depth || spot.math || spot.stacks || spot.hero.stack),
+      }) : null,
+    };
+    if (done) {
+      frame.feedback({
+        ...zones,
+        answers: sized ? spot.size.options : choices,
+        picked: sized ? result.sizeId : result.id,
+        correct: sized ? [spot.size.correct] : spot.correct,
+        ok: result.ok,
+        ...told(),
+        onNext: advance,
+        nextLabel: roundOver(round) ? 'See the round' : 'Next',
+      });
+    } else {
+      frame.ask({
+        ...zones,
+        banner,
+        ask: spot.hero ? question : null,
+        notes: spot.hero && !sizing ? readsList(spot) : null,
+        answers: sizing ? spot.size.options : choices,
+        onPick: sizing ? answerSize : answer,
+      });
+    }
   }
 
-  // At a desk, Enter or Space moves on.
+  // At a desk, Enter or Space moves on, and the number keys answer.
   const next = () => (phase === 'done' ? advance() : false);
-  const offKeys = onKeys({ enter: next, ' ': next });
-  start();
+  const nth = (n) => () => {
+    const opts = phase === 'size' ? spot.size.options : phase === 'ask' ? choices : [];
+    if (!opts[n]) return false;
+    return phase === 'size' ? answerSize(opts[n].id) : answer(opts[n].id);
+  };
+  const offKeys = onKeys({ enter: next, ' ': next, 1: nth(0), 2: nth(1), 3: nth(2), 4: nth(3), 5: nth(4), 6: nth(5) });
+  begin();
   return offKeys;
 }

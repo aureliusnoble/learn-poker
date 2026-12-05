@@ -1,7 +1,7 @@
 // The pre-flop simulator and the other game drills that cut across the
 // tutorials: finding your seat, sizing a raise, and quick-fire facts.
-import { h, pct, fill, weightedPick, pick, shuffle } from './dom.js';
-import { shell, meter } from './components.js';
+import { h, fill, weightedPick, pick, shuffle } from './dom.js';
+import { shell } from './components.js';
 import { explain, inRange } from './ranges.js';
 import { POSITIONS as OPEN_RANGES, FACTS as OPEN_FACTS } from './data/preflop-ranges.js';
 import { FACTS as THREEBET_FACTS, SPOTS as TB_SPOTS, FACING_4BET_DEFAULT } from './data/threebet.js';
@@ -15,19 +15,17 @@ import { nextCallSpot } from './coldcall/model.js';
 import { nextLimpSpot } from './limp/model.js';
 import { nextSqueezeSpot } from './squeeze/model.js';
 import { nextStealSpot, nextDefendSpot, dressed as dressBlind } from './blinds/model.js';
-import { SEATS_BY_COUNT, TABLE_SEATS, tablesWith, hasPosition, bb } from './table.js';
+import { SEATS_BY_COUNT, tablesWith, hasPosition, bb } from './table.js';
 import { threeBetSize, fourBetSize, isoSize } from './sizing.js';
 import { spotDrill, deckOf } from './spotdrill.js';
-import { record, stat, bucketOf, resetProgress, dayStreak } from './store.js';
-import { boxWeight, LEAKS } from './drill.js';
-import { go } from './nav.js';
-import { CHAPTERS } from './chapters.js';
-import { lessonDone } from './chapter.js';
+import { record, stat } from './store.js';
+import { boxWeight } from './drill.js';
+import { CHAPTERS, chapterStarted } from './chapters.js';
 
 
 // Each seat's opening range as a chart, so feedback can show it with the hand marked.
 const byId = Object.fromEntries(OPEN_RANGES.map((p) => [p.id, p]));
-const OPEN_CHARTS = Object.fromEntries(OPEN_RANGES.map((p) => {
+export const OPEN_CHARTS = Object.fromEntries(OPEN_RANGES.map((p) => {
   const src = p.sameAs ? byId[p.sameAs] : p;
   return [p.id, makeChart({
     id: p.id,
@@ -43,6 +41,11 @@ const OPEN_CHARTS = Object.fromEntries(OPEN_RANGES.map((p) => {
 function openSpot(round) {
   const n = pick([6, 6, 5, 4]);
   const { seat, hand } = pickHand(SEATS_BY_COUNT[n].filter((s) => s !== 'BB'), round.recent);
+  return openSpotAt(seat, hand, n);
+}
+
+/** The opening decision for one hand in one seat, at a table of `n`. */
+export function openSpotAt(seat, hand, n = 6) {
   const info = explain(seat, hand);
   return {
     topic: 'open',
@@ -192,11 +195,12 @@ export const BOOK_HANDS = [
   ...SQUEEZE_SPOTS.filter(plain).map((s) => ({ ...s, topic: 'squeeze', bucket: 'spots' })),
   ...BLIND_SPOTS.filter(plain).map((s) => ({ ...dressBlind(s), topic: 'blinds', bucket: 'spots' })),
 ];
-const bookDeck = deckOf(BOOK_HANDS, 'coldcall', 'spots');
 const SIZERS = { '3bet': threeBetSize, '4bet': fourBetSize, iso: isoSize };
+// The book's hands from the chapters started so far (see simMix).
+let bookPool = BOOK_HANDS;
 
 function bookHand(round) {
-  const spot = bookDeck(round);
+  const spot = deckOf(bookPool, 'coldcall', 'spots')(round);
   // A hand whose one right answer is a raise also asks for its size.
   const sizer = !spot.size && spot.correct.length === 1 ? SIZERS[spot.correct[0]] : null;
   return sizer ? { ...spot, size: sizer(spot) } : spot;
@@ -217,114 +221,70 @@ export const SITUATIONS = [
 let simFilter = 'ALL';
 
 /**
- * The situations to mix together: those whose chapter's lessons are finished.
- * Before any chapter is finished, and after all of them are, that is every one.
+ * What the simulator may deal: only situations from chapters the learner has
+ * started (a lesson read to the end, or a drill played). The book's hands are
+ * cut to those chapters too. `started` is passed in by the tests.
+ * Returns { list, chapters: the started chapters that have hands to deal, all }.
  */
-export function learnedSituations(done = (chapter) => chapter.lessons.every(lessonDone)) {
+export function simMix(started = chapterStarted) {
   const taught = CHAPTERS.filter((c) => c.id !== 'table');
-  const have = taught.filter(done).map((c) => c.id);
-  if (!have.length || have.length === taught.length) return { list: SITUATIONS, chapters: null };
-  return {
-    list: SITUATIONS.filter((s) => have.includes(s.chapter)),
-    chapters: taught.filter((c) => have.includes(c.id)).map((c) => c.title),
-  };
+  const have = taught.filter(started);
+  const ids = have.map((c) => c.id);
+  const book = BOOK_HANDS.filter((s) => ids.includes(s.topic));
+  const list = SITUATIONS.filter((s) => (s.chapter ? ids.includes(s.chapter) : book.length > 0));
+  return { list, chapters: have, book, all: have.length === taught.length };
 }
 
 /**
- * The pre-flop simulator: any situation the tutorials cover, dealt at a table
- * of four to six, and marked against the book. Every answer feeds the report.
+ * The pre-flop simulator: the situations of every chapter started so far,
+ * dealt at a table of four to six, and marked against the book.
  */
 export function simulator(root) {
-  const mix = learnedSituations();
+  const mix = simMix();
+  if (!mix.list.length) {
+    // Nothing to deal yet: say so, and point at where to start.
+    const first = CHAPTERS[0];
+    const begun = chapterStarted(first);
+    const to = begun ? CHAPTERS[1] : first;
+    const main = shell(root, { title: 'Pre-flop simulator', back: 'chapters', bar: true });
+    fill(main,
+      h('p', { class: 'lede' }, 'The simulator deals whole hands from the chapters you have started.'),
+      h('section', { class: 'note' },
+        h('p', null, begun
+          ? `Chapter 1 has no hands to play yet. Start chapter 2, ${to.title}, and its hands are dealt here.`
+          : 'You have not started a chapter yet. Start with chapter 1.')),
+      h('div', { class: 'actions' }, h('a', { class: 'btn btn--primary btn--wide', href: `#${to.route}` }, `Open chapter ${to.number}: ${to.title}`)));
+    return null;
+  }
+  bookPool = mix.book;
+  if (!mix.list.some((s) => s.value === simFilter)) simFilter = 'ALL';
   return spotDrill(root, {
     title: 'Pre-flop simulator',
     log: (spot) => ['sim/all', `sim/${spot.situation}`],
-    steps: () => [{ route: 'report', title: 'Simulator report', text: 'Where you leave the book: by situation, seat and kind of mistake' }],
-    back: 'home',
+    steps: () => [],
+    back: 'chapters',
     topic: 'open',
     bucket: 'hands',
-    total: 20,
+    total: 12,
     depth: true,
-    // The mix holds only what has been taught so far, and says so.
-    banner: mix.chapters ? `Dealing from the chapters you have finished: ${mix.chapters.join(', ')}.` : null,
-    filter: {
+    // The mix holds only what has been started, and says so.
+    banner: mix.all ? null : `Dealing from the ${mix.chapters.length === 1 ? 'chapter' : 'chapters'} you have started: ${mix.chapters.map((c) => c.title).join(', ')}.`,
+    filter: mix.list.length > 1 ? {
       label: 'Situation',
-      options: [{ value: 'ALL', label: mix.chapters ? 'Learned' : 'All' }, ...SITUATIONS.map(({ value, label }) => ({ value, label }))],
+      options: [{ value: 'ALL', label: 'All' }, ...mix.list.map(({ value, label }) => ({ value, label }))],
       get: () => simFilter,
       set: (v) => { simFilter = v; },
-    },
+    } : null,
     next: (round) => {
-      const situation = SITUATIONS.find((s) => s.value === simFilter) || weightedPick(mix.list, (s) => s.weight);
+      const situation = mix.list.find((s) => s.value === simFilter) || weightedPick(mix.list, (s) => s.weight);
       return { ...situation.make(round), situation: situation.value };
     },
     onAnswer: (spot, result) => {
       const quiet = { countsToday: false };
       record('sim', 'situations', spot.situation, result.ok, quiet);
       record('sim', 'seats', spot.hero.seat, result.ok, quiet);
-      if (result.leak) record('sim', 'leaks', result.leak, false, quiet);
     },
   });
-}
-
-/** Where the simulator says you go wrong: by situation, by seat and by kind of mistake. */
-export function simReport(root) {
-  const main = shell(root, { title: 'Simulator report', back: 'home' });
-  let confirming = false;
-
-  const row = (name, st) => h('li', null,
-    h('span', { class: 'seatrows__name' }, name),
-    meter(st ? st.c / st.n : 0, `${name} correct`),
-    h('span', { class: 'seatrows__num' }, st ? pct(st.c / st.n) : '–'),
-    h('span', { class: 'seatrows__acc' }, st ? `${st.n} ${st.n === 1 ? 'hand' : 'hands'}` : 'Not played yet'));
-
-  function draw() {
-    const situations = bucketOf('sim', 'situations');
-    const all = Object.values(situations);
-    const n = all.reduce((sum, st) => sum + st.n, 0);
-    const c = all.reduce((sum, st) => sum + st.c, 0);
-    const leaks = Object.entries(bucketOf('sim', 'leaks')).filter(([id]) => LEAKS[id]).sort((a, b) => b[1].n - a[1].n);
-    const worst = SITUATIONS.filter((s) => situations[s.value] && situations[s.value].n >= 5)
-      .sort((a, b) => situations[a.value].c / situations[a.value].n - situations[b.value].c / situations[b.value].n)[0];
-
-    fill(main,
-      h('section', { class: 'tiles tiles--three' },
-        h('div', { class: 'tile' }, h('p', { class: 'tile__label' }, 'Hands'), h('p', { class: 'tile__value' }, String(n))),
-        h('div', { class: 'tile' }, h('p', { class: 'tile__label' }, 'By the book'), h('p', { class: 'tile__value' }, n ? pct(c / n) : '–')),
-        h('div', { class: 'tile' }, h('p', { class: 'tile__label' }, 'Day streak'), h('p', { class: 'tile__value' }, String(dayStreak())))),
-      n ? null : h('p', { class: 'note' }, 'Nothing recorded yet. Play the simulator and this page shows where you leave the book.'),
-
-      h('section', { class: 'block' },
-        h('h2', { class: 'h2' }, 'By situation'),
-        h('ul', { class: 'seatrows seatrows--wide' }, SITUATIONS.map((s) => row(s.name, situations[s.value]))),
-        h('a', { class: 'linkbtn', href: '#trends' }, 'See how each situation is changing over time'),
-        worst && situations[worst.value].c < situations[worst.value].n
-          ? h('button', { type: 'button', class: 'btn btn--primary btn--wide', onclick: () => { simFilter = worst.value; go('play'); } },
-            `Practise: ${worst.name.toLowerCase()}`)
-          : null),
-
-      h('section', { class: 'block' },
-        h('h2', { class: 'h2' }, 'Your leaks'),
-        leaks.length
-          ? h('ul', { class: 'leaks' }, leaks.map(([id, st]) => h('li', null,
-            h('span', { class: 'leaks__name' }, LEAKS[id].name, h('span', { class: 'pill pill--missed' }, `${st.n} ${st.n === 1 ? 'time' : 'times'}`)),
-            h('span', { class: 'leaks__tip' }, LEAKS[id].tip))))
-          : h('p', { class: 'hint' }, 'Each mistake in the simulator is named here: too loose, too tight, too passive, overplayed, wrong size.')),
-
-      h('section', { class: 'block' },
-        h('h2', { class: 'h2' }, 'By seat'),
-        h('ul', { class: 'seatrows' }, TABLE_SEATS.map((seat) => row(seat, stat('sim', 'seats', seat))))),
-
-      h('section', { class: 'block block--reset' },
-        confirming
-          ? h('div', { class: 'confirm' },
-            h('p', null, 'Erase the simulator report? Progress in the tutorials is kept.'),
-            h('div', { class: 'actions' },
-              h('button', { type: 'button', class: 'btn btn--quiet', onclick: () => { confirming = false; draw(); } }, 'Keep it'),
-              h('button', { type: 'button', class: 'btn btn--danger', onclick: () => { resetProgress('sim'); confirming = false; draw(); } }, 'Erase')))
-          : h('button', { type: 'button', class: 'linkbtn', onclick: () => { confirming = true; draw(); } }, 'Reset the simulator report')),
-    );
-  }
-  draw();
 }
 
 // ---- Find your seat
@@ -341,8 +301,12 @@ let seatPlayers = 0; // 0 means any table size
 
 function seatSpot() {
   const n = seatPlayers || pick([6, 5, 4]);
+  return seatSpotAt(n, pick(SEATS_BY_COUNT[n]));
+}
+
+/** "Which seat are you in?" for one seat at a table of `n`. */
+export function seatSpotAt(n, seat) {
   const seats = SEATS_BY_COUNT[n];
-  const seat = pick(seats);
   return {
     key: `${n}:${seat}`,
     title: `${n} players`,
@@ -425,7 +389,7 @@ function sizeSpot(kinds) {
 }
 
 /** `kinds` narrows the drill to one chapter's raises; `log` keeps that chapter's score. */
-export const sizeDrill = ({ kinds = SIZE_KINDS, back = 'home', log = null } = {}) => (root) => spotDrill(root, {
+export const sizeDrill = ({ kinds = SIZE_KINDS, back = 'chapters', log = null } = {}) => (root) => spotDrill(root, {
   title: 'Size the raise',
   log: () => (log ? [log, 'table/sizes'] : ['table/sizes']),
   steps: log ? null : () => [],
@@ -452,7 +416,7 @@ export const ALL_FACTS = FACT_SETS.filter((s) => s.facts)
 let factSet = 'ALL';
 
 /** `set` fixes the drill to one chapter's facts and sends "back" to that chapter. */
-export const factsDrill = ({ set = null, back = 'home' } = {}) => (root) => {
+export const factsDrill = ({ set = null, back = 'chapters' } = {}) => (root) => {
   const chosen = () => set || factSet;
   const pool = () => (chosen() === 'ALL' ? ALL_FACTS : ALL_FACTS.filter((f) => f.topic === chosen()));
   return spotDrill(root, {
@@ -462,18 +426,19 @@ export const factsDrill = ({ set = null, back = 'home' } = {}) => (root) => {
     back,
     topic: 'open',
     bucket: 'facts',
-    total: () => Math.min(10, pool().length),
+    total: () => Math.min(12, pool().length),
     filter: set ? null : {
       label: 'Subject',
       options: FACT_SETS.map(({ value, label }) => ({ value, label })),
       get: () => factSet,
       set: (v) => { factSet = v; },
     },
-    next: (round) => {
-      const f = deckOf(pool(), 'open', 'facts')(round);
-      // The answers come out in a new order each time, so the position is no clue.
-      const options = shuffle([{ id: 'a', label: f.a }, ...f.wrong.map((label, i) => ({ id: `w${i}`, label }))]);
-      return { ...f, question: f.q, options, correct: ['a'], shuffle: false, quick: true };
-    },
+    next: (round) => factSpot(deckOf(pool(), 'open', 'facts')(round)),
   });
 };
+
+/** One fact as a question card. The answers come out in a new order each time, so the position is no clue. */
+export function factSpot(f) {
+  const options = shuffle([{ id: 'a', label: f.a }, ...f.wrong.map((label, i) => ({ id: `w${i}`, label }))]);
+  return { ...f, question: f.q, options, correct: ['a'], shuffle: false, quick: true };
+}

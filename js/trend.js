@@ -8,6 +8,33 @@ const POOL = 8; // a round shorter than this is joined to the next one that day
 export const WINDOW = 25; // answers in "now", and in "before"
 const NEED = 10; // answers a window needs before it is compared
 
+/** A drill is ticked when this share of its last TICK_ANSWERS answers is right. */
+export const TICK_ANSWERS = 20;
+export const TICK_SHARE = 0.8;
+export const TICK_RIGHT = Math.ceil(TICK_ANSWERS * TICK_SHARE);
+/** The rule in words, for wherever it is stated. */
+export const TICK_RULE = `A drill is ticked when ${TICK_RIGHT} of your last ${TICK_ANSWERS} answers are right.`;
+
+/** The last answers of an exercise: { n, right }. A part-right answer counts in part. */
+export function recent(entry, size = TICK_ANSWERS) {
+  const r = String((entry && entry.r) || '').slice(-size);
+  return { n: r.length, right: [...r].reduce((sum, ch) => sum + Number(ch), 0) / 9 };
+}
+
+/**
+ * Whether a drill is ticked, and how far off it is:
+ * { n, right, ticked, left: answers still to give before 20 are in, short: the state in a few words }.
+ */
+export function tick(entry) {
+  const { n, right } = recent(entry);
+  const whole = Math.round(right * 10) / 10;
+  const ticked = n >= TICK_ANSWERS && right >= TICK_RIGHT - 1e-9;
+  const short = !n ? 'New'
+    : n < TICK_ANSWERS ? `${whole} of ${n} right`
+    : `${whole} of last ${TICK_ANSWERS} right`;
+  return { n, right: whole, ticked, left: Math.max(0, TICK_ANSWERS - n), short };
+}
+
 const parseDay = (key) => {
   const [y, m, d] = String(key).split('-').map(Number);
   return new Date(y, m - 1, d);

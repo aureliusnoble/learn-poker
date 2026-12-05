@@ -1,7 +1,10 @@
 // Entry point: maps the hash to a page and keeps progress in sync.
-import { connectSync } from './store.js';
-import { takeParams, watchHistory } from './nav.js';
-import { home } from './home.js';
+import { connectSync, setLogContext } from './store.js';
+import { takeParams, watchHistory, parseAddress, onFilter } from './nav.js';
+import { setFrame } from './components.js';
+import { home, aboutPage } from './home.js';
+import { todayPage } from './today.js';
+import { topicProgress } from './topicprogress.js';
 import { learnOpen } from './preflop/learn.js';
 import { openDrill, weakDrill } from './preflop/open.js';
 import { edgesDrill } from './preflop/edges.js';
@@ -9,10 +12,10 @@ import { paintDrill } from './preflop/paint.js';
 import { progressOpen } from './preflop/progress.js';
 import { learnThreeBet, chartDrill, spotsDrill, progressThreeBet } from './threebet/pages.js';
 import { learnCall, callDrill, callSpots, setTool, setDrill, progressCall } from './coldcall/pages.js';
-import { simulator, simReport, seatDrill, sizeDrill, factsDrill } from './play.js';
-import { trendsPage } from './trends.js';
-import { CHAPTERS } from './chapters.js';
-import { chapterPage } from './chapter.js';
+import { simulator, seatDrill, sizeDrill, factsDrill } from './play.js';
+import { progressPage, detailRoute } from './trends.js';
+import { CHAPTERS, afterLesson } from './chapters.js';
+import { chapterPage, chaptersPage } from './chapter.js';
 import { walkthrough } from './walkthrough.js';
 import { learnLimp, limpDrill, limpSpots, progressLimp } from './limp/pages.js';
 import { learnSqueeze, squeezeDrill, squeezeSpots, squeezeTool, progressSqueeze } from './squeeze/pages.js';
@@ -20,9 +23,14 @@ import { learnBlinds, stealDrill, defendDrill, blindSums, blindSpots, progressBl
 
 const ROUTES = {
   home,
+  today: todayPage,
+  chapters: chaptersPage,
+  progress: progressPage,
+  about: aboutPage,
   play: simulator,
-  report: simReport,
-  trends: trendsPage,
+  // The simulator report and the trends list are part of Progress now: old links still land somewhere.
+  report: progressPage,
+  trends: progressPage,
   seats: seatDrill,
   sizes: sizeDrill(),
   facts: factsDrill(),
@@ -63,20 +71,36 @@ const ROUTES = {
 // Each chapter has a page of its own, each of its lessons a walkthrough, and
 // its own cut of the memory drills.
 const SIZE_KINDS = { threebet: ['3bet', '3bet', '4bet'], limp: ['iso'] };
+// Which place of the bottom bar a page belongs to. Pages not listed (lessons,
+// drills, today's practice) are rounds: the bar is hidden while they are open.
+const PLACE = { home: 'home', about: 'home', chapters: 'chapters', progress: 'progress', report: 'progress', trends: 'progress' };
+// The history id of each drill, so one opened on a filter keeps that filter's own history.
+const DRILL_LOG = {};
 for (const chapter of CHAPTERS) {
   ROUTES[chapter.route] = chapterPage(chapter);
-  chapter.lessons.forEach((lesson, i) => {
-    const after = chapter.lessons[i + 1] || null;
-    ROUTES[lesson.route] = (root, params) => walkthrough(root, lesson, { back: chapter.route, route: lesson.route, step: params.step || 1, after });
-  });
+  PLACE[chapter.route] = 'chapters';
+  if (chapter.sheet) PLACE[chapter.sheet.route] = 'chapters';
+  for (const tool of chapter.tools || []) PLACE[tool.route] = 'chapters';
+  // A chapter with no detail page of its own gets the general one.
+  if (!chapter.progress) ROUTES[detailRoute(chapter)] = (root) => topicProgress(root, { topic: chapter.id, name: chapter.title.toLowerCase(), buckets: ['seats'] });
+  PLACE[detailRoute(chapter)] = 'progress';
+  for (const lesson of chapter.lessons) {
+    // The last step's button leads to what follows the lesson on the chapter's path, when that is a drill.
+    ROUTES[lesson.route] = (root, params) => {
+      const after = afterLesson(chapter, lesson);
+      const next = after && after.kind === 'drill' ? { route: after.route, label: after.title } : null;
+      return walkthrough(root, lesson, { back: chapter.route, route: lesson.route, step: params.step || 1, next });
+    };
+  }
   for (const drill of chapter.drills) {
+    DRILL_LOG[drill.route] = drill.log;
     if (drill.route === `facts-${chapter.id}`) ROUTES[drill.route] = factsDrill({ set: chapter.id, back: chapter.route });
     if (drill.route === `sizes-${chapter.id}`) ROUTES[drill.route] = sizeDrill({ kinds: SIZE_KINDS[chapter.id], back: chapter.route, log: drill.log });
   }
 }
 
 // Pages that only report progress, so they can be redrawn when synced progress arrives.
-const PASSIVE = new Set(['home', ...CHAPTERS.map((c) => c.route), 'report', 'trends', 'open-progress', 'tb-progress', 'call-progress', 'limp-progress', 'sq-progress', 'bl-progress']);
+const PASSIVE = new Set(Object.keys(PLACE).filter((route) => PLACE[route] !== 'chapters' || route.startsWith('ch-') || route === 'chapters'));
 
 const root = document.getElementById('app');
 let current = 'home';
@@ -84,8 +108,10 @@ let cleanup = null;
 
 function render() {
   if (typeof cleanup === 'function') cleanup();
-  const name = location.hash.replace(/^#/, '');
+  const { route: name, filter } = parseAddress(location.hash);
   const params = takeParams();
+  // The filter in the address is the one that survives a reload.
+  if (filter != null) params.filter = filter;
   // A lesson's steps are its own address with a number on the end.
   const step = name.match(/^(learn-.+)-(\d+)$/);
   if (step && ROUTES[step[1]]) {
@@ -94,11 +120,21 @@ function render() {
   } else {
     current = ROUTES[name] ? name : 'home';
   }
+  setFrame({ bar: !!PLACE[current], tab: PLACE[current] || 'home' });
+  if (DRILL_LOG[current]) {
+    // A drill opened with no filter is opened on everything, whatever it was last left on.
+    if (params.filter == null && !params.only) params.filter = 'ALL';
+    setLogContext({ log: DRILL_LOG[current], filter: params.filter });
+  } else {
+    setLogContext(null);
+  }
   cleanup = ROUTES[current](root, params) || null;
   window.scrollTo(0, 0);
 }
 
 watchHistory();
+// A filter changed inside a drill: its answers go to that filter's history from now on.
+onFilter((filter) => { if (DRILL_LOG[current]) setLogContext({ log: DRILL_LOG[current], filter }); });
 window.addEventListener('hashchange', render);
 render();
 

@@ -1,14 +1,14 @@
 // Paint the range: fill in a seat's chart from memory, then see the difference.
 // "One seat later" fills the earlier seat in and asks only for what the next one adds.
 // A round is every chart once, tightest first. Each chart is one answer.
-import { h, fill, pct } from '../dom.js';
-import { shell, rangeGrid, legend, handTag } from '../components.js';
+import { h, pct } from '../dom.js';
+import { rangeGrid, legend, paintable, withAxes } from '../components.js';
 import { POS, LADDER, ROW_KEYS, sortHands, rowOf, rowRule, atSeat } from '../ranges.js';
 import { record, batch, logAnswer } from '../store.js';
-import { newRound, score, dueRetry, roundOver, progressRow, verdict, roundSummary, SOLID } from '../drill.js';
+import { newRound, score, dueRetry, roundOver, verdict, roundSummary, drillFrame, leaveText, SOLID } from '../drill.js';
+import { noteFilter } from '../nav.js';
 import { nextSteps } from '../chapters.js';
-import { TOPIC, handStat, hooksFor } from './model.js';
-import { filterRow, hookNote } from './parts.js';
+import { TOPIC, handStat } from './model.js';
 
 const MODES = {
   blank: {
@@ -28,7 +28,9 @@ const filters = { blank: 'ALL', layers: 'ALL' };
 export const paintKey = (step) => `chart:${step.key}`;
 export const PAINT_STEPS = [...MODES.layers.steps, ...MODES.blank.steps];
 
-const RULES_SHOWN = 4;
+const RULES_SHOWN = 2;
+// Painting by row: tap the lowest hand of a row and the row fills down to it.
+let byRow = true;
 const list = (hands, max = 8) => (hands.length > max ? `${hands.slice(0, max).join(', ')} and ${hands.length - max} more` : hands.join(', '));
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -36,11 +38,12 @@ export const paintDrill = (mode) => (root, params = {}) => {
   const layered = mode === 'layers';
   const { title, log, steps } = MODES[mode];
   if (params.filter === 'ALL' || steps.some((s) => s.key === params.filter)) filters[mode] = params.filter;
-  const main = shell(root, { title, back: 'ch-open' });
+  let round;
+  const frame = drillFrame(root, { back: 'ch-open', guard: () => (round && !roundOver(round) ? leaveText(round) : null) });
+  const main = frame.main;
   const stroke = { ended: 0 }; // when the last touch on the chart lifted
   pressAfterStroke(main, stroke);
 
-  let round;
   let step;
   let base; // hands filled in already: the earlier seat's
   let target; // hands to paint
@@ -120,6 +123,8 @@ export const paintDrill = (mode) => (root, params = {}) => {
     roundSummary(main, round, {
       back: 'ch-open',
       again: start,
+      carried: false,
+      leak: null,
       note: missed ? `A chart counts when every hand on it is right. On average you had ${pct(round.share / round.total)} of each chart.` : null,
       next: nextSteps(log, { missed }),
       missRow: (it) => [
@@ -162,7 +167,13 @@ export const paintDrill = (mode) => (root, params = {}) => {
       draw();
     });
     refresh();
-    if (!checked) wirePainting(grid, { locked: base, selected, stroke, onChange: () => { undo = null; refresh(); } });
+    if (!checked) {
+      paintable(grid, {
+        locked: base, selected, byRow: () => byRow,
+        onChange: () => { undo = null; refresh(); },
+        onStroke: () => { stroke.ended = performance.now(); },
+      });
+    }
 
     const where = step.to === 'CO' ? 'in the cutoff and the small blind' : atSeat(step.to, false);
     const prompt = layered
@@ -171,27 +182,31 @@ export const paintDrill = (mode) => (root, params = {}) => {
     const options = [{ value: 'ALL', label: 'All' }, ...steps.map((s) => ({ value: s.key, label: s.label }))];
     const nextLabel = roundOver(round) ? 'See the round' : 'Next';
 
-    fill(main,
+    const how = h('label', { class: 'oswitch' },
+      h('input', { type: 'checkbox', checked: byRow, onchange: (e) => { byRow = e.target.checked; } }),
+      'Fill a row at a time: tap its lowest hand');
+    frame.draw({
+      round,
+      tall: true,
       // A new selection is a new round: the charts checked so far are already saved.
-      filterRow('Practise', options, filters[mode], (v) => { filters[mode] = v; start(); }),
-      progressRow(round),
-      second && !checked ? h('p', { class: 'banner' }, 'You missed this one earlier. Try it again.') : null,
-      h('p', { class: 'prompt' }, prompt),
-      layered && step.to === 'CO' && !checked
-        ? h('p', { class: 'hint' }, "The small blind uses the cutoff's hands, so it has no step of its own.") : null,
-      grid.el,
-      checked ? resultBlock() : h('div', { class: 'paint__bar' },
-        counter,
-        h('span', { class: 'hint' }, 'Tap a square, or drag across several.')),
-      !checked ? h('div', { class: 'actions' }, clear, checkBtn)
+      chip: { label: 'Practise', value: filters[mode], options, started: round.i > 0, onChange: (v) => { filters[mode] = v; noteFilter(v); start(); } },
+      stage: withAxes(grid.el),
+      facts: checked ? null : h('p', { class: 'factline' }, prompt),
+      body: checked ? resultBlock() : [
+        second ? h('p', { class: 'banner' }, 'You missed this one earlier. Try it again.') : null,
+        layered && step.to === 'CO'
+          ? h('p', { class: 'hint' }, "The small blind uses the cutoff's hands, so it has no step of its own.") : null,
+        h('div', { class: 'paint__bar' }, counter, how),
+      ],
+      foot: !checked ? h('div', { class: 'actions' }, clear, checkBtn)
         : checked.perfect
-          ? h('div', { class: 'actions' },
+          ? h('div', { class: 'actions actions--next' },
             h('button', { type: 'button', class: 'btn btn--primary btn--wide', onclick: advance }, nextLabel))
           // After a miss the first thing to do is put it right.
           : h('div', { class: 'actions' },
             h('button', { type: 'button', class: 'btn btn--quiet', onclick: advance }, nextLabel),
             h('button', { type: 'button', class: 'btn btn--primary', onclick: fixIt }, 'Fix it')),
-    );
+    });
   }
 
   function resultBlock() {
@@ -203,23 +218,17 @@ export const paintDrill = (mode) => (root, params = {}) => {
     // The rule for each row that went wrong, in the order of the notes.
     const wrong = [...missed, ...extra];
     const rows = ROW_KEYS.filter((key) => wrong.some((hand) => rowOf(hand) === key));
-    const hooks = [...new Set(rows.flatMap((key) => hooksFor(step.to, key, wrong.find((hand) => rowOf(hand) === key))))].slice(0, 2);
-    return h('section', { class: 'block' },
+    return h('div', { class: 'feedback feedback--open', 'aria-live': 'polite' },
       verdict(perfect, line),
       perfect ? null : legend([
         { cls: 'is-sel', label: 'Right' },
         { cls: 'is-missed', label: 'Missed' },
         { cls: 'is-extra', label: 'Should fold' },
       ]),
-      missed.length ? h('p', { class: 'chips' }, h('span', { class: 'chips__label' }, 'You missed'), missed.map(handTag)) : null,
-      extra.length ? h('p', { class: 'chips' }, h('span', { class: 'chips__label' }, 'You painted these, but they fold'), extra.map(handTag)) : null,
-      rows.length
-        ? h('ul', { class: 'hooks' },
-          rows.slice(0, RULES_SHOWN).map((key) => h('li', null, rowRule(step.to, key))),
-          rows.length > RULES_SHOWN
-            ? h('li', null, `And ${count(rows.length - RULES_SHOWN, 'more row', 'more rows')}. The cheat sheet has every row.`) : null)
-        : null,
-      hooks.map(hookNote));
+      // The chart shows which squares; the words give the rule for the first rows that went wrong.
+      rows.slice(0, RULES_SHOWN).map((key) => h('p', { class: 'feedback__rule' }, rowRule(step.to, key))),
+      rows.length > RULES_SHOWN
+        ? h('p', { class: 'feedback__you' }, `And ${count(rows.length - RULES_SHOWN, 'more row', 'more rows')}. The cheat sheet has every row.`) : null);
   }
 
   start();
@@ -256,42 +265,4 @@ function pressAfterStroke(main, stroke) {
     }
     pressed = null;
   }, true);
-}
-
-/** Tap toggles a square; dragging carries the first square's change across the rest. */
-function wirePainting(grid, { locked, selected, stroke, onChange }) {
-  let brush = null;
-
-  const apply = (cell) => {
-    if (!cell || !grid.el.contains(cell)) return;
-    const hand = cell.dataset.hand;
-    if (locked.has(hand) || selected.has(hand) === (brush === 'add')) return;
-    if (brush === 'add') selected.add(hand); else selected.delete(hand);
-    cell.classList.toggle('is-sel', brush === 'add');
-    onChange();
-  };
-  const cellAt = (e) => {
-    const el = document.elementFromPoint(e.clientX, e.clientY);
-    return el && el.closest ? el.closest('.cell') : null;
-  };
-
-  grid.el.addEventListener('pointerdown', (e) => {
-    const cell = e.target.closest('.cell');
-    if (!cell || locked.has(cell.dataset.hand)) return;
-    e.preventDefault();
-    brush = selected.has(cell.dataset.hand) ? 'remove' : 'add';
-    apply(cell);
-    try { grid.el.setPointerCapture(e.pointerId); } catch { /* not supported: taps still work */ }
-  });
-  grid.el.addEventListener('pointermove', (e) => { if (brush) apply(cellAt(e)); });
-  // The stroke ends with the finger, and lets go of the pointer at once, so the
-  // next tap lands wherever it is aimed.
-  const stop = (e) => {
-    if (brush) stroke.ended = performance.now();
-    brush = null;
-    try { grid.el.releasePointerCapture(e.pointerId); } catch { /* already released */ }
-  };
-  grid.el.addEventListener('pointerup', stop);
-  grid.el.addEventListener('pointercancel', stop);
-  grid.el.addEventListener('lostpointercapture', () => { brush = null; });
 }

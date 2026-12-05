@@ -1,11 +1,14 @@
-// "Your misses": a page any chapter can use. What you get wrong comes first,
-// with a way to practise exactly that; then a heat map over the chapter's
-// charts, and the state of every written spot.
+// A chapter's detail, opened from its bar on the Progress page. Where each
+// drill stands, what you get wrong with a way to practise exactly that, a heat
+// map over the chapter's charts, and the written spots you have met. Spots not
+// met yet are left out: this page is about what has happened.
 import { h, pct, fill } from './dom.js';
 import { shell, segmented, rangeGrid, legend, handTag } from './components.js';
-import { stat, bucketOf, resetProgress } from './store.js';
+import { stat, bucketOf, resetProgress, isKnown, logOf } from './store.js';
 import { go } from './nav.js';
-import { SOLID } from './drill.js';
+import { chapterOf } from './chapters.js';
+import { tick, TICK_RULE } from './trend.js';
+import { drillLine } from './chapter.js';
 
 /** Miss rate as one of four heat steps, or a quiet tint when nothing was missed. */
 export function heatClass(st) {
@@ -26,12 +29,12 @@ export function heatScale() {
 
 function pill(st) {
   if (!st) return h('span', { class: 'pill' }, 'New');
-  if (st.b >= SOLID) return h('span', { class: 'pill pill--known' }, 'Known');
+  if (isKnown(st)) return h('span', { class: 'pill pill--known' }, 'Known');
   if (st.n > st.c) return h('span', { class: 'pill pill--missed' }, `Missed ${st.n - st.c}`);
   return h('span', { class: 'pill' }, 'Right once');
 }
 
-const KEY = 'New: not asked yet. Right once: one more to go. Known: right twice running, and since any miss on a later day.';
+const KEY = 'Right once: one more day to go. Known: right on two separate days since the last miss.';
 
 /**
  * cfg: { back, topic, name, buckets: [...],
@@ -40,7 +43,8 @@ const KEY = 'New: not asked yet. Right once: one more to go. Known: right twice 
  *        practice?: { route }: a drill that takes { only: [keys] } and deals just those }
  */
 export function topicProgress(root, cfg) {
-  const main = shell(root, { title: 'Your misses', back: cfg.back });
+  const chapter = chapterOf(cfg.topic);
+  const main = shell(root, { title: chapter ? chapter.title : 'Progress', back: 'progress' });
   const view = { chart: cfg.charts ? cfg.charts.list[0].id : null, focus: null, confirming: false };
   const keyOf = (s) => s.key || s.id;
 
@@ -62,7 +66,7 @@ export function topicProgress(root, cfg) {
     for (const { bucket, spots } of cfg.decks || []) {
       for (const s of spots) {
         const st = stat(cfg.topic, bucket, keyOf(s));
-        if (st && st.n > st.c && st.b < SOLID && !rows.some((r) => keyOf(r.s) === keyOf(s))) rows.push({ s, st });
+        if (st && st.n > st.c && !isKnown(st) && !rows.some((r) => keyOf(r.s) === keyOf(s))) rows.push({ s, st });
       }
     }
     return rows.sort((a, b) => (b.st.n - b.st.c) - (a.st.n - a.st.c)).slice(0, 8);
@@ -85,7 +89,7 @@ export function topicProgress(root, cfg) {
             }, rows.length === 1 ? 'Practise this one' : `Practise these ${rows.length}`)
             : null,
         ]
-        : h('p', { class: 'hint' }, 'A spot you miss is listed here until you get it right again on a later day.'));
+        : h('p', { class: 'hint' }, 'A spot you miss is listed here until you have it right on two separate days.'));
   }
 
   function heatMap() {
@@ -117,26 +121,42 @@ export function topicProgress(root, cfg) {
       detail);
   }
 
-  function deck({ label, bucket, spots }, i) {
+  /** The written spots met so far. Those not asked yet are counted, not listed. */
+  function deck({ label, bucket, spots }) {
+    const met = spots.filter((s) => stat(cfg.topic, bucket, keyOf(s)));
+    if (!met.length) return null;
+    const left = spots.length - met.length;
     return h('section', { class: 'block' },
       h('h2', { class: 'h2' }, label),
-      i === 0 ? h('p', { class: 'hint' }, KEY) : null,
-      h('ul', { class: 'status-list' }, spots.map((s) => {
-        const st = stat(cfg.topic, bucket, keyOf(s));
+      h('p', { class: 'hint' }, `${KEY}${left ? ` ${left} more not asked yet.` : ''}`),
+      h('ul', { class: 'status-list' }, met.map((s) => h('li', null,
+        h('span', null, s.hero && s.hero.hand ? [handTag(s.hero.hand), ' '] : null, s.title),
+        pill(stat(cfg.topic, bucket, keyOf(s)))))));
+  }
+
+  /** Where each of the chapter's drills stands, by the same rule as the chapter page. */
+  function drills() {
+    if (!chapter) return null;
+    return h('section', { class: 'block' },
+      h('h2', { class: 'h2' }, 'Drills'),
+      h('p', { class: 'hint' }, TICK_RULE),
+      h('ul', { class: 'status-list' }, chapter.drills.map((d) => {
+        const t = tick(logOf(d.log));
         return h('li', null,
-          h('span', null, s.hero && s.hero.hand ? [handTag(s.hero.hand), ' '] : null, s.title),
-          pill(st));
+          h('a', { href: `#${d.route}` }, d.title),
+          t.ticked ? h('span', { class: 'pill pill--known' }, 'Ticked') : h('span', { class: 'pill' }, t.n ? 'Not yet' : 'New'),
+          h('span', { class: 'status-list__why' }, drillLine(t)));
       })));
   }
 
   function draw() {
     const t = totals();
     fill(main,
-      t.n ? h('p', { class: 'lede' }, `${t.n} ${t.n === 1 ? 'answer' : 'answers'} in this chapter, ${pct(t.c / t.n)} right. `,
-        h('a', { href: '#trends' }, 'See the trend'), '.')
+      t.n ? h('p', { class: 'lede' }, `${t.n} ${t.n === 1 ? 'answer' : 'answers'} in this chapter, ${pct(t.c / t.n)} right.`)
         : h('p', { class: 'note' }, 'Nothing recorded yet. Play a drill and this page fills in.'),
-      toPractise(),
-      cfg.charts ? heatMap() : null,
+      drills(),
+      cfg.decks && cfg.decks.length ? toPractise() : null,
+      cfg.charts && t.n ? heatMap() : null,
       (cfg.decks || []).map(deck),
       h('section', { class: 'block block--reset' },
         view.confirming

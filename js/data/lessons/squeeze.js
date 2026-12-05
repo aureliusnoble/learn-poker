@@ -1,10 +1,19 @@
 // Walkthroughs for the chapter "A raise and a caller". See js/walkthrough.js for what a step may carry.
+//
+// Three lessons, each followed on the chapter's path by its own set of the drill
+// "Squeeze, over-call or fold":
+//   sq-squeeze   what a squeeze is and which hands make one   -> the set 'hands' (no sizes)
+//   sq-size      how big                                       -> the set 'squeeze' (hand, then size)
+//   sq-overcall  calling behind a caller                       -> the set 'overcall'
 // Ranges shown in rows and charts are read from the chapter's data, so a lesson
-// cannot drift from the cheat sheet or the drills.
-import { VALUE_ROWS, OVER_CALL, OVER_CALL_OR_3BET, OVER_CALL_ROWS, MIN_RAISE } from '../squeeze.js';
+// cannot drift from the cheat sheet or the drills. A step holds one idea, and
+// a rule is asked before it is told.
+import { VALUE_ROWS, OVER_CALL, OVER_CALL_OR_3BET, OVER_CALL_ROWS, MIN_RAISE, OFFSUIT_OVER_CALLS } from '../squeeze.js';
+import { LADDER_CARD } from '../cards.js';
 
 const raise = (seat, to = 3) => [seat, 'raise', to];
 const call = (seat) => [seat, 'call'];
+const at = (seat, hand, action, more = {}) => ({ players: 6, hero: { seat, hand }, action, ...more });
 const DRILL = 'Squeeze, over-call or fold';
 
 // The answers to "what do you do?", worded as the drill's buttons are.
@@ -13,20 +22,25 @@ const plays = (toCall, why = {}) => [
   { id: 'call', label: `Call ${toCall}bb`, why: why.call },
   { id: '3bet', label: 'Squeeze', why: why.squeeze },
 ];
+const sizes = (list, why) => list.map((n) => ({ id: String(n), label: `${n}bb`, why: why[n] }));
 
-// "QQ, AKo against UTG; ..." for the hands just outside each squeezing range.
-const optionalList = VALUE_ROWS.map((r) => `${r.optional} against ${r.seats.join(' or ')}`).join('; ');
+const MANY_WEAK = { reads: { UTG: 'lag', MP: 'passive' }, notes: { UTG: 'Opens many hands', MP: 'Calls a lot' } };
+const FEW = { reads: { UTG: 'nit' }, notes: { UTG: 'Opens few hands' } };
+const STRONG_CALLER = { reads: { UTG: 'lag', MP: 'weaktight' }, notes: { UTG: 'Opens many hands', MP: 'Opens few hands: just calls with big hands too' } };
+const THREE_BETTOR = { reads: { BB: 'aggro3b' }, notes: { BB: 'Raises a lot: 3-bets often, bluffs included' } };
+const QUIET_BLINDS = { reads: { SB: 'passive', BB: 'passive' }, notes: { SB: 'Calls a lot: rarely raises', BB: 'Calls a lot: rarely raises' } };
+const MIN_RAISER = { players: 4, reads: { CO: 'rec' }, notes: { CO: 'Calls a lot: min-raises with weak hands' } };
 
 export default [
   {
     id: 'sq-squeeze',
     chapter: 'squeeze',
     title: 'Squeezing',
-    blurb: 'What a squeeze is, which hands to do it with, and how big to make it.',
-    practice: { route: 'sq-drill', label: DRILL, params: { filter: 'squeeze' } },
+    blurb: 'What a squeeze is, and which hands to do it with.',
+    practice: { route: 'sq-drill', label: DRILL, params: { filter: 'hands' } },
     steps: [
       {
-        spot: { players: 6, hero: { seat: 'BB', hand: 'AQs' }, action: [raise('BTN'), call('SB')] },
+        spot: at('BB', 'AQs', [raise('BTN'), call('SB')]),
         focus: ['BTN', 'SB'],
         head: 'A raise, then a call',
         text: 'The button raises to 3bb and the small blind calls. You are in the big blind with ace-queen suited, and you have three plays.',
@@ -45,78 +59,25 @@ export default [
             call: 'A call wins less. This hand is strong enough to raise.',
           }),
           correct: '3bet',
-          why: 'A squeeze is a 3-bet with a caller in the middle. Without the caller you would 3-bet this hand against a button raise, and the caller does not change that. Someone who only calls usually has a middling hand.',
+          why: 'Without the caller you would 3-bet this hand against a button raise, and the caller does not change that.',
         },
-        after: { players: 6, hero: { seat: 'BB', hand: 'AQs' }, action: [raise('BTN'), call('SB'), raise('BB', 12)] },
+        after: at('BB', 'AQs', [raise('BTN'), call('SB'), raise('BB', 12)]),
         expect: { by: 'squeeze', play: '3bet' },
       },
       {
-        spot: { players: 6, hero: { seat: 'BB', hand: 'AQs' }, action: [raise('BTN'), call('SB'), raise('BB', 12)] },
+        spot: at('BB', 'AQs', [raise('BTN'), call('SB'), raise('BB', 12)]),
+        head: 'A 3-bet with a caller in the middle',
+        text: 'That re-raise is a **squeeze**. A player who only calls a raise usually has a middling hand: with a big one they would have re-raised.',
+      },
+      {
         head: 'Two ways to win',
-        text: 'A squeeze wins in two ways. Both players fold, and you take the pot without seeing a flop. Or one of them calls, and you play a big pot with a strong hand.',
+        text: 'Both players fold, and you take the pot without seeing a flop. Or one of them calls, and you play a big pot with a strong hand.',
         callout: { kind: 'watch', text: 'Squeeze with strong hands only. At small stakes players call re-raises too often for a bluff to work.' },
       },
       {
-        spot: { players: 6, hero: { seat: 'BB', hand: 'KK' }, action: [raise('UTG'), call('MP')] },
-        head: 'How big',
-        text: 'A new hand. A squeeze is your 3-bet plus 3bb for every caller. The 3-bet is 3.5 times their raise in position, 3 times out of position. Here: 3 times 3bb is 9bb, plus 3bb for the caller.',
-        play: 'Squeeze to 12bb',
-        expect: { by: 'squeeze', play: '3bet' },
-        base: 'Big blind, one caller',
-        whatIf: [
-          {
-            label: 'You are on the button',
-            head: 'In position',
-            spot: { players: 6, hero: { seat: 'BTN', hand: 'KK' }, action: [raise('UTG'), call('MP')] },
-            text: 'On the button you act after UTG on every later round: you are in position. The 3-bet is 3.5 times 3bb: 10.5bb. Add 3bb for the caller.',
-            play: 'Squeeze to 13.5bb',
-            expect: { by: 'squeeze', play: '3bet' },
-          },
-          {
-            label: 'A second caller',
-            head: 'Two callers',
-            spot: { players: 6, hero: { seat: 'BB', hand: 'KK' }, action: [raise('UTG'), call('MP'), call('CO')] },
-            text: 'The cutoff calls as well. Each caller adds 3bb. Out of position the 3-bet is still 9bb, and two callers add 6bb.',
-            play: 'Squeeze to 15bb',
-            expect: { by: 'squeeze', play: '3bet' },
-          },
-        ],
-      },
-      {
-        spot: { players: 6, hero: { seat: 'BTN', hand: 'KK' }, action: [raise('UTG'), call('MP'), call('CO')] },
-        head: 'Size this one',
-        ask: {
-          q: 'UTG raises to 3bb. MP and the cutoff both call. You squeeze with kings on the button. How big?',
-          options: [
-            { id: '10.5', label: '10.5bb', why: 'That is the 3-bet with nothing added for the two callers.' },
-            { id: '13.5', label: '13.5bb', why: 'That adds 3bb for one caller. There are two.' },
-            { id: '15', label: '15bb', why: 'That starts from 3 times their raise, the size out of position. On the button you are in position.' },
-            { id: '16.5', label: '16.5bb' },
-          ],
-          correct: '16.5',
-          why: 'In position the 3-bet is 3.5 times 3bb: 10.5bb. Two callers add 6bb. That makes 16.5bb.',
-        },
-        after: { players: 6, hero: { seat: 'BTN', hand: 'KK' }, action: [raise('UTG'), call('MP'), call('CO'), raise('BTN', 16.5)] },
-      },
-      {
-        spot: { players: 6, hero: { seat: 'BB', hand: 'KK' }, action: [raise('CO', MIN_RAISE.size), call('BTN')] },
-        head: 'A very small raise',
-        ask: {
-          q: 'This time the cutoff raises to only 2bb, and the button calls. You squeeze with kings from the big blind. How big?',
-          options: [
-            { id: '9', label: '9bb', why: 'That is 3 times their 2bb raise, plus 3bb. Against a raise this small, do not start from their size.' },
-            { id: '12', label: '12bb' },
-            { id: '13.5', label: '13.5bb', why: 'That starts from 3.5 times, the size in position. From the big blind you are out of position.' },
-          ],
-          correct: '12',
-          why: 'A raise to 2bb is a **min-raise**: the smallest allowed. Size your squeeze as if it had been 3bb: 9bb, plus 3bb for the caller. The bigger squeeze makes them fold more often, and wins more when they call.',
-        },
-        play: 'Squeeze to 12bb',
-        expect: { by: 'squeeze', play: '3bet' },
-      },
-      {
-        spot: { players: 6, hero: { seat: 'BB', hand: 'JJ' }, action: [raise('UTG'), call('BTN')] },
+        spot: at('BB', 'JJ', [raise('UTG'), call('BTN')]),
         head: 'Who raised decides',
+        text: 'You know the ladder from chapter 3: the lowest pair that 3-bets depends on who raised.',
         ask: {
           q: 'UTG raises to 3bb and the button calls. You have jacks in the big blind. What do you do?',
           options: plays(2, {
@@ -124,69 +85,107 @@ export default [
             squeeze: 'UTG raises only strong hands, and jacks are not far enough ahead of them.',
           }),
           correct: 'call',
-          why: 'UTG is the first seat, and a raise from there means a strong hand. Jacks are not strong enough to squeeze it. They are too strong to fold, so you over-call.',
+          why: 'Against UTG the ladder starts at kings, so jacks do not squeeze, and they are too strong to fold.',
         },
         play: 'Over-call 2bb',
         expect: { by: 'squeeze', play: 'call' },
-        base: 'UTG raised',
-        whatIf: [
-          {
-            label: 'The cutoff raised',
-            head: 'A later raiser',
-            spot: { players: 6, hero: { seat: 'BB', hand: 'JJ' }, action: [raise('CO'), call('BTN')] },
-            text: 'The cutoff raises many more hands than UTG, so more of your hands are ahead. Against a cutoff raise, jacks squeeze. Out of position: 9bb, plus 3bb for the caller.',
-            play: 'Squeeze to 12bb',
-            expect: { by: 'squeeze', play: '3bet' },
-          },
-        ],
+      },
+      {
+        spot: at('BB', 'JJ', [raise('CO'), call('BTN')]),
+        head: 'A later raiser',
+        ask: {
+          q: 'Now the cutoff raises to 3bb and the button calls. You have jacks again. What do you do?',
+          options: plays(2, {
+            fold: 'Jacks are too strong to fold to one raise.',
+            call: 'A call wins less. Against a cutoff raise, jacks are strong enough to raise.',
+          }),
+          correct: '3bet',
+          why: 'The cutoff raises many more hands than UTG, and against the cutoff the ladder starts at jacks.',
+        },
+        expect: { by: 'squeeze', play: '3bet' },
       },
       {
         table: false,
-        head: 'Three squeezing ranges',
-        text: 'The earlier the seat a raise comes from, the stronger the hand behind it, and the fewer hands you squeeze. These always squeeze.',
-        rows: VALUE_ROWS.map((r) => [r.label, r.hands]),
-        callout: { kind: 'term', title: 'Optional hands', text: `The hands just outside each range: ${optionalList}. Sometimes they squeeze. The next step says when.` },
+        head: LADDER_CARD.title,
+        text: `A squeeze climbs the same ladder as a 3-bet. ${LADDER_CARD.text}`,
+        rows: LADDER_CARD.rows,
       },
       {
-        spot: {
-          players: 6,
-          hero: { seat: 'BTN', hand: 'QQ' },
-          reads: { UTG: 'lag', MP: 'passive' },
-          notes: { UTG: 'Raises a lot of hands', MP: 'Calls with weak hands' },
-          action: [raise('UTG'), call('MP')],
+        table: false,
+        head: 'The hands that always squeeze',
+        text: 'With the unpaired hands added, that makes three ranges. The earlier the raiser, the fewer hands squeeze.',
+        rows: VALUE_ROWS.map((r) => [r.label, r.hands]),
+      },
+      {
+        spot: at('BTN', 'QQ', [raise('MP'), call('CO')]),
+        head: 'Try the middle rung',
+        ask: {
+          q: 'MP raises to 3bb and the cutoff calls. You have queens on the button. What do you do?',
+          options: plays(3, {
+            fold: 'Queens are far too strong to fold to one raise and a call.',
+            call: 'A call wins less. Against an MP raise, queens are strong enough to raise.',
+          }),
+          correct: '3bet',
+          why: 'Against MP the ladder starts at queens, so queens always squeeze.',
         },
-        head: 'The optional hands',
-        text: 'Queens are optional against UTG. Squeeze an optional hand only when the raiser plays a lot of hands and the caller calls with weak ones. That is this table.',
-        play: 'Squeeze to 13.5bb',
         expect: { by: 'squeeze', play: '3bet' },
-        base: 'Loose raiser, weak caller',
-        whatIf: [
-          {
-            label: 'A tight raiser',
-            head: 'A tight raiser',
-            spot: { players: 6, hero: { seat: 'BTN', hand: 'QQ' }, reads: { UTG: 'nit' }, action: [raise('UTG'), call('MP')] },
-            text: 'A tight player who raises from the first seat has a strong hand. Leave the optional squeeze out. Queens are still too strong to fold, so over-call.',
-            play: 'Over-call 3bb',
-            expect: { by: 'squeeze', play: 'call' },
-          },
-          {
-            label: 'A weak-tight caller',
-            head: 'A caller who may be strong',
-            spot: {
-              players: 6,
-              hero: { seat: 'BTN', hand: 'QQ' },
-              reads: { UTG: 'lag', MP: 'weaktight' },
-              notes: { UTG: 'Raises a lot of hands', MP: 'Just calls with big hands too' },
-              action: [raise('UTG'), call('MP')],
-            },
-            text: 'Most callers have a middling hand. A weak-tight player is the exception: they sometimes just call with jacks or better, or with ace-queen. Leave the optional squeeze out and over-call.',
-            play: 'Over-call 3bb',
-            expect: { by: 'squeeze', play: 'call' },
-          },
+      },
+      {
+        table: false,
+        head: 'The optional hands',
+        text: 'The hands just outside each range are the **optional hands**. Sometimes they squeeze. The next two hands show when.',
+        rows: VALUE_ROWS.map((r) => [r.label, r.optional]),
+      },
+      {
+        spot: at('BTN', 'QQ', [raise('UTG'), call('MP')], MANY_WEAK),
+        head: 'An optional hand',
+        ask: {
+          q: 'Queens are an optional hand against UTG. This UTG opens many hands, and MP calls a lot. What do you do?',
+          options: plays(3, {
+            fold: 'Queens are far too strong to fold to one raise and a call.',
+            call: 'Against these two players queens are far enough ahead to raise.',
+          }),
+          correct: '3bet',
+          why: 'The raiser opens many hands and the caller calls a lot, so queens are well ahead of both: squeeze.',
+        },
+        expect: { by: 'squeeze', play: '3bet' },
+      },
+      {
+        spot: at('BTN', 'QQ', [raise('UTG'), call('MP')], FEW),
+        head: 'The same hand, another raiser',
+        ask: {
+          q: 'Queens again. But this UTG opens few hands. What do you do?',
+          options: plays(3, {
+            fold: 'Queens are still too strong to fold to one raise.',
+            squeeze: 'A player who opens few hands and raises from the first seat has a strong hand.',
+          }),
+          correct: 'call',
+          why: 'Against a raiser who opens few hands, leave the optional squeeze out: queens over-call.',
+        },
+        play: 'Over-call 3bb',
+        expect: { by: 'squeeze', play: 'call' },
+      },
+      {
+        spot: at('BTN', 'QQ', [raise('UTG'), call('MP')], STRONG_CALLER),
+        focus: ['MP'],
+        head: 'A caller who may be strong',
+        text: 'Most callers have a middling hand. A player who opens few hands is the exception: they sometimes just call with jacks or better, or with ace-queen. Over-call.',
+        callout: { kind: 'rule', text: 'Squeeze an optional hand only when the raiser opens many hands and the caller calls a lot.' },
+        play: 'Over-call 3bb',
+        expect: { by: 'squeeze', play: 'call' },
+      },
+      {
+        table: false,
+        head: 'Squeezing, in short',
+        rows: [
+          ['A squeeze', 'A 3-bet after a raise and a call'],
+          ['Which hands', `${LADDER_CARD.title}: who raised decides`],
+          ['Optional hands', 'Only when the raiser opens many hands and the caller calls a lot'],
+          ['As a bluff', 'Never at small stakes'],
         ],
       },
       {
-        spot: { players: 6, hero: { seat: 'BTN', hand: 'AQs' }, action: [raise('UTG'), call('CO')] },
+        spot: at('BTN', 'AQs', [raise('UTG'), call('CO')]),
         head: 'Your turn',
         ask: {
           q: 'UTG raises to 3bb and the cutoff calls. You have ace-queen suited on the button. What do you do?',
@@ -195,9 +194,124 @@ export default [
             squeeze: 'You squeezed this hand against a button raise. Against UTG the squeezing range is much smaller.',
           }),
           correct: 'call',
-          why: `Who raised decides. Against a button raise, ace-queen suited squeezes. Against UTG the squeezing range is only ${VALUE_ROWS[0].hands}, so you over-call. The next lesson is about over-calls.`,
+          why: `Against UTG the squeezing range is only ${VALUE_ROWS[0].hands}, so ace-queen suited over-calls.`,
         },
         expect: { by: 'squeeze', play: 'call' },
+      },
+    ],
+  },
+  {
+    id: 'sq-size',
+    chapter: 'squeeze',
+    title: 'How big is a squeeze',
+    blurb: 'Your 3-bet, plus 3bb for each caller.',
+    practice: { route: 'sq-drill', label: DRILL, params: { filter: 'squeeze' } },
+    steps: [
+      {
+        spot: at('BB', 'KK', [raise('UTG'), call('MP')]),
+        head: 'Start from your 3-bet',
+        text: 'Kings squeeze against anyone. The size starts from the 3-bet of chapter 3.',
+        rows: [
+          ['In position', '3.5 × their raise'],
+          ['Out of position', '3 × their raise'],
+        ],
+      },
+      {
+        head: 'Add for the caller',
+        text: 'From the big blind you are out of position, so a plain 3-bet of UTG\'s 3bb raise is 9bb. But MP has called, and their 3bb is in the pot too.',
+        ask: {
+          q: 'UTG raises to 3bb and MP calls. How big is your squeeze from the big blind?',
+          options: sizes([9, 10, 12], {
+            9: 'That is the 3-bet with nothing added for the caller.',
+            10: 'The caller has put 3bb in the pot. Add all of it, not 1bb.',
+          }),
+          correct: '12',
+          why: 'The caller has put 3bb more in the pot, so you add 3bb: 9 + 3 = 12bb.',
+        },
+        after: at('BB', 'KK', [raise('UTG'), call('MP'), raise('BB', 12)]),
+        expect: { by: 'squeeze', play: '3bet' },
+      },
+      {
+        spot: at('BB', 'KK', [raise('UTG'), call('MP'), raise('BB', 12)]),
+        head: 'One rule for every squeeze',
+        text: 'Work out the 3-bet first, then count the callers.',
+        callout: { kind: 'rule', title: 'The squeeze size', text: 'Your 3-bet, plus 3bb for each caller.' },
+      },
+      {
+        spot: at('BTN', 'KK', [raise('UTG'), call('MP')]),
+        head: 'In position',
+        ask: {
+          q: 'Now you are on the button. UTG raises to 3bb and MP calls. How big is your squeeze?',
+          options: sizes([12, 13.5, 16.5], {
+            12: 'That starts from 3 times their raise, the size out of position. On the button you are in position.',
+            16.5: 'That adds 3bb twice. There is only one caller.',
+          }),
+          correct: '13.5',
+          why: 'In position the 3-bet is 3.5 × 3bb = 10.5bb, plus 3bb for the caller: 13.5bb.',
+        },
+        after: at('BTN', 'KK', [raise('UTG'), call('MP'), raise('BTN', 13.5)]),
+        expect: { by: 'squeeze', play: '3bet' },
+      },
+      {
+        spot: at('BB', 'KK', [raise('UTG'), call('MP'), call('CO')]),
+        head: 'Two callers',
+        ask: {
+          q: 'UTG raises to 3bb. MP and the cutoff both call. You are in the big blind. How big is your squeeze?',
+          options: sizes([12, 15, 16.5], {
+            12: 'That adds 3bb for one caller. There are two.',
+            16.5: 'That starts from 3.5 times, the size in position. From the big blind you are out of position.',
+          }),
+          correct: '15',
+          why: 'Out of position the 3-bet is 9bb, and two callers add 6bb: 15bb.',
+        },
+        after: at('BB', 'KK', [raise('UTG'), call('MP'), call('CO'), raise('BB', 15)]),
+        expect: { by: 'squeeze', play: '3bet' },
+      },
+      {
+        spot: at('BB', 'KK', [raise('CO', MIN_RAISE.size), call('BTN')]),
+        head: 'A very small raise',
+        text: `A raise to ${MIN_RAISE.size}bb is a **min-raise**: the smallest allowed.`,
+        ask: {
+          q: `The cutoff raises to only ${MIN_RAISE.size}bb, and the button calls. You squeeze with kings from the big blind. How big?`,
+          options: sizes([9, 12, 13.5], {
+            9: 'That is 3 times their 2bb raise, plus 3bb. Against a raise this small, do not start from their size.',
+            13.5: 'That starts from 3.5 times, the size in position. From the big blind you are out of position.',
+          }),
+          correct: '12',
+          why: `Against a min-raise, size your squeeze as if it had been ${MIN_RAISE.sizeAs}bb: 9bb, plus 3bb for the caller.`,
+        },
+        play: 'Squeeze to 12bb',
+        expect: { by: 'squeeze', play: '3bet' },
+      },
+      {
+        head: 'Why not start from 2bb',
+        text: 'The bigger squeeze makes them fold more often, and wins more when they call.',
+        callout: { kind: 'rule', text: `A raise to ${MIN_RAISE.size}bb: size the squeeze as if they had raised to ${MIN_RAISE.sizeAs}bb.` },
+      },
+      {
+        table: false,
+        head: 'The size, in short',
+        rows: [
+          ['In position', '3.5 × their raise, + 3bb for each caller'],
+          ['Out of position', '3 × their raise, + 3bb for each caller'],
+          [`A min-raise (${MIN_RAISE.size}bb)`, `Size it as if they had raised to ${MIN_RAISE.sizeAs}bb`],
+        ],
+      },
+      {
+        spot: at('BTN', 'KK', [raise('UTG'), call('MP'), call('CO')]),
+        head: 'Your turn',
+        ask: {
+          q: 'UTG raises to 3bb. MP and the cutoff both call. You squeeze with kings on the button. How big?',
+          options: sizes([10.5, 13.5, 15, 16.5], {
+            10.5: 'That is the 3-bet with nothing added for the two callers.',
+            13.5: 'That adds 3bb for one caller. There are two.',
+            15: 'That starts from 3 times their raise, the size out of position. On the button you are in position.',
+          }),
+          correct: '16.5',
+          why: 'In position the 3-bet is 3.5 × 3bb = 10.5bb, and two callers add 6bb: 16.5bb.',
+        },
+        after: at('BTN', 'KK', [raise('UTG'), call('MP'), call('CO'), raise('BTN', 16.5)]),
+        expect: { by: 'squeeze', play: '3bet' },
       },
     ],
   },
@@ -209,7 +323,7 @@ export default [
     practice: { route: 'sq-drill', label: DRILL, params: { filter: 'overcall' } },
     steps: [
       {
-        spot: { players: 6, hero: { seat: 'BB', hand: '76s' }, action: [raise('BTN'), call('SB')] },
+        spot: at('BB', '76s', [raise('BTN'), call('SB')]),
         head: 'Too weak to squeeze',
         text: 'You are in the big blind with seven-six suited. The button raises to 3bb and the small blind calls.',
         ask: {
@@ -219,35 +333,34 @@ export default [
             squeeze: 'Seven-six suited is far too weak to squeeze, and bluffs do not work at small stakes.',
           }),
           correct: 'call',
-          why: 'Calling behind a caller is an **over-call**. It costs only 2bb more, you are last to act so nobody can re-raise, and the hand can make a straight or a flush.',
+          why: 'It costs only 2bb more, nobody is left to re-raise, and the hand can make a straight or a flush.',
         },
         play: 'Over-call 2bb',
         expect: { by: 'squeeze', play: 'call' },
+      },
+      {
+        head: 'Three reasons to call',
+        text: 'The price was low, you were last to act, and your hand can make something big. An over-call wants all three.',
+        callout: { kind: 'term', title: 'Over-call', text: 'Calling a raise after another player has called it.' },
       },
       {
         chart: { lit: OVER_CALL, also: OVER_CALL_OR_3BET, focus: '76s' },
         head: 'The over-calling range',
         text: 'Few hands over-call. Each is a pair or suited: a hand that can make something big against several players.',
         rows: OVER_CALL_ROWS,
-        callout: { kind: 'why', text: 'The list is shorter than for limping behind (chapter 5). Calling a raise costs about three times as much as a limp.' },
       },
       {
-        chart: { lit: OVER_CALL_OR_3BET, also: OVER_CALL },
-        head: 'Six stronger hands',
-        text: 'Six hands sit between the two ranges. Squeeze them when the raiser\'s seat puts them in the squeezing range. When it does not, over-call, as you did with jacks in the last lesson.',
-        rows: [['The six', OVER_CALL_OR_3BET.join(', ')]],
-      },
-      {
-        spot: { players: 6, hero: { seat: 'BTN', hand: '44' }, action: [raise('UTG'), call('MP')] },
+        spot: at('BTN', '44', [raise('UTG'), call('MP')]),
         head: 'Where the pairs stop',
+        text: 'The list is shorter than the limping list of chapter 5: calling a raise costs about three times as much as a limp.',
         ask: {
           q: 'UTG raises to 3bb and MP calls. You have a pair of fours on the button. What do you do?',
           options: plays(3, {
-            call: 'The pairs that over-call stop at fives. Fours are one below.',
+            call: 'Chapter 4 let fours call one raiser. This chart is tighter.',
             squeeze: 'Against UTG you squeeze only kings or better and ace-king suited.',
           }),
           correct: 'fold',
-          why: 'The pairs that over-call run from tens down to fives. Fold fours, threes and twos. Chapter 4 let a small pair call one raiser to try to hit a set. This chart is tighter.',
+          why: 'The pairs that over-call run from tens down to fives: fold fours, threes and twos.',
         },
         play: 'Fold',
         expect: { by: 'squeeze', play: 'fold' },
@@ -256,7 +369,7 @@ export default [
           {
             label: 'You hold fives',
             head: 'The smallest pair that calls',
-            spot: { players: 6, hero: { seat: 'BTN', hand: '55' }, action: [raise('UTG'), call('MP')] },
+            spot: at('BTN', '55', [raise('UTG'), call('MP')]),
             text: 'Fives are on the chart, at the very bottom. Call in position and hope to flop a set.',
             play: 'Over-call 3bb',
             expect: { by: 'squeeze', play: 'call' },
@@ -264,29 +377,47 @@ export default [
         ],
       },
       {
-        spot: { players: 6, hero: { seat: 'BTN', hand: 'KQo' }, action: [raise('MP'), call('CO')] },
-        head: 'No offsuit hands',
-        text: 'King-queen offsuit looks strong. It is not in the squeezing range against MP, and it cannot over-call.',
-        callout: { kind: 'rule', text: 'Offsuit hands do not over-call: they rarely make flushes and play badly against several players. The only exceptions are ace-king and ace-queen offsuit.' },
+        spot: at('BTN', 'KQo', [raise('MP'), call('CO')]),
+        head: 'A hand that looks strong',
+        ask: {
+          q: 'MP raises to 3bb and the cutoff calls. You have king-queen offsuit on the button. What do you do?',
+          options: plays(3, {
+            call: 'King-queen offsuit rarely makes a flush, and it plays badly against several players.',
+            squeeze: `Against MP you squeeze only ${VALUE_ROWS[1].hands}.`,
+          }),
+          correct: 'fold',
+          why: 'King-queen offsuit is outside the squeezing range against MP, and offsuit hands do not over-call.',
+        },
         play: 'Fold',
         expect: { by: 'squeeze', play: 'fold' },
+      },
+      {
+        head: 'No offsuit hands',
+        text: 'Offsuit hands rarely make flushes and play badly against several players. They squeeze or fold.',
+        callout: { kind: 'rule', text: `Offsuit hands do not over-call. The only exceptions are ${OFFSUIT_OVER_CALLS.join(' and ')}.` },
         base: 'King-queen offsuit',
         whatIf: [
           {
             label: 'Ace-queen offsuit',
             head: 'One of the two exceptions',
-            spot: { players: 6, hero: { seat: 'BTN', hand: 'AQo' }, action: [raise('MP'), call('CO')] },
-            text: `Ace-queen offsuit is not in the squeezing range against MP (${VALUE_ROWS[1].hands}), but it is too strong to fold. It is one of the two offsuit hands that over-call.`,
+            spot: at('BTN', 'AQo', [raise('MP'), call('CO')]),
+            text: `Ace-queen offsuit is not in the squeezing range against MP (${VALUE_ROWS[1].hands}), but it is too strong to fold. It over-calls.`,
             play: 'Over-call 3bb',
             expect: { by: 'squeeze', play: 'call' },
           },
         ],
       },
       {
-        spot: { players: 6, hero: { seat: 'BTN', hand: '98s' }, reads: { BB: 'aggro3b' }, notes: { BB: 'Re-raises a lot, bluffs included' }, action: [raise('UTG'), call('MP')] },
+        chart: { lit: OVER_CALL_OR_3BET, also: OVER_CALL },
+        head: 'Six stronger hands',
+        text: 'Six strong hands sit between the two ranges. Squeeze them when the raiser\'s seat puts them in the squeezing range. When it does not, over-call.',
+        rows: [['The six', OVER_CALL_OR_3BET.join(', ')]],
+      },
+      {
+        spot: at('BTN', '98s', [raise('UTG'), call('MP')], THREE_BETTOR),
         focus: ['BB'],
         head: 'Look behind you',
-        text: 'Nine-eight suited is on the chart. But this time the big blind is a player who re-raises a lot, and they act after you.',
+        text: 'Nine-eight suited is on the chart. But the big blind 3-bets a lot, and they act after you.',
         ask: {
           q: 'UTG raises and MP calls. What do you do with nine-eight suited?',
           options: plays(3, {
@@ -294,59 +425,70 @@ export default [
             squeeze: 'Nine-eight suited is far too weak to squeeze.',
           }),
           correct: 'fold',
-          why: 'If you call, the big blind sees a raise and two callers: a big pot to steal. They squeeze, you have to fold, and your 3bb is gone. With a player who 3-bets a lot still to act, fold the over-calls.',
+          why: 'If you call, the big blind sees a big pot to steal: they squeeze, you fold, and your 3bb is gone.',
         },
         play: 'Fold',
         expect: { by: 'squeeze', play: 'fold' },
+      },
+      {
+        head: 'The player behind',
+        text: 'Chapter 4 has the same rule for calling a raise.',
+        callout: { kind: 'rule', text: 'With a player who 3-bets a lot still to act, fold the over-calls.' },
         base: 'A 3-bettor behind',
         whatIf: [
           {
-            label: 'Passive blinds',
+            label: 'The blinds call a lot',
             head: 'Nobody to fear',
-            spot: {
-              players: 6,
-              hero: { seat: 'BTN', hand: '98s' },
-              reads: { SB: 'passive', BB: 'passive' },
-              notes: { SB: 'Calls, rarely raises', BB: 'Calls, rarely raises' },
-              action: [raise('UTG'), call('MP')],
-            },
-            text: 'Passive players call. They rarely re-raise. Nobody will squeeze you out, and more callers mean a bigger pot when you hit.',
+            spot: at('BTN', '98s', [raise('UTG'), call('MP')], QUIET_BLINDS),
+            text: 'Players who call a lot rarely re-raise. Nobody will squeeze you out, and more callers mean a bigger pot when you hit.',
             play: 'Over-call 3bb',
             expect: { by: 'squeeze', play: 'call' },
           },
           {
             label: 'You hold jacks',
             head: 'A hand that can call a squeeze',
-            spot: { players: 6, hero: { seat: 'BTN', hand: 'JJ' }, reads: { BB: 'aggro3b' }, notes: { BB: 'Re-raises a lot, bluffs included' }, action: [raise('UTG'), call('MP')] },
-            text: 'You fold an over-call here because you could not carry on against the 3-bet. With jacks or ace-queen suited you can, so they still over-call. Chapter 4 has the same rule. A fold is accepted too.',
+            spot: at('BTN', 'JJ', [raise('UTG'), call('MP')], THREE_BETTOR),
+            text: 'Jacks and ace-queen suited can carry on against a 3-bet, so they still over-call. A fold is accepted too.',
             play: 'Over-call 3bb',
             expect: { by: 'squeeze', play: 'call' },
           },
         ],
       },
       {
-        spot: {
-          players: 4,
-          hero: { seat: 'SB', hand: 'TT' },
-          reads: { CO: 'rec' },
-          notes: { CO: 'Min-raises with weak hands' },
-          action: [raise('CO', MIN_RAISE.size), call('BTN')],
-        },
+        spot: at('SB', 'TT', [raise('CO', MIN_RAISE.size), call('BTN')], MIN_RAISER),
         head: 'When calling is worse',
-        text: 'By the chart, tens over-call a cutoff raise. But the more players still to act after you, the fewer hands you over-call. Here the big blind can call cheaply behind you, you would act first after the flop, and the raiser is weak. The book squeezes.',
+        text: 'By the chart, tens over-call a cutoff raise. But the more players still to act after you, the fewer hands you over-call.',
+        ask: {
+          q: 'The cutoff min-raises and the button calls. The big blind is still to act. You have tens in the small blind. What does the book do?',
+          options: plays(1.5, {
+            fold: 'Tens are far too strong to fold to a min-raise.',
+            call: 'That is the chart play. But the big blind can call cheaply behind you, and you would act first after the flop against three players.',
+          }),
+          correct: '3bet',
+          why: 'This raiser min-raises weak hands, so the book squeezes: you win the pot now, or play it against one opponent.',
+        },
         play: 'Squeeze to 12bb',
       },
       {
-        spot: { players: 6, hero: { seat: 'BTN', hand: 'AJo' }, action: [raise('UTG'), call('MP')] },
+        table: false,
+        head: 'Over-calling, in short',
+        rows: [
+          ['Over-call', 'Pairs from tens to fives, and the suited hands on the chart'],
+          ['Offsuit hands', `Squeeze or fold. Only ${OFFSUIT_OVER_CALLS.join(' and ')} over-call`],
+          ['A player behind who 3-bets a lot', 'Fold the over-calls'],
+        ],
+      },
+      {
+        spot: at('BTN', 'AJo', [raise('UTG'), call('MP')]),
         head: 'Your turn',
         ask: {
           q: 'UTG raises to 3bb and MP calls. You have ace-jack offsuit on the button. What do you do?',
           options: plays(3, {
-            call: 'Offsuit hands do not over-call. The only exceptions are ace-king and ace-queen offsuit.',
+            call: `Offsuit hands do not over-call. The only exceptions are ${OFFSUIT_OVER_CALLS.join(' and ')}.`,
             squeeze: 'Against UTG you squeeze only kings or better and ace-king suited. Ace-jack offsuit is well short of that.',
           }),
           correct: 'fold',
-          why: 'Ace-jack offsuit is not in the squeezing range against UTG, and offsuit hands do not over-call. Only ace-king and ace-queen offsuit are strong enough to. So fold.',
+          why: 'Ace-jack offsuit is not in the squeezing range against UTG, and offsuit hands do not over-call.',
         },
         expect: { by: 'squeeze', play: 'fold' },
       },

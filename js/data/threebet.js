@@ -7,6 +7,8 @@
 // form, not the source's text. Every spot follows from a rule the source states;
 // the two places where the app adds a rule of thumb of its own say so.
 import { VALUE_BY_OPENER } from './squeeze.js';
+import { LADDER_CARD, SIZES_CARD, SIZE_DEPARTURE } from './cards.js';
+
 
 // ---- Ranges as text
 
@@ -33,9 +35,6 @@ export const RAISERS = VALUE_BY_OPENER.map((v) => v.id);
 
 /** The hands always 3-bet for value against a raise from this seat: 'QQ+, AKs'. */
 export const valueText = (seat) => rangeText(BY_RAISER[seat].default);
-/** The hands added against a raiser from this seat who opens too many hands. */
-export const maybeText = (seat) => rangeText(BY_RAISER[seat].optional);
-
 /** The same table with seats that share a range on one line: UTG, MP, CO or BTN. */
 export const VALUE_GROUPS = VALUE_BY_OPENER.reduce((groups, v) => {
   const key = `${v.default}|${v.optional}`;
@@ -48,7 +47,7 @@ export const VALUE_GROUPS = VALUE_BY_OPENER.reduce((groups, v) => {
 /** [['UTG raises', 'KK+, AKs'], ['MP raises', 'QQ+, AKs'], ['CO or BTN raises', 'JJ+, AQ+, AJs']] */
 export const VALUE_ROWS = VALUE_GROUPS.map((g) => [`${g.seats.join(' or ')} raises`, rangeText(g.default)]);
 
-// ---- Bluffs and merged 3-bets
+// ---- Bluffs and optional hands
 
 /** Where 3-bet bluffs come from: the book's chart of candidates, by kind. */
 export const BLUFFS = [
@@ -59,11 +58,24 @@ export const BLUFFS = [
 export const BLUFF_TOKENS = BLUFFS.flatMap((b) => b.tokens);
 
 /**
- * Hands added to the value range against a raiser who opens too many hands.
+ * Hands added to the value range against a raiser who opens many hands.
  * `chart` is what the book's merged chart shades. `named` are hands its text
  * names as merged 3-bets without shading them.
  */
 export const MERGED = { chart: ['ATs-A9s', 'KTs+', 'QTs+', 'AJo', 'KQo'], named: ['99', 'AJs'] };
+
+/**
+ * The optional hands: just outside the value range, 3-bet for value only
+ * against a raiser who opens many hands. Against UTG and MP they are the
+ * table's own optional column. Against the cutoff and button they are that
+ * column plus the hands of the book's merged chart and text (TT sits between
+ * 99 and JJ, so it is one too). One name and one list for both.
+ */
+export const OPTIONAL_LATE = ['TT', '99', 'ATs-A9s', 'KTs+', 'QTs+', 'AJo', 'KQo'];
+export const optionalTokens = (seat) => (['CO', 'BTN'].includes(seat) ? OPTIONAL_LATE : BY_RAISER[seat].optional);
+export const optionalText = (seat) => rangeText(optionalTokens(seat));
+/** [['UTG raises', 'QQ, AKo'], ['MP raises', 'JJ, AK, AQs'], ['CO or BTN raises', 'TT, 99, ...']] */
+export const OPTIONAL_ROWS = VALUE_GROUPS.map((g) => [`${g.seats.join(' or ')} raises`, unbroken(optionalText(g.seats[0]))]);
 
 // ---- The book's four charts
 //
@@ -103,7 +115,7 @@ export const CHARTS = [
     id: 'merged',
     name: 'Merged',
     title: 'Merged example',
-    blurb: 'Against someone who opens too many hands, hands that would usually just call become value 3-bets.',
+    blurb: 'Against someone who opens many hands, hands that would usually just call become value 3-bets.',
     // The source chart shades only the hands that get added.
     categories: [{ id: 'merged', label: 'Merged 3-bet', tokens: MERGED.chart }],
   },
@@ -147,7 +159,7 @@ export const LESSONS = [
     points: [
       'The fewer hands a player raises, the stronger the hands that call your 3-bet, and the fewer of your hands are ahead of them.',
       `So the range follows the raiser's seat: ${VALUE_GROUPS.map((g) => `${rangeText(g.default)} against ${g.seats.join(' or ')}`).join('; ')}.`,
-      'Each seat also has a few "maybe" hands. Add them against a raiser who opens too many hands. Otherwise they call.',
+      'Each raiser also has a few optional hands. 3-bet them only against a raiser who opens many hands.',
     ],
   },
   {
@@ -155,13 +167,14 @@ export const LESSONS = [
     title: 'How big',
     points: [
       '3-bet to 3.5 times their raise in position and 3 times out of position.',
+      SIZE_DEPARTURE,
     ],
   },
   {
     id: 'merged',
-    title: 'Merged 3-bets',
+    title: 'Optional hands',
     points: [
-      'Against a player who opens too many hands, add good hands you would normally just call to your value 3-bets: AJ suited, KQ suited, 99 and the like.',
+      'Against a raiser who opens many hands, add the optional hands to your value 3-bets: good hands you would normally just call, such as KQ suited, AJ offsuit and 99 against the cutoff. (The book calls these merged 3-bets.)',
       'You are still betting for value. Their range is weak enough that these hands are now ahead of the hands that call.',
     ],
   },
@@ -171,15 +184,15 @@ export const LESSONS = [
     points: [
       'Use them rarely. A bluff wins when a better hand folds.',
       `Pick hands that can still make something when called: small suited aces (${BLUFFS[0].tokens}), suited connectors (${BLUFFS[1].tokens}), small pairs (${BLUFFS[2].tokens}).`,
-      'A bluff needs an opponent who folds. At the lowest stakes many do not, so bluff only against a raiser you have seen fold to 3-bets.',
+      'A bluff needs an opponent who folds. At the lowest stakes most players call a lot, so bluff only against a raiser you have seen fold to 3-bets.',
     ],
   },
   {
     id: 'face3',
     title: 'When they 3-bet you',
     points: [
-      'You can fold, call or 4-bet. First ask: do they 3-bet strong hands only, or bluffs as well?',
-      'Strong hands only: fold when your hand is behind their range, 4-bet for value when it is ahead. QJ suited is behind QQ+ and AKs. KK is ahead.',
+      'You can fold, call or 4-bet. First ask: do they 3-bet few hands, or a lot, bluffs included?',
+      'Few hands, strong ones only: fold when your hand is behind their range, 4-bet for value when it is ahead. QJ suited is behind QQ+ and AKs. KK is ahead.',
       'A player who 3-bets a lot, bluffs included: play more hands. KQ and AJ become calls, and JJ becomes a value 4-bet.',
     ],
   },
@@ -199,7 +212,7 @@ export const LESSONS = [
       '4-bet for value, not as a bluff. Players who 3-bet at the lowest stakes usually hold strong hands and will often put in their whole stack.',
       'Mainly KK+. Add AK, QQ and JJ against weaker, looser opponents.',
       'The test: will they put in more money with a worse hand?',
-      'Size: 2 to 2.2 times their 3-bet in position, 2.2 to 2.5 times out of position.',
+      'Size: 2.2 times their 3-bet in position, 2.5 times out of position. The book gives 2 to 2.2 and 2.2 to 2.5; this app takes the top of each.',
     ],
   },
   {
@@ -231,7 +244,7 @@ export const LESSONS = [
 // the 3-bet out of position and 2.2 times in position.
 
 /** Shown under every spot whose answer is not to 3-bet. */
-export const CALL_OR_FOLD = 'Whether to call or fold instead is chapter 4, Calling a raise.';
+export const CALL_OR_FOLD = 'Whether to call or fold is chapter 4.';
 
 /** The app's own default where the book allows a call or an all-in. */
 export const FACING_4BET_DEFAULT = 'The book allows a call or an all-in. Rule of thumb for this app: call in position, go all-in out of position.';
@@ -321,7 +334,7 @@ const SPOT_LIST = [
     title: 'A raiser who calls only with better',
     hero: { seat: 'BTN', hand: 'JJ' },
     reads: { MP: 'nit' },
-    notes: { MP: 'Calls a 3-bet only with QQ+ and AK' },
+    notes: { MP: 'Folds a lot: calls a 3-bet only with QQ+ and AK' },
     action: [['MP', 'raise', 3]],
     options: THREE_BET,
     correct: ['pass'],
@@ -333,7 +346,7 @@ const SPOT_LIST = [
     title: 'A raiser who calls with almost anything',
     hero: { seat: 'BTN', hand: 'AQs' },
     reads: { CO: 'rec' },
-    notes: { CO: 'Calls 3-bets with any ace and any pair' },
+    notes: { CO: 'Calls a lot: any ace or pair calls a 3-bet' },
     action: [['CO', 'raise', 3]],
     options: THREE_BET,
     correct: ['3bet'],
@@ -344,14 +357,14 @@ const SPOT_LIST = [
   {
     id: 'tb-merged-kqs-wide',
     lesson: 'merged',
-    title: 'A cutoff who opens too many hands',
+    title: 'A cutoff who opens many hands',
     hero: { seat: 'BTN', hand: 'KQs' },
     reads: { CO: 'lag' },
-    notes: { CO: 'Opens too many hands' },
+    notes: { CO: 'Opens many hands' },
     action: [['CO', 'raise', 3]],
     options: THREE_BET,
     correct: ['3bet'],
-    why: 'This cutoff opens too many hands. Against a range that wide, KQ suited is ahead of enough of the hands that call to 3-bet for value. That is a merged 3-bet.',
+    why: 'This cutoff opens many hands. Against a range that wide, KQ suited is ahead of enough of the hands that call to 3-bet for value. It is an optional hand.',
   },
   {
     id: 'tb-merged-kqs-noread',
@@ -361,7 +374,7 @@ const SPOT_LIST = [
     action: [['CO', 'raise', 3]],
     options: THREE_BET,
     correct: ['pass'],
-    why: `With no read, keep to the usual range against a cutoff raise: ${valueText('CO')}. KQ suited is a hand you add only against a raiser who opens too many hands.`,
+    why: `With no read, keep to the usual range against a cutoff raise: ${valueText('CO')}. KQ suited is an optional hand: you add it only against a raiser who opens many hands.`,
   },
   {
     id: 'tb-merged-kqs-tight',
@@ -373,41 +386,41 @@ const SPOT_LIST = [
     action: [['CO', 'raise', 3]],
     options: THREE_BET,
     correct: ['pass'],
-    why: `Against a cutoff raise the value range is ${valueText('CO')}, and this cutoff opens fewer hands than most. KQ suited becomes a 3-bet only against a raiser who opens too many hands.`,
+    why: `Against a cutoff raise the value range is ${valueText('CO')}, and this cutoff opens fewer hands than most. KQ suited becomes a 3-bet only against a raiser who opens many hands.`,
   },
   {
     id: 'tb-merged-ajo-wide',
     lesson: 'merged',
-    title: 'A cutoff who opens too many hands',
+    title: 'A cutoff who opens many hands',
     hero: { seat: 'BTN', hand: 'AJo' },
     reads: { CO: 'lag' },
-    notes: { CO: 'Opens too many hands' },
+    notes: { CO: 'Opens many hands' },
     action: [['CO', 'raise', 3]],
     options: THREE_BET,
     correct: ['3bet'],
-    why: 'AJ offsuit is one of the hands you add against a raiser who opens too many hands. It is ahead of enough of the hands that call: a merged 3-bet.',
+    why: 'AJ offsuit is an optional hand: you add it against a raiser who opens many hands. It is ahead of enough of the hands that call.',
   },
 
   // ---- Bluffs: the right hand and the right opponent
   {
     id: 'tb-bluff-a4s-folder',
     lesson: 'bluff',
-    title: 'A cutoff who folds to 3-bets',
+    title: 'A cutoff who folds a lot to 3-bets',
     hero: { seat: 'BTN', hand: 'A4s' },
     reads: { CO: 'tag' },
-    notes: { CO: 'Folds to 3-bets often' },
+    notes: { CO: 'Folds a lot to 3-bets' },
     action: [['CO', 'raise', 3]],
     options: THREE_BET,
     correct: ['3bet'],
-    why: 'A4 suited is a hand to bluff with, and this raiser folds to 3-bets. This is the spot a bluff 3-bet is for. Use it rarely.',
+    why: 'A4 suited is a hand to bluff with, and this raiser folds a lot to 3-bets. This is the spot a bluff 3-bet is for. Use it rarely.',
   },
   {
     id: 'tb-bluff-a4s-station',
     lesson: 'bluff',
-    title: 'A cutoff who rarely folds',
+    title: 'A cutoff who calls a lot',
     hero: { seat: 'BTN', hand: 'A4s' },
     reads: { CO: 'rec' },
-    notes: { CO: 'Rarely folds to a 3-bet' },
+    notes: { CO: 'Calls a lot: rarely folds to a 3-bet' },
     action: [['CO', 'raise', 3]],
     options: THREE_BET,
     correct: ['pass'],
@@ -426,10 +439,10 @@ const SPOT_LIST = [
   {
     id: 'tb-bluff-k7o-folder',
     lesson: 'bluff',
-    title: 'A cutoff who folds to 3-bets',
+    title: 'A cutoff who folds a lot to 3-bets',
     hero: { seat: 'BTN', hand: 'K7o' },
     reads: { CO: 'tag' },
-    notes: { CO: 'Folds to 3-bets often' },
+    notes: { CO: 'Folds a lot to 3-bets' },
     action: [['CO', 'raise', 3]],
     options: THREE_BET,
     correct: ['pass'],
@@ -440,10 +453,10 @@ const SPOT_LIST = [
   {
     id: 'f3-qjs-strong',
     lesson: 'face3',
-    title: 'A 3-bet from a nit',
+    title: 'A 3-bet from a player who 3-bets few hands',
     hero: { seat: 'CO', hand: 'QJs' },
     reads: { BTN: 'nit' },
-    notes: { BTN: '3-bets only QQ+ and AKs' },
+    notes: { BTN: '3-bets few hands: only QQ+ and AKs' },
     action: [['CO', 'raise', 3], ['BTN', 'raise', 10.5]],
     options: FACING_3BET,
     correct: ['fold'],
@@ -452,10 +465,10 @@ const SPOT_LIST = [
   {
     id: 'f3-kk-strong',
     lesson: 'face3',
-    title: 'A 3-bet from a nit',
+    title: 'A 3-bet from a player who 3-bets few hands',
     hero: { seat: 'CO', hand: 'KK' },
     reads: { BTN: 'nit' },
-    notes: { BTN: '3-bets only QQ+ and AKs' },
+    notes: { BTN: '3-bets few hands: only QQ+ and AKs' },
     action: [['CO', 'raise', 3], ['BTN', 'raise', 10.5]],
     options: FACING_3BET,
     correct: ['4bet'],
@@ -464,10 +477,10 @@ const SPOT_LIST = [
   {
     id: 'f3-ajo-strong',
     lesson: 'face3',
-    title: 'A 3-bet from a nit',
+    title: 'A 3-bet from a player who 3-bets few hands',
     hero: { seat: 'BTN', hand: 'AJo' },
     reads: { BB: 'nit' },
-    notes: { BB: '3-bets only QQ+ and AKs' },
+    notes: { BB: '3-bets few hands: only QQ+ and AKs' },
     action: [['BTN', 'raise', 3], ['BB', 'raise', 9]],
     options: FACING_3BET,
     correct: ['fold'],
@@ -476,10 +489,10 @@ const SPOT_LIST = [
   {
     id: 'f3-kqs-strong',
     lesson: 'face3',
-    title: 'A 3-bet from a nit',
+    title: 'A 3-bet from a player who 3-bets few hands',
     hero: { seat: 'CO', hand: 'KQs' },
     reads: { BB: 'nit' },
-    notes: { BB: '3-bets only QQ+ and AKs' },
+    notes: { BB: '3-bets few hands: only QQ+ and AKs' },
     action: [['CO', 'raise', 3], ['BB', 'raise', 9]],
     options: FACING_3BET,
     correct: ['fold'],
@@ -491,7 +504,7 @@ const SPOT_LIST = [
     title: 'A 3-bet from a player who 3-bets a lot',
     hero: { seat: 'CO', hand: 'KQs' },
     reads: { BB: 'aggro3b' },
-    notes: { BB: '3-bets a lot, bluffs included' },
+    notes: { BB: 'Raises a lot: 3-bets often, bluffs included' },
     action: [['CO', 'raise', 3], ['BB', 'raise', 9]],
     options: FACING_3BET,
     correct: ['call'],
@@ -503,7 +516,7 @@ const SPOT_LIST = [
     title: 'A 3-bet from a player who 3-bets a lot',
     hero: { seat: 'BTN', hand: 'KQo' },
     reads: { BB: 'aggro3b' },
-    notes: { BB: '3-bets a lot, bluffs included' },
+    notes: { BB: 'Raises a lot: 3-bets often, bluffs included' },
     action: [['BTN', 'raise', 3], ['BB', 'raise', 9]],
     options: FACING_3BET,
     correct: ['call'],
@@ -515,7 +528,7 @@ const SPOT_LIST = [
     title: 'A 3-bet from a player who 3-bets a lot',
     hero: { seat: 'BTN', hand: 'AJs' },
     reads: { SB: 'aggro3b' },
-    notes: { SB: '3-bets a lot, bluffs included' },
+    notes: { SB: 'Raises a lot: 3-bets often, bluffs included' },
     action: [['BTN', 'raise', 3], ['SB', 'raise', 9]],
     options: FACING_3BET,
     correct: ['call'],
@@ -527,7 +540,7 @@ const SPOT_LIST = [
     title: 'A 3-bet from a player who 3-bets a lot',
     hero: { seat: 'CO', hand: 'JJ' },
     reads: { BTN: 'aggro3b' },
-    notes: { BTN: '3-bets a lot, bluffs included' },
+    notes: { BTN: 'Raises a lot: 3-bets often, bluffs included' },
     action: [['CO', 'raise', 3], ['BTN', 'raise', 10.5]],
     options: FACING_3BET,
     correct: ['4bet'],
@@ -539,7 +552,7 @@ const SPOT_LIST = [
     title: 'A 3-bet from a player who 3-bets a lot',
     hero: { seat: 'BTN', hand: 'QQ' },
     reads: { SB: 'aggro3b' },
-    notes: { SB: '3-bets a lot, bluffs included' },
+    notes: { SB: 'Raises a lot: 3-bets often, bluffs included' },
     action: [['BTN', 'raise', 3], ['SB', 'raise', 9]],
     options: FACING_3BET,
     correct: ['4bet'],
@@ -613,10 +626,10 @@ const SPOT_LIST = [
   {
     id: '4b-qq-loose',
     lesson: '4bet',
-    title: 'A 3-bet from a loose player',
+    title: 'A 3-bet from a player who calls a lot',
     hero: { seat: 'CO', hand: 'QQ' },
     reads: { BTN: 'rec' },
-    notes: { BTN: '3-bets and calls with weak hands' },
+    notes: { BTN: 'Calls a lot: 3-bets and calls with weak hands' },
     action: [['CO', 'raise', 3], ['BTN', 'raise', 10.5]],
     options: FACING_3BET,
     correct: ['4bet'],
@@ -625,10 +638,10 @@ const SPOT_LIST = [
   {
     id: '4b-ak-loose',
     lesson: '4bet',
-    title: 'A 3-bet from a loose player',
+    title: 'A 3-bet from a player who calls a lot',
     hero: { seat: 'CO', hand: 'AKs' },
     reads: { BTN: 'rec' },
-    notes: { BTN: '3-bets and calls with weak hands' },
+    notes: { BTN: 'Calls a lot: 3-bets and calls with weak hands' },
     action: [['CO', 'raise', 3], ['BTN', 'raise', 10.5]],
     options: FACING_3BET,
     correct: ['4bet'],
@@ -637,10 +650,10 @@ const SPOT_LIST = [
   {
     id: '4b-qq-nit',
     lesson: '4bet',
-    title: 'A 3-bet from a nit',
+    title: 'A 3-bet from a player who 3-bets few hands',
     hero: { seat: 'CO', hand: 'QQ' },
     reads: { BTN: 'nit' },
-    notes: { BTN: '3-bets only QQ+ and AKs' },
+    notes: { BTN: '3-bets few hands: only QQ+ and AKs' },
     action: [['CO', 'raise', 3], ['BTN', 'raise', 10.5]],
     options: FACING_3BET,
     correct: ['fold'],
@@ -651,10 +664,10 @@ const SPOT_LIST = [
   {
     id: '4b-bluff',
     lesson: '4bet',
-    title: 'A 3-bet from a tight player',
+    title: 'A 3-bet from a player who 3-bets few hands',
     hero: { seat: 'CO', hand: 'A5s' },
     reads: { BTN: 'tag' },
-    notes: { BTN: '3-bets a strong range' },
+    notes: { BTN: '3-bets few hands' },
     action: [['CO', 'raise', 3], ['BTN', 'raise', 10.5]],
     options: FACING_3BET,
     correct: ['fold'],
@@ -665,10 +678,10 @@ const SPOT_LIST = [
   {
     id: 'f4-qq-tight',
     lesson: 'face4',
-    title: 'A 4-bet from a nit',
+    title: 'A 4-bet from a player who 4-bets few hands',
     hero: { seat: 'BTN', hand: 'QQ' },
     reads: { CO: 'nit' },
-    notes: { CO: '4-bets only KK+' },
+    notes: { CO: '4-bets few hands: only KK+' },
     action: [['CO', 'raise', 3], ['BTN', 'raise', 10.5], ['CO', 'raise', 26]],
     options: FACING_4BET,
     correct: ['fold'],
@@ -677,10 +690,10 @@ const SPOT_LIST = [
   {
     id: 'f4-jj-tight',
     lesson: 'face4',
-    title: 'A 4-bet from a nit',
+    title: 'A 4-bet from a player who 4-bets few hands',
     hero: { seat: 'BTN', hand: 'JJ' },
     reads: { CO: 'nit' },
-    notes: { CO: '4-bets only KK+' },
+    notes: { CO: '4-bets few hands: only KK+' },
     action: [['CO', 'raise', 3], ['BTN', 'raise', 10.5], ['CO', 'raise', 26]],
     options: FACING_4BET,
     correct: ['fold'],
@@ -692,7 +705,7 @@ const SPOT_LIST = [
     title: 'A 4-bet from a player who bluffs',
     hero: { seat: 'BTN', hand: 'QQ' },
     reads: { CO: 'lag' },
-    notes: { CO: '4-bets with bluffs too' },
+    notes: { CO: 'Raises a lot: 4-bets with bluffs too' },
     action: [['CO', 'raise', 3], ['BTN', 'raise', 10.5], ['CO', 'raise', 26]],
     options: FACING_4BET,
     correct: ['call', 'jam'],
@@ -704,7 +717,7 @@ const SPOT_LIST = [
     title: 'A 4-bet from a player who bluffs',
     hero: { seat: 'BTN', hand: 'JJ' },
     reads: { CO: 'lag' },
-    notes: { CO: '4-bets with bluffs too' },
+    notes: { CO: 'Raises a lot: 4-bets with bluffs too' },
     action: [['CO', 'raise', 3], ['BTN', 'raise', 10.5], ['CO', 'raise', 26]],
     options: FACING_4BET,
     correct: ['call', 'jam'],
@@ -716,7 +729,7 @@ const SPOT_LIST = [
     title: 'A 4-bet from a player who bluffs, you out of position',
     hero: { seat: 'BB', hand: 'QQ' },
     reads: { CO: 'lag' },
-    notes: { CO: '4-bets with bluffs too' },
+    notes: { CO: 'Raises a lot: 4-bets with bluffs too' },
     action: [['CO', 'raise', 3], ['BB', 'raise', 9], ['CO', 'raise', 20]],
     options: FACING_4BET,
     correct: ['call', 'jam'],
@@ -734,27 +747,32 @@ export const SPOTS = SPOT_LIST.map((s) => {
 //
 // The cheat sheet opens with CHEAT_FIRST, then the charts, then CHEAT.
 
-const maybe = (g) => `${rangeText(g.default)} · maybe ${rangeText(g.optional)}`;
+// The sizes are the card every cheat sheet shares; the ladder is the card
+// chapters 4 and 6 show under the same name.
 
 export const CHEAT_FIRST = [
+  SIZES_CARD,
   {
-    title: 'How big',
+    title: 'The sizes, worked out',
     rows: [
-      ['3-bet in position', '3.5 × their raise'],
-      ['3-bet out of position', '3 × their raise'],
-      ['They raise to 3bb', '10.5bb in position · 9bb out'],
-      ['4-bet in position', '2 to 2.2 × their 3-bet'],
-      ['4-bet out of position', '2.2 to 2.5 × their 3-bet'],
-      ['They 3-bet to 9bb, you in position', 'About 20bb'],
-      ['They 3-bet to 10.5bb, you out of position', 'About 26bb'],
+      ['They raise to 3bb', '3-bet to 10.5bb in position · 9bb out'],
+      ['They 3-bet to 9bb, you in position', '4-bet to about 20bb'],
+      ['They 3-bet to 10.5bb, you out of position', '4-bet to about 26bb'],
     ],
   },
+  LADDER_CARD,
   {
     title: 'Value 3-bets, by who raised',
     rows: [
-      ...VALUE_GROUPS.map((g) => [`${g.seats.join(' or ')} raises`, maybe(g)]),
-      ['"Maybe" hands', 'Add them against a raiser who opens too many hands'],
+      ...VALUE_ROWS,
       ['Not a 3-bet?', 'Call or fold: chapter 4'],
+    ],
+  },
+  {
+    title: 'Optional hands',
+    rows: [
+      ['When', 'Add them only against a raiser who opens many hands'],
+      ...OPTIONAL_ROWS,
     ],
   },
 ];
@@ -768,18 +786,17 @@ export const CHEAT = [
     ],
   },
   {
-    title: 'Bluffs and merged 3-bets',
+    title: 'Bluffs',
     rows: [
       ['Bluff with', unbroken(BLUFF_TOKENS.join(' · '))],
-      ['Bluff against', 'Only a raiser you have seen fold to 3-bets. Rarely.'],
-      ['Merged: add against a raiser who opens too many hands', unbroken([...MERGED.named, ...MERGED.chart].join(' · '))],
+      ['Bluff against', 'Only a raiser who folds a lot to 3-bets. Rarely.'],
     ],
   },
   {
     title: 'When they 3-bet you',
     rows: [
-      ['First ask', 'Strong hands only, or bluffs too?'],
-      ['Strong hands only', 'Ahead of their range: 4-bet. Behind: fold.'],
+      ['First ask', 'Do they 3-bet few hands, or a lot, bluffs included?'],
+      ['They 3-bet few hands', 'Ahead of their range: 4-bet. Behind: fold.'],
       ['They 3-bet a lot', 'KQ and AJ call · JJ 4-bets'],
       ['They keep 3-betting you', 'Open fewer hands · open to 2bb or 2.5bb from CO and BTN'],
     ],
@@ -788,7 +805,7 @@ export const CHEAT = [
     title: '4-bets at the lowest stakes',
     rows: [
       ['For value', rangeText(FOUR_BET.value)],
-      ['Add against players who 3-bet or call too much', 'AK, QQ, JJ'],
+      ['Add against players who raise a lot or call a lot', 'AK, QQ, JJ'],
       ['As a bluff', 'Never'],
     ],
   },
@@ -803,11 +820,11 @@ export const CHEAT = [
 ];
 
 export const TRICKS = [
-  'Kings against UTG, queens against MP, jacks against the cutoff or button.',
+  `${LADDER_CARD.title}: ${LADDER_CARD.text[0].toLowerCase()}${LADDER_CARD.text.slice(1)}`,
   '3-bet sizes: three and a half in position, three out of position.',
   'Value means worse hands call. If only better hands call, it is not a value bet.',
   'Bluff with hands that can still hit: small suited aces, suited connectors, small pairs.',
-  '4-bets are a little over double: 2 to 2.2 in position, 2.2 to 2.5 out.',
+  '4-bets are a little over double: 2.2 in position, 2.5 out.',
 ];
 
 // ---- Quick-fire facts. `a` is the answer, `wrong` the other choices.
@@ -817,16 +834,16 @@ export const FACTS = [
   { id: 'size-oop', q: 'How big is a 3-bet out of position?', a: '3 × their raise', wrong: ['2 × their raise', '3.5 × their raise', '5 × their raise'], why: 'Out of position, 3 times their raise.' },
   { id: 'size-ip-3', q: 'They raise to 3bb. How big is your 3-bet in position?', a: '10.5bb', wrong: ['7.5bb', '9bb', '12bb'], why: 'In position, 3.5 × 3bb = 10.5bb.' },
   { id: 'size-oop-3', q: 'They raise to 3bb. How big is your 3-bet out of position?', a: '9bb', wrong: ['6bb', '10.5bb', '12bb'], why: 'Out of position, 3 × 3bb = 9bb.' },
-  { id: 'size-4ip', q: 'How big is a 4-bet in position?', a: '2 to 2.2 × their 3-bet', wrong: ['1.5 × their 3-bet', '2.2 to 2.5 × their 3-bet', '3.5 × their 3-bet'], why: 'In position, 2 to 2.2 times their 3-bet.' },
-  { id: 'size-4oop', q: 'How big is a 4-bet out of position?', a: '2.2 to 2.5 × their 3-bet', wrong: ['2 to 2.2 × their 3-bet', '3 × their 3-bet', '1.5 × their 3-bet'], why: 'Out of position, 2.2 to 2.5 times their 3-bet.' },
+  { id: 'size-4ip', q: 'How big is a 4-bet in position?', a: '2.2 × their 3-bet', wrong: ['1.5 × their 3-bet', '2.5 × their 3-bet', '3.5 × their 3-bet'], why: 'In position, 2.2 times their 3-bet: the top of the book\'s 2 to 2.2.' },
+  { id: 'size-4oop', q: 'How big is a 4-bet out of position?', a: '2.5 × their 3-bet', wrong: ['2.2 × their 3-bet', '3 × their 3-bet', '1.5 × their 3-bet'], why: 'Out of position, 2.5 times their 3-bet: the top of the book\'s 2.2 to 2.5.' },
   { id: 'val-utg', q: 'Which hands do you always 3-bet for value against a UTG raise?', a: valueText('UTG'), wrong: [valueText('MP'), valueText('CO'), 'TT+, AJs+'], why: 'UTG raises the fewest hands, so the value range is the narrowest.' },
   { id: 'val-mp', q: 'Which hands do you always 3-bet for value against an MP raise?', a: valueText('MP'), wrong: [valueText('UTG'), valueText('CO'), '99+, AJs+'], why: 'One more pair than against UTG.' },
   { id: 'val-co', q: 'Which hands do you always 3-bet for value against a cutoff or button raise?', a: valueText('CO'), wrong: [valueText('UTG'), valueText('MP'), 'AA only'], why: 'The cutoff and button raise many hands, so more of yours are ahead of the hands that call.' },
   { id: 'val-test', q: 'What makes a 3-bet a value bet?', a: 'Worse hands call it', wrong: ['Better hands fold', 'You hold a pair', 'You have position'], why: 'The hands that call have to be weaker than yours.' },
   { id: 'bluff-from', q: 'Which hands do you 3-bet as a bluff?', a: 'Small suited aces, suited connectors, small pairs', wrong: ['Any two cards', 'Offsuit kings and queens', 'Your best hands'], why: `${unbroken(BLUFF_TOKENS.join(', '))}: hands that can still make something when called.` },
-  { id: 'bluff-who', q: 'Which raiser do you 3-bet as a bluff?', a: 'One you have seen fold to 3-bets', wrong: ['One who calls everything', 'One who opens few hands', 'One with a short stack'], why: 'A bluff needs a fold. At the lowest stakes many players do not fold, so pick the target.' },
-  { id: 'merged-who', q: 'Against which raiser do you add merged 3-bets?', a: 'One who opens too many hands', wrong: ['One who opens few hands', 'One who folds to 3-bets', 'One you know nothing about'], why: 'Against a wide range, hands like KQ suited and AJ offsuit are ahead of enough of the hands that call.' },
-  { id: 'type-nit', q: 'What is a nit?', a: 'A player who plays only premium hands', wrong: ['A player who bluffs a lot', 'A player who calls too much', 'A player who raises every hand'], why: 'A nit plays very few hands, so their raises and 3-bets mean strength.' },
+  { id: 'bluff-who', q: 'Which raiser do you 3-bet as a bluff?', a: 'One you have seen fold to 3-bets', wrong: ['One who calls everything', 'One who opens few hands', 'One with a short stack'], why: 'A bluff needs a fold. At the lowest stakes most players call a lot, so pick the target.' },
+  { id: 'merged-who', q: 'Against which raiser do you 3-bet the optional hands?', a: 'One who opens many hands', wrong: ['One who opens few hands', 'One who folds to 3-bets', 'One you have no read on'], why: 'Against a wide range, hands like KQ suited and AJ offsuit are ahead of enough of the hands that call.' },
+  { id: 'type-nit', q: 'What is a nit?', a: 'A player who opens few hands, only the strongest', wrong: ['A player who raises a lot', 'A player who calls a lot', 'A player who opens many hands'], why: 'A nit plays very few hands, so their raises and 3-bets mean strength.' },
   { id: 'type-lag', q: 'What does LAG stand for?', a: 'Loose and aggressive', wrong: ['Tight and aggressive', 'Loose and passive', 'Tight and passive'], why: 'A LAG opens many hands and keeps betting. A TAG is tight and aggressive.' },
   { id: 'f3-ask', q: 'They 3-bet you. What do you ask first?', a: 'Strong hands only, or bluffs too?', wrong: ['How big is my stack?', 'Is my hand suited?', 'How many players are left?'], why: 'What they 3-bet with decides whether your hand is ahead of their range.' },
   { id: 'f3-ahead', q: 'They 3-bet strong hands only and your hand is behind their range. What do you do?', a: 'Fold', wrong: ['Call', '4-bet', 'Go all-in'], why: 'Behind a range of strong hands: fold. Ahead of it: 4-bet for value.' },

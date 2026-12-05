@@ -27,26 +27,31 @@ export const seatsAt = (spot) => SEATS_BY_COUNT[spot.players || 6];
 export const tablesWith = (seat) => [6, 5, 4].filter((n) => SEATS_BY_COUNT[n].includes(seat));
 
 export const SEAT_NAMES = {
-  UTG: 'Under the Gun', MP: 'Middle Position', CO: 'Cutoff', BTN: 'Button', SB: 'Small Blind', BB: 'Big Blind',
+  UTG: 'Under the gun', MP: 'Middle position', CO: 'Cutoff', BTN: 'Button', SB: 'Small blind', BB: 'Big blind',
 };
 const BLINDS = { SB: 0.5, BB: 1 };
+// A seat after "You are": "under the gun", "in middle position", "on the button".
+const AT_SEAT = { UTG: 'under the gun', MP: 'in middle position', CO: 'in the cutoff', BTN: 'on the button', SB: 'in the small blind', BB: 'in the big blind' };
 
 // After the flop the blinds act first and the button last. Acting later is "having position".
 const POSTFLOP = ['SB', 'BB', 'UTG', 'MP', 'CO', 'BTN'];
 export const hasPosition = (seat, on) => POSTFLOP.indexOf(seat) > POSTFLOP.indexOf(on);
 
 export const PLAYER_TYPES = {
-  unknown: { tag: '', text: 'No reads on this player yet.' },
-  tag: { tag: 'TAG', text: 'Tight and aggressive: plays few hands and bets them hard.' },
-  lag: { tag: 'LAG', text: 'Loose and aggressive: opens a wide range and keeps betting.' },
-  nit: { tag: 'Nit', text: 'Plays only premium hands.' },
-  passive: { tag: 'Passive', text: 'Loose and passive: plays many hands, mostly by calling.' },
-  rec: { tag: 'Rec', text: 'Recreational: plays for fun and calls too much.' },
-  maniac: { tag: 'Maniac', text: 'Bad and aggressive: bets and bluffs far too often.' },
-  aggro3b: { tag: '3-bettor', text: 'Aggressive 3-bettor: re-raises often, bluffs included.' },
-  weaktight: { tag: 'Weak-tight', text: 'Weak-tight: limps decent hands, then folds to raises and bets unless the flop helps.' },
-  station: { tag: 'Station', text: 'Weak-loose calling station: limps almost anything and hates to fold.' },
-  isoraiser: { tag: 'Raiser', text: 'Aggressive: raises limpers often.' },
+  // r2 content: each text opens with the behaviour that decides the hand, in the
+  // app's fixed words (opens few / many hands, folds / calls / raises a lot, no
+  // read). The book's tag follows in brackets where the read is printed.
+  unknown: { tag: '', text: 'No read.' },
+  tag: { tag: 'TAG', text: 'Opens few hands, and bets them hard.' },
+  lag: { tag: 'LAG', text: 'Opens many hands and raises a lot.' },
+  nit: { tag: 'Nit', text: 'Opens few hands: only the strongest.' },
+  passive: { tag: 'Passive', text: 'Calls a lot: plays many hands and rarely raises.' },
+  rec: { tag: 'Rec', text: 'Calls a lot: plays for fun and hates to fold.' },
+  maniac: { tag: 'Maniac', text: 'Raises a lot: bets and bluffs with weak hands.' },
+  aggro3b: { tag: '3-bettor', text: 'Raises a lot: 3-bets often, bluffs included.' },
+  weaktight: { tag: 'Weak-tight', text: 'Folds a lot: limps, then gives up unless the flop helps.' },
+  station: { tag: 'Station', text: 'Calls a lot: limps almost anything and rarely folds.' },
+  isoraiser: { tag: 'Raiser', text: 'Raises a lot: raises limpers often.' },
 };
 
 /** A seat with its article: 'a UTG', 'an MP'. */
@@ -108,6 +113,8 @@ export function readSpot(spot) {
       seats[seat].put = to;
       seats[seat].status = 'raised';
       seats[seat].label = RAISE_NAME[level] || 'Raise';
+      seats[seat].order = level - 1; // the first raise is 1, the re-raise 2
+
     } else if (kind === 'call' || kind === 'limp') {
       // A call before anyone has raised is a limp.
       if (level === 1) limpers.push(seat); else callers.push(seat);
@@ -197,19 +204,17 @@ export function optionPhrase(id, info) {
 
 const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// The table is an oval. The hero always sits at the bottom, and the other seats
-// run clockwise from there, which is the order the action moves in.
-const RX = 40;
-const RY = 38;
-const CX = 50;
-const CY = 47;
-function around(k, n, reach = 1) {
-  const angle = (90 + (k * 360) / n) * (Math.PI / 180);
-  return { x: CX + RX * reach * Math.cos(angle), y: CY + RY * reach * Math.sin(angle) };
-}
-const place = (el, { x, y }) => {
-  el.style.left = `${x.toFixed(2)}%`;
-  el.style.top = `${y.toFixed(2)}%`;
+// The table has six fixed places. You always sit at the bottom, and the other
+// seats run clockwise from you, which is the way the action moves. With four or
+// five players the earliest seats are simply not there: nobody else moves.
+// Each is [left %, top %] of the table box; a chip sits in front of its seat.
+const SEAT_AT = [[50, 100], [12.5, 68], [12.5, 29], [50, 11.5], [87.5, 29], [87.5, 68]];
+const CHIP_AT = [[50, 60.5], [30, 55], [30, 37], [50, 32], [70, 37], [70, 55]];
+/** Which of the six places a seat takes, counted clockwise from the hero. */
+export const placeOf = (seat, hero) => (TABLE_SEATS.indexOf(seat) - TABLE_SEATS.indexOf(hero) + 6) % 6;
+const place = (el, [x, y]) => {
+  el.style.left = `${x}%`;
+  el.style.top = `${y}%`;
 };
 
 /**
@@ -224,47 +229,53 @@ export function tableView(spot, info, { suits, animate = true, hideSeats = false
   const hero = spot.hero.seat;
   const order = info.order;
   const n = order.length;
-  const heroAt = order.indexOf(hero);
   const reads = spot.reads || {};
 
-  const pot = h('p', { class: 'tpot' });
+  const pot = h('p', { class: 'tpot' }, h('span', null, 'Pot'), h('b'));
   const el = h('div', { class: `ptable ptable--${n}${hideSeats ? ' ptable--anon' : ''}${plain ? ' ptable--plain' : ''}` },
     h('div', { class: 'ptable__felt', 'aria-hidden': 'true' }), pot);
   const parts = {};
 
-  order.forEach((seat, i) => {
-    const k = (i - heroAt + n) % n;
+  order.forEach((seat) => {
+    const k = placeOf(seat, hero);
     const type = PLAYER_TYPES[reads[seat]] || PLAYER_TYPES.unknown;
     const stack = h('span', { class: 'tseat__stack' });
+    const did = h('span', { class: 'tseat__did' });
     const isHero = seat === hero;
-    const node = h('div', { class: `tseat${isHero ? ' tseat--hero' : ''}${focus.includes(seat) ? ' tseat--focus' : ''}` },
+    const node = h('div', { class: `tseat tseat--at${k}${isHero ? ' tseat--hero' : ''}${focus.includes(seat) ? ' tseat--focus' : ''}` },
       isHero
         ? (spot.hero.hand ? handCards(spot.hero.hand, suits) : null)
         : h('span', { class: 'tseat__backs', 'aria-hidden': 'true' }, h('i'), h('i')),
       h('div', { class: 'tseat__plaque' },
         seat === 'BTN' ? h('span', { class: 'tdealer', title: 'Dealer button' }, 'D') : null,
         h('span', { class: 'tseat__pos' }, isHero ? h('em', null, 'You') : null, h('b', null, seat)),
+        did,
         stack,
         !isHero && type.tag ? h('span', { class: 'tseat__type' }, type.tag) : null));
-    place(node, around(k, n));
-    const bet = h('div', { class: 'tbet' }, h('span', { class: 'tbet__act' }), h('span', { class: 'tbet__amt' }));
-    place(bet, around(k, n, isHero ? 0.08 : 0.52));
+    place(node, SEAT_AT[k]);
+    // The chip: what this seat has put in, with a number on a raise to say which raise it was.
+    const bet = h('div', { class: 'tbet' }, h('span', { class: 'tbet__n' }), h('span', { class: 'tbet__amt' }));
+    place(bet, CHIP_AT[k]);
     el.append(node, bet);
-    parts[seat] = { node, bet, stack };
+    parts[seat] = { node, bet, stack, did };
   });
 
   const show = (frame) => {
-    pot.textContent = `Pot ${bb(frame.pot)}`;
+    pot.lastChild.textContent = bb(frame.pot);
     for (const seat of order) {
       const s = frame.seats[seat];
-      const { node, bet, stack } = parts[seat];
+      const { node, bet, stack, did } = parts[seat];
       node.dataset.status = s.status;
       // The stack each player started the hand with: the chips already bet sit in front of them.
-      stack.textContent = s.status === 'folded' ? 'Fold' : bb(info.stackOf(seat));
+      stack.textContent = s.status === 'folded' ? '' : bb(info.stackOf(seat));
+      // What the seat did, in a word. A folded seat says nothing: its pill goes quiet.
+      did.textContent = s.label && s.label !== 'Fold' ? s.label : '';
+      did.hidden = !did.textContent;
       // The hero's own bet is drawn like anyone else's. A blind stays in the pot after its owner folds.
-      bet.dataset.status = s.status !== 'hero' ? s.status : /bet|Raise/.test(s.label) ? 'raised' : s.label === 'Call' || s.label === 'Limp' ? 'called' : 'hero';
+      const kind = /bet|Raise/.test(s.label) ? 'raised' : s.label === 'Call' || s.label === 'Limp' ? 'called' : 'blind';
+      bet.dataset.status = s.status === 'folded' ? 'folded' : kind;
       bet.hidden = !s.put;
-      bet.firstChild.textContent = s.label && s.label !== 'Fold' ? s.label : BLINDS[seat] ? (seat === 'SB' ? 'Small blind' : 'Big blind') : '';
+      bet.firstChild.textContent = kind === 'raised' && s.order ? String(s.order) : '';
       bet.firstChild.hidden = !bet.firstChild.textContent;
       bet.lastChild.textContent = bb(s.put);
     }
@@ -281,7 +292,7 @@ export function tableView(spot, info, { suits, animate = true, hideSeats = false
     .join(', ');
   el.setAttribute('role', 'img');
   const label = () => el.setAttribute('aria-label',
-    `${n} players. ${el.classList.contains('ptable--anon') ? 'Find your seat from the dealer button' : `You are in the ${SEAT_NAMES[hero]}`}`
+    `${n} players. ${el.classList.contains('ptable--anon') ? 'Find your seat from the dealer button' : `You are ${AT_SEAT[hero]}`}`
     + `${spot.hero.hand ? ` with ${describeHand(spot.hero.hand)}` : ''}. ${story || (info.level === 1 ? 'Nobody has raised' : '')}.`);
   label();
 
@@ -313,9 +324,9 @@ export function tableView(spot, info, { suits, animate = true, hideSeats = false
   };
 }
 
-/** Pot, price and stack depth in one line under the table. */
-export function spotFacts(info, { depth = false } = {}) {
-  const items = [['Pot', bb(info.pot)]];
+/** What the hero faces, as [label, value] pairs. The pot is on the table, so it is not repeated here. */
+function factItems(info, { depth = false } = {}) {
+  const items = [];
   if ((info.level > 1 || info.limpers.length) && info.toCall > 0) items.push(['To call', bb(info.toCall)]);
   // Position is always against someone: the raiser, or the limpers when nobody has raised.
   if (info.inPosition != null) {
@@ -323,7 +334,29 @@ export function spotFacts(info, { depth = false } = {}) {
     items.push([`Against ${who}`, info.inPosition ? 'in position' : 'out of position']);
   }
   if (depth) items.push(['Effective stack', bb(info.effective)]);
-  return h('dl', { class: 'facts' }, items.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v))));
+  return items;
+}
+
+/** Price, position and stack depth as a short list. */
+export function spotFacts(info, opts = {}) {
+  return h('dl', { class: 'facts' }, factItems(info, opts).map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v))));
+}
+
+/**
+ * The one line of facts under the table: the hand, the seat, then what the
+ * hero faces. hideSeat leaves the seat (and what follows from it) out.
+ */
+export function spotLine(spot, info, { depth = false, hideSeat = false, lead = null } = {}) {
+  const parts = [];
+  if (spot.hero.hand) parts.push(h('strong', null, describeHand(spot.hero.hand)));
+  if (!hideSeat) {
+    parts.push(spot.hero.hand || lead ? SEAT_NAMES[spot.hero.seat] : `You are ${AT_SEAT[spot.hero.seat]}`);
+    for (const [k, v] of factItems(info, { depth })) {
+      // "To call 3bb", "Stacks 40bb", "In position". Who it is against is the raiser, ringed on the table.
+      parts.push(k === 'To call' ? `To call ${v}` : k === 'Effective stack' ? `Stacks ${v}` : `${v[0].toUpperCase()}${v.slice(1)}`);
+    }
+  }
+  return h('p', { class: 'factline' }, parts.flatMap((p, i) => (i ? [h('span', { class: 'factline__dot', 'aria-hidden': 'true' }, ' · '), p] : [p])));
 }
 
 /**
@@ -340,7 +373,8 @@ export function readsList(spot) {
     const tag = type && type.tag ? type.tag : '';
     rows.push(h('li', null,
       h('span', { class: 'tag' }, seat),
-      h('span', null, tag ? h('b', { class: 'reads__type' }, `${tag}. `) : null, note ? `${note.replace(/\.$/, '')}.` : type.text)));
+      // The behaviour first, then the book's tag in brackets (r2 content).
+      h('span', null, (note || type.text).replace(/\.$/, ''), tag ? h('span', { class: 'reads__type' }, ` (${tag})`) : null, '.')));
   }
   return rows.length ? h('ul', { class: 'reads' }, rows) : null;
 }

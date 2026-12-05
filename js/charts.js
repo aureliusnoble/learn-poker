@@ -3,12 +3,14 @@
 // teaches a chart.
 import { expand, combosOf, edgeDistancesBy, TOTAL_COMBOS, ALL_HANDS } from './ranges.js';
 
-// The colour language is the same everywhere:
-// blue raises for value, orange bluffs, green calls.
+// The colour language is the same everywhere: blue raises or 3-bets for value,
+// green calls, orange bluffs, grey folds. Optional hands are not a colour: they
+// carry one pattern (`is-optional`, a hatch) over the colour of their action.
 export const CATEGORY_CLASS = {
   value: 'is-c-value',
   value3bet: 'is-c-value',
-  merged: 'is-c-merged',
+  merged: 'is-c-value is-optional',
+  optional: 'is-c-value is-optional',
   bluff: 'is-c-bluff',
   gap: 'is-c-call',
   weaker: 'is-c-call2',
@@ -48,11 +50,14 @@ export function makeChart(def) {
     };
   });
   const hands = new Set(owner.keys());
+  // A name to find the chart again by, when a saved round is picked back up.
+  const key = `${def.id || ''}|${def.title || def.name || ''}`;
   const categoryOf = (hand) => owner.get(hand) || null;
   let combos = 0;
   for (const hand of hands) combos += combosOf(hand);
-  return {
+  const chart = {
     ...def,
+    key,
     categories,
     hands,
     combos,
@@ -68,7 +73,13 @@ export function makeChart(def) {
     // between categories count as edges too.
     dist: edgeDistancesBy(categoryOf),
   };
+  REGISTRY.set(key, chart);
+  return chart;
 }
+
+const REGISTRY = new Map();
+/** The chart made under this key, if there is one. */
+export const chartByKey = (key) => REGISTRY.get(key) || null;
 
 /** Every hand of one category (or of none, for null), for sampling questions. */
 export function handsIn(chart, categoryId) {

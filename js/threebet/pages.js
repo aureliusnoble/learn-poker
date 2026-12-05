@@ -6,7 +6,7 @@ import { cheatSheet, moreDetail, chartStudy } from '../feedback.js';
 import { spotDrill, deckOf, pickSpots } from '../spotdrill.js';
 import { topicProgress } from '../topicprogress.js';
 import { threeBetSize, fourBetSize } from '../sizing.js';
-import { PLAYER_TYPES } from '../table.js';
+
 import { TOPIC, STUDY_CHARTS, SEAT_CHARTS, GROUPS, WHICH_FILTERS, nextWhichSpot, statBySeat, describeAgainst } from './model.js';
 
 const study = { id: STUDY_CHARTS[0].id };
@@ -19,10 +19,18 @@ function ladder() {
     rungs.map(([n, name], i) => h('li', null, h('i', { style: `height:${14 + i * 12}px` }), h('b', null, n), name)));
 }
 
-// The labels this chapter puts on seats, in the words the table uses for them.
+// What a read says, in the fixed words every chapter uses, with the book's
+// name for the type of player in brackets.
 const PLAYERS = {
-  title: 'Player types',
-  rows: ['nit', 'tag', 'lag', 'rec', 'aggro3b'].map((id) => [PLAYER_TYPES[id].tag, PLAYER_TYPES[id].text.replace(/\.$/, '')]),
+  title: 'What a read says',
+  rows: [
+    ['Opens few hands', 'Only strong ones (Nit, TAG)'],
+    ['Opens many hands', 'Weak ones too (LAG)'],
+    ['Folds a lot', 'Gives up to a raise'],
+    ['Calls a lot', 'Hates to fold (Rec)'],
+    ['Raises a lot', 'Bluffs included (3-bettor)'],
+    ['No read', 'You have seen nothing yet: play the default'],
+  ],
 };
 
 /** The cheat sheet: sizes and value ranges first, the charts next, the rest below. */
@@ -38,11 +46,11 @@ export function learnThreeBet(root) {
   draw();
 }
 
-/** "Which 3-bet?": the hand, the raiser's seat and a read. `params.filter` opens it on one kind of question. */
+/** "3-bet or not": the hand, the raiser's seat and a read. `params.filter` opens it on one kind of question. */
 export function chartDrill(root, params = {}) {
   if (WHICH_FILTERS.some((f) => f.value === params.filter)) whichFilter = params.filter;
   return spotDrill(root, {
-    title: 'Which 3-bet?',
+    title: '3-bet or not',
     log: 'threebet/charts',
     back: 'ch-threebet',
     topic: TOPIC,
@@ -67,7 +75,7 @@ function dressed(spot) {
 }
 
 /**
- * "Play the spot". `params.filter` opens it on one lesson's spots ('bet',
+ * "Read the table". `params.filter` opens it on one lesson's spots ('bet',
  * 'face' or 'four'); `params.only` deals just the spots named, for "Your misses".
  */
 export function spotsDrill(root, params = {}) {
@@ -80,7 +88,7 @@ export function spotsDrill(root, params = {}) {
     return lessons ? SPOTS.filter((s) => lessons.includes(s.lesson)) : SPOTS;
   };
   return spotDrill(root, {
-    title: 'Play the spot',
+    title: 'Read the table',
     log: 'threebet/spots',
     back: 'ch-threebet',
     topic: TOPIC,
@@ -104,7 +112,7 @@ export function progressThreeBet(root) {
     name: '3-betting',
     buckets: ['hands', 'spots'],
     practice: { route: 'tb-spots' },
-    // "Which 3-bet?" by the raiser's seat: every read counted together.
+    // "3-bet or not" by the raiser's seat: every read counted together.
     charts: {
       list: SEAT_CHARTS,
       bucket: 'hands',

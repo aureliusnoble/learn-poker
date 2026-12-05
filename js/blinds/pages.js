@@ -8,6 +8,7 @@ import { spotDrill, deckOf, pickSpots } from '../spotdrill.js';
 import { topicProgress } from '../topicprogress.js';
 import { stat } from '../store.js';
 import { bb } from '../table.js';
+import { SIZES_CARD } from '../data/cards.js';
 import {
   TOPIC, STEAL_CHARTS, DEFEND_CHARTS, SUM_KINDS, nextStealSpot, nextDefendSpot, dressed, stealStat,
 } from './model.js';
@@ -46,11 +47,20 @@ export function learnBlinds(root) {
     chartStudy(CHARTS, study, draw),
     cheatSheet([CHEAT.defending, CHEAT.sums]),
     priceTable(),
-    cheatSheet([], TRICKS));
+    cheatSheet([SIZES_CARD], TRICKS));
   draw();
 }
 
-export function stealDrill(root) {
+/** What the steal drill can be narrowed to: the first lesson's hands, or everything. */
+const STEAL_FILTERS = [
+  { value: 'ALL', label: 'Every seat' },
+  { value: 'who', label: 'On the button', banner: 'From lesson 1: you are on the button. Do the blinds fold a lot, or call a lot, or is there no read?' },
+];
+let stealFilter = 'ALL';
+
+/** Random steals. `params.filter` opens it on what the first lesson taught. */
+export function stealDrill(root, params = {}) {
+  stealFilter = STEAL_FILTERS.some((f) => f.value === params.filter) ? params.filter : 'ALL';
   return spotDrill(root, {
     title: titleOf('bl-steal'),
     log: 'blinds/steal',
@@ -58,7 +68,14 @@ export function stealDrill(root) {
     topic: TOPIC,
     bucket: 'steal',
     total: 12,
-    next: (round) => nextStealSpot(round, 6),
+    get banner() { return STEAL_FILTERS.find((f) => f.value === stealFilter).banner || null; },
+    filter: {
+      label: 'What to practise',
+      options: STEAL_FILTERS.map(({ value, label }) => ({ value, label })),
+      get: () => stealFilter,
+      set: (v) => { stealFilter = v; },
+    },
+    next: (round) => nextStealSpot(round, 6, stealFilter),
   });
 }
 
@@ -127,7 +144,7 @@ export function blindSpots(root, params = {}) {
 const STEAL_PLAY = {
   value: 'Raise against anyone: it wants a call.',
   merged: 'Raise by default: it hopes the blinds fold.',
-  bluff: 'An extra hand: raise only when you know the blinds fold a lot.',
+  bluff: 'An optional hand: raise only when you know the blinds fold a lot.',
 };
 const DEFEND_PLAY = { value3bet: '3-bet', gap: 'Call' };
 

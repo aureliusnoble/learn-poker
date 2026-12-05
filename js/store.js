@@ -4,7 +4,18 @@
 // cleared browser and follows you between devices.
 //
 // Shape: { v, updatedAt, days: { 'YYYY-MM-DD': {n, c} }, <topic>: { <bucket>: { <key>: item } } }
-// A practice item is { n: answers, c: correct, b: correct-in-a-row (capped), t: last seen }.
+// A practice item is { n: answers, c: correct, t: last seen, m: the day it was last missed,
+//   g: its step on the review ladder, r: the day it last moved up a step, d: the day it is
+//   next due, b: the step again, capped at 3 (the older name, which drills weigh items by) }.
+// Time: a right answer moves an item one step up the ladder and sets it due 1, 3, 7, 16,
+// then 35 days later. Only the first right answer of a day moves it. A miss sends it back
+// to the bottom, due the next day. An item is "known" once it has been right on two
+// separate days since its last miss: that is step 2, and there is no other definition.
+// Records saved before the ladder existed carry no g, r or d. They cannot show two
+// separate days, so on loading they join the ladder as right on one day at most, due
+// the day after they were last seen.
+//
+// A day is { n: answers, c: correct, f: items met for the first time }.
 //
 // `log` is the history that shows whether scores are improving. One entry per
 // exercise ('sim/steal', 'open/drill' ...), plus 'all' for everything:
@@ -16,6 +27,12 @@
 
 const KEY = 'learn-poker:v1';
 const MAX_BOX = 3;
+/** Days until an item is due again, by the step it has reached. */
+export const INTERVALS = [1, 3, 7, 16, 35];
+/** The step at which an item counts as known: right on two separate days. */
+export const KNOWN_AT = 2;
+/** Answers a day needs before it counts towards the day streak. */
+export const STREAK_ANSWERS = 10;
 const RECENT_MAX = 200; // answers kept in each exercise's recent run
 const LOG_DAYS = 150; // days kept in each exercise's history
 const LOG_ROUNDS = 120; // rounds kept in each exercise's history
@@ -31,8 +48,36 @@ const TOPICS = {
   guide: ['done'],
 };
 
+// The clock can be replaced, so the tests can live through several days.
+let clock = () => new Date();
+/** For tests: `fn` returns the Date to treat as now. Call with nothing to use the real clock. */
+export function setClock(fn = null) {
+  clock = fn || (() => new Date());
+}
+
+const dayKey = (d = clock()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Today as a day key: 'YYYY-MM-DD'. Day keys sort as text. */
+export const todayKey = () => dayKey();
+
+const dayOf = (key) => {
+  const [y, m, d] = String(key).split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+
+/** The day `n` days after `key`. */
+export function addDays(key, n) {
+  const at = dayOf(key);
+  at.setDate(at.getDate() + n);
+  return dayKey(at);
+}
+
+/** Whole days from day `a` to day `b`. */
+export const daysBetween = (a, b) => Math.round((dayOf(b) - dayOf(a)) / 86400000);
+
 function blank() {
-  const s = { v: 1, updatedAt: 0, days: {}, log: {} };
+  const s = { v: 1, updatedAt: 0, days: {}, log: {}, leaks: {} };
   for (const [topic, buckets] of Object.entries(TOPICS)) {
     s[topic] = Object.fromEntries(buckets.map((b) => [b, {}]));
   }
@@ -41,17 +86,32 @@ function blank() {
 
 const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
 
+/** Puts a record from before the review ladder onto it. */
+function adopt(it) {
+  if (!isObj(it) || it.g != null || !(it.n > 0)) return;
+  const seen = dayKey(it.t ? new Date(it.t) : clock());
+  it.g = it.b >= 1 ? 1 : 0;
+  it.b = it.g;
+  it.d = addDays(seen, 1);
+  if (it.g) it.r = seen;
+}
+
 function normalise(raw) {
   const base = blank();
   if (!isObj(raw) || raw.v !== 1) return base;
   if (isObj(raw.days)) base.days = raw.days;
+  if (isObj(raw.leaks)) base.leaks = raw.leaks;
   if (isObj(raw.log)) base.log = raw.log;
   // Progress saved before the history existed still has its daily totals: start the overall line from those.
   if (!base.log.all && Object.keys(base.days).length) {
     base.log.all = { d: Object.fromEntries(Object.entries(base.days).map(([day, v]) => [day, [v.n || 0, v.c || 0]])), r: '' };
   }
   for (const [topic, buckets] of Object.entries(TOPICS)) {
-    for (const b of buckets) if (isObj(raw[topic]) && isObj(raw[topic][b])) base[topic][b] = raw[topic][b];
+    for (const b of buckets) {
+      if (!isObj(raw[topic]) || !isObj(raw[topic][b])) continue;
+      base[topic][b] = raw[topic][b];
+      if (b !== 'time' && b !== 'paint') for (const it of Object.values(base[topic][b])) adopt(it);
+    }
   }
   base.updatedAt = Number(raw.updatedAt) || 0;
   return base;
@@ -169,8 +229,22 @@ export function batch(fn) {
 
 // ---- Recording
 
-const dayKey = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/**
+ * Where an item stands in time: { step, due, known }. `due` is a day key.
+ * A record from before the ladder is read as right on one day at most.
+ */
+export function ladder(item) {
+  if (!item) return { step: 0, due: null, known: false };
+  if (item.g != null && item.d) return { step: item.g, due: item.d, known: item.g >= KNOWN_AT };
+  const seen = item.t ? dayKey(new Date(item.t)) : dayKey();
+  return { step: item.b >= 1 ? 1 : 0, due: addDays(seen, 1), known: false };
+}
+
+/** Right on two separate days since the last miss. */
+export const isKnown = (item) => ladder(item).known;
+
+/** Asked before, and due for review today or earlier. */
+export const isDue = (item, day = dayKey()) => !!item && ladder(item).due <= day;
 
 /**
  * One answer to one practice item. `countsToday: false` is for marks that come
@@ -178,22 +252,35 @@ const dayKey = (d = new Date()) =>
  */
 export function record(topic, bucket, key, ok, { countsToday = true } = {}) {
   const map = state[topic][bucket];
+  const now = dayKey();
+  const met = !!map[key];
   const it = map[key] || (map[key] = { n: 0, c: 0, b: 0 });
+  if (met) adopt(it);
   it.n += 1;
   if (ok) {
     it.c += 1;
-    // Something missed today is not "known" today, however often it then comes right:
-    // it has to come right again on a later day.
-    it.b = Math.min(it.b + 1, it.m === dayKey() ? 1 : MAX_BOX);
+    // One step up the ladder a day, and none on the day of a miss: something missed
+    // today is not "known" today, however often it then comes right.
+    if (it.r !== now && it.m !== now) {
+      it.g = Math.min((it.g || 0) + 1, INTERVALS.length);
+      it.r = now;
+      it.d = addDays(now, INTERVALS[it.g - 1]);
+    } else if (!it.d) {
+      it.g = it.g || 0;
+      it.d = addDays(now, 1);
+    }
   } else {
-    it.b = 0;
-    it.m = dayKey();
+    it.m = now;
+    it.g = 0;
+    it.d = addDays(now, 1);
   }
-  it.t = Date.now();
+  it.b = Math.min(it.g, MAX_BOX);
+  it.t = clock().getTime();
   if (countsToday) {
-    const day = state.days[dayKey()] || (state.days[dayKey()] = { n: 0, c: 0 });
+    const day = state.days[now] || (state.days[now] = { n: 0, c: 0 });
     day.n += 1;
     if (ok) day.c += 1;
+    if (!met) day.f = (day.f || 0) + 1;
   }
   commit();
 }
@@ -218,11 +305,53 @@ export function recordPaint(topic, key, score) {
   commit();
 }
 
+/** Puts an item off until tomorrow without moving it on the ladder: for one that could not be dealt today. */
+export function putOff(topic, bucket, key) {
+  const it = state[topic][bucket][key];
+  if (!it) return;
+  const at = ladder(it);
+  it.g = at.step;
+  it.d = addDays(dayKey(), 1);
+  commit();
+}
+
+const LEAK_DAYS = 30; // days of each leak's history kept
+
+/** One named mistake (see LEAKS in drill.js), from any drill. Kept by day, so old habits fade from the report. */
+export function recordLeak(id) {
+  if (!id) return;
+  const it = isObj(state.leaks[id]) ? state.leaks[id] : (state.leaks[id] = { n: 0, d: {} });
+  if (!isObj(it.d)) it.d = {};
+  it.n = (it.n || 0) + 1;
+  it.d[dayKey()] = (it.d[dayKey()] || 0) + 1;
+  const days = Object.keys(it.d).sort();
+  for (const old of days.slice(0, Math.max(0, days.length - LEAK_DAYS))) delete it.d[old];
+  commit();
+}
+
+/**
+ * How often each kind of mistake was made in the last `days` days: { id: count }.
+ * Mistakes the simulator recorded before leaks were kept by day are counted whole.
+ */
+export function leakCounts(days = 14) {
+  const from = addDays(dayKey(), -(days - 1));
+  const out = {};
+  for (const [id, it] of Object.entries(state.leaks)) {
+    const n = Object.entries((isObj(it) && isObj(it.d)) ? it.d : {}).reduce((sum, [day, k]) => (day >= from ? sum + k : sum), 0);
+    if (n) out[id] = n;
+  }
+  if (!Object.keys(state.leaks).length) {
+    for (const [id, it] of Object.entries(state.sim.leaks)) if (it && it.n) out[id] = it.n;
+  }
+  return out;
+}
+
 export function resetProgress(topic) {
   if (topic) {
     state[topic] = blank()[topic];
     // The topic's exercises lose their history with it. The overall line is kept.
     for (const id of Object.keys(state.log)) if (id.startsWith(`${topic}/`)) delete state.log[id];
+    if (topic === 'sim') state.leaks = {};
   } else {
     state = blank();
   }
@@ -230,6 +359,16 @@ export function resetProgress(topic) {
 }
 
 // ---- History
+
+/** The history id of a drill played on one filter: 'open/drill@UTG'. No filter, or 'ALL', is the drill's own. */
+export const filterLog = (log, filter) => (filter && filter !== 'ALL' ? `${log}@${filter}` : log);
+
+// The drill on screen and the filter it was opened on, set by the router.
+let context = null;
+export function setLogContext(ctx = null) {
+  context = ctx && ctx.log && ctx.filter && ctx.filter !== 'ALL' ? { log: ctx.log, filter: String(ctx.filter) } : null;
+}
+export const logContext = () => context;
 
 function logTo(id, day, score, round) {
   const entry = isObj(state.log[id]) ? state.log[id] : (state.log[id] = { d: {}, r: '' });
@@ -260,7 +399,10 @@ export function logAnswer(ids, score, startedAt = Date.now()) {
   const value = Math.max(0, Math.min(1, Number(score) || 0));
   const day = dayKey();
   const round = Math.round(startedAt / 1000);
-  for (const id of [].concat(ids)) logTo(id, day, value, round);
+  const all = [].concat(ids);
+  // A drill opened on one filter keeps a second history for that filter alone.
+  if (context && all.includes(context.log)) all.push(filterLog(context.log, context.filter));
+  for (const id of all) logTo(id, day, value, round);
   logTo('all', day, value, round);
   commit();
 }
@@ -277,12 +419,32 @@ export function today() {
   return state.days[dayKey()] || { n: 0, c: 0 };
 }
 
-/** Consecutive days with practice, counting today or, failing that, up to yesterday. */
+/** Items met for the first time today. */
+export const newToday = () => today().f || 0;
+
+/** Every answer ever counted, and the number of days they were given on. */
+export function practiceSpan() {
+  const days = Object.values(state.days).filter((d) => d && d.n > 0);
+  return { answers: days.reduce((sum, d) => sum + d.n, 0), days: days.length };
+}
+
+/** [key, item] for every item in a bucket that is due today or earlier, longest overdue first. */
+export function dueIn(topic, bucket, day = dayKey()) {
+  return Object.entries(state[topic][bucket])
+    .filter(([, it]) => it && it.n > 0 && ladder(it).due <= day)
+    .sort((a, b) => (ladder(a[1]).due < ladder(b[1]).due ? -1 : 1));
+}
+
+/**
+ * Consecutive days with practice, counting today or, failing that, up to
+ * yesterday. A day counts once it has ten answers.
+ */
 export function dayStreak() {
-  const d = new Date();
-  if (!state.days[dayKey(d)]) d.setDate(d.getDate() - 1);
+  const counts = (d) => (state.days[dayKey(d)] || { n: 0 }).n >= STREAK_ANSWERS;
+  const d = clock();
+  if (!counts(d)) d.setDate(d.getDate() - 1);
   let streak = 0;
-  while (state.days[dayKey(d)]) {
+  while (counts(d)) {
     streak += 1;
     d.setDate(d.getDate() - 1);
   }

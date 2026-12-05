@@ -7,8 +7,7 @@ import { spotDrill, deckOf, pickSpots } from '../spotdrill.js';
 import { topicProgress } from '../topicprogress.js';
 import { threeBetSize } from '../sizing.js';
 import { bb } from '../table.js';
-import { stat } from '../store.js';
-import { chapterOf, nextSteps } from '../chapters.js';
+
 import { TOPIC, CHARTS, STUDY_CHARTS, FILTERS, nextSqueezeSpot, dressed, handStat, describePlay } from './model.js';
 
 const DRILL = 'Squeeze, over-call or fold';
@@ -34,7 +33,6 @@ let filter = 'ALL';
 export function squeezeDrill(root, params = {}) {
   // A lesson opens the drill on what it taught. Opened from anywhere else, it deals everything.
   filter = FILTERS.some((f) => f.value === params.filter) ? params.filter : 'ALL';
-  const lessons = chapterOf('squeeze').lessons;
   return spotDrill(root, {
     title: DRILL,
     log: 'squeeze/drill',
@@ -53,14 +51,6 @@ export function squeezeDrill(root, params = {}) {
       get: () => filter,
       set: (v) => { filter = v; },
     },
-    // After the first lesson's hands, the second lesson comes before the next drill.
-    steps: (round) => {
-      const steps = nextSteps('squeeze/drill', { missed: round.misses.length > 0 });
-      const lesson = filter === 'squeeze' ? lessons[1] : null;
-      return lesson && !stat('guide', 'done', lesson.id)
-        ? [{ route: lesson.route, title: `Next lesson: ${lesson.title}`, text: lesson.blurb }, ...steps]
-        : steps;
-    },
   });
 }
 
@@ -73,7 +63,7 @@ export function squeezeSpots(root, params = {}) {
     back: 'ch-squeeze',
     topic: TOPIC,
     bucket: 'spots',
-    total: spots.length,
+    total: Math.min(12, spots.length),
     next: (round) => {
       let spot = deck(round);
       // A hand the book plays against its own chart never opens a round: the rule comes before the exception.

@@ -1,56 +1,51 @@
-// A chapter's own page: learn it, practise it, look it up. The page always
-// marks one thing as next, so there is never a question of where to go.
+// A chapter's own page, and the list of chapters. The chapter page draws the
+// one path through the chapter (lesson, its drill, lesson, its drill, then the
+// mixed drill) with the true state of each step, and marks one step as next.
 import { h, fill } from './dom.js';
 import { shell, ICON } from './components.js';
-import { stat, logOf } from './store.js';
-import { momentum, asPct } from './trend.js';
-import { PASS } from './drill.js';
-import { CHAPTERS } from './chapters.js';
+import { logOf } from './store.js';
+import { tick, asPct, TICK_ANSWERS, TICK_RIGHT, TICK_RULE } from './trend.js';
+import { CHAPTERS, chapterState, sideDrills, lessonDone, currentChapter } from './chapters.js';
+import { dueCount } from './today.js';
 
-export const lessonDone = (lesson) => !!stat('guide', 'done', lesson.id);
-
-const passed = (m) => m.now != null && m.now >= PASS;
+export { lessonDone, chapterState };
 
 /**
- * Where a chapter stands. Its lessons come first, then its drills in order: a
- * drill is passed at 80% over the last 25 answers. `next` is the first thing
- * not yet done, or null when the chapter is complete.
+ * A chapter's standing for a list row: { text, done }.
+ * The drill score when there is one, the lesson count before that, and what is
+ * due for review. A finished chapter with reviews due is not shown as done.
  */
-export function chapterState(chapter) {
-  const core = chapter.drills.filter((d) => !d.extra);
-  const scores = core.map((d) => momentum(logOf(d.log)));
-  const done = chapter.lessons.filter(lessonDone).length;
-  const known = scores.map((m) => m.now).filter((x) => x != null);
-  const lesson = chapter.lessons.find((l) => !lessonDone(l));
-  const drill = core.find((d, i) => !passed(scores[i]));
-  return {
-    done,
-    lessons: chapter.lessons.length,
-    average: known.length ? known.reduce((a, b) => a + b, 0) / known.length : null,
-    started: done > 0 || scores.some((m) => m.nNow > 0),
-    next: lesson ? { kind: 'lesson', ...lesson } : drill ? { kind: 'drill', ...drill } : null,
-  };
+export function standing(chapter, state = chapterState(chapter), due = dueCount(chapter.id)) {
+  if (!state.started) return { text: 'Not started', done: false, quiet: true };
+  const parts = [];
+  if (state.score != null) parts.push(asPct(state.score));
+  else parts.push(`Lesson ${Math.min(state.lessonsDone + 1, state.lessons)} of ${state.lessons}`);
+  if (due) parts.push(`${due} to review`);
+  return { text: parts.join(' · '), done: state.complete && !due, quiet: false };
 }
 
-/** The state in a few words, for the list of chapters. */
-export function standing(chapter) {
-  const st = chapterState(chapter);
-  if (!st.started) return '';
-  if (st.next && st.next.kind === 'lesson') return `Lesson ${st.done + 1} of ${st.lessons}`;
-  if (st.next) return st.average == null ? 'Practise next' : `Practising · ${asPct(st.average)}`;
-  return `Done · ${asPct(st.average)}`;
+const done = () => h('span', { class: 'menu__done' }, h('span', { html: ICON.check }), h('span', { class: 'sr' }, 'Done'));
+
+/** A drill's state in a few words, with the pass mark while it is still owed. */
+export function drillLine(t) {
+  if (!t.n) return 'Not played yet';
+  if (t.ticked) return `${t.right} of last ${TICK_ANSWERS} right`;
+  if (t.n < TICK_ANSWERS) return `${t.right} of ${t.n} right. ${t.left} more ${t.left === 1 ? 'answer' : 'answers'} to count.`;
+  return `${t.right} of last ${TICK_ANSWERS} right. ${TICK_RIGHT} to pass.`;
 }
 
-const tick = () => h('span', { class: 'menu__done' }, h('span', { html: ICON.check }), h('span', { class: 'sr' }, 'Done'));
-
-function row({ route, title, text, lead = null, right = null, done = false, next = false }) {
-  return h('a', { class: next ? 'menu__item menu__item--main' : 'menu__item', href: `#${route}` },
-    lead,
+/** One row of the chapter list: number, name, true standing. `blurb` adds the chapter's one-line summary. */
+export function chapterRow(chapter, { current = false, blurb = false } = {}) {
+  const st = standing(chapter);
+  return h('a', { class: `menu__item crow${current ? ' menu__item--main' : ''}`, href: `#${chapter.route}` },
+    h('span', { class: 'menu__num' }, String(chapter.number)),
     h('span', { class: 'menu__text' },
-      h('span', { class: 'menu__title' }, title, next ? h('span', { class: 'pill pill--next' }, 'Next') : null),
-      h('span', { class: 'menu__sub' }, text)),
-    right ? h('span', { class: 'menu__stat' }, right) : null,
-    done ? tick() : null,
+      h('span', { class: 'menu__title' }, chapter.title),
+      blurb ? h('span', { class: 'menu__sub' }, chapter.blurb) : null,
+      // With the summary shown, the standing has a line of its own under it.
+      blurb ? h('span', { class: `crow__stat crow__stat--line${st.quiet ? ' crow__stat--quiet' : ''}` }, st.text) : null),
+    blurb ? null : h('span', { class: st.quiet ? 'crow__stat crow__stat--quiet' : 'crow__stat' }, st.text),
+    st.done ? done() : null,
     h('span', { class: 'menu__go', html: ICON.go }));
 }
 
@@ -61,47 +56,72 @@ function group(title, hint, rows) {
     h('nav', { class: 'menu', 'aria-label': title }, rows));
 }
 
+function row({ route, title, text, lead = null, right = null, ticked = false, next = false }) {
+  return h('a', { class: next ? 'menu__item menu__item--main' : 'menu__item', href: `#${route}` },
+    lead,
+    h('span', { class: 'menu__text' },
+      h('span', { class: 'menu__title' }, title, next ? h('span', { class: 'pill pill--next' }, 'Next') : null),
+      text ? h('span', { class: 'menu__sub' }, text) : null),
+    right ? h('span', { class: 'menu__stat' }, right) : null,
+    ticked ? done() : null,
+    h('span', { class: 'menu__go', html: ICON.go }));
+}
+
 export const chapterPage = (chapter) => (root) => {
-  const main = shell(root, { title: chapter.title, back: 'home' });
+  const main = shell(root, { title: chapter.title, back: 'chapters' });
   const state = chapterState(chapter);
-  const isNext = (x) => !!state.next && state.next.route === x.route;
+  const due = dueCount(chapter.id);
   const after = CHAPTERS[chapter.number];
 
-  const lesson = (l, i) => row({
-    route: l.route,
-    title: l.title,
-    text: l.blurb,
+  const step = ({ step: s, state: st }, i) => row({
+    route: s.href,
+    title: s.title,
+    text: s.kind === 'lesson'
+      ? (st.done ? 'Lesson · read' : `Lesson · ${s.lesson.steps.length} steps`)
+      : `Drill · ${drillLine(st)}`,
     lead: h('span', { class: 'menu__num' }, String(i + 1)),
-    right: lessonDone(l) ? null : `${l.steps.length} steps`,
-    done: lessonDone(l),
-    next: isNext(l),
+    ticked: st.done,
+    next: state.next === s,
   });
-  const drill = (d) => {
-    const m = momentum(logOf(d.log));
-    return row({
-      ...d,
-      right: m.now != null ? asPct(m.now) : m.nNow ? `${m.nNow} answered` : 'New',
-      done: passed(m),
-      next: isNext(d),
-    });
+
+  const side = (d) => {
+    const t = tick(logOf(d.log));
+    return row({ route: d.route, title: d.title, text: d.text, right: t.n ? `${t.right} of ${t.n}` : null });
   };
 
+  const extras = sideDrills(chapter);
   fill(main,
     h('p', { class: 'lede' }, chapter.blurb),
-    state.next ? null
-      : h('section', { class: 'note note--done' },
-        h('p', null, h('strong', null, 'Chapter complete. '), 'Every drill is at 80% or better.'),
-        after ? h('a', { class: 'btn btn--primary btn--wide', href: `#${after.route}` }, `Next chapter: ${after.title}`)
-          : h('a', { class: 'btn btn--primary btn--wide', href: '#play' }, 'Play the simulator')),
-    group('Learn', 'See it happen at the table, one step at a time.', chapter.lessons.map(lesson)),
-    group('Practise', 'Work down the list. A drill is ticked once your last 25 answers are 80% right.',
-      chapter.drills.map(drill)),
-    chapter.sheet || chapter.tools || chapter.progress
+    state.complete
+      ? h('section', { class: 'note note--done' },
+        h('p', null, h('strong', null, 'Every step is ticked. '), due ? 'Reviews keep it that way.' : 'Its hands come back in today’s practice when they are due.'),
+        !due && after ? h('a', { class: 'btn btn--primary btn--wide', href: `#${after.route}` }, `Next chapter: ${after.title}`) : null)
+      : null,
+    due
+      ? h('a', { class: 'duebar', href: '#today' },
+        h('span', { class: 'duebar__n' }, String(due)),
+        h('span', { class: 'duebar__text' }, 'to review from this chapter', h('span', null, 'They are in today’s practice')),
+        h('span', { class: 'menu__go', html: ICON.go }))
+      : null,
+    group('The path', `Work down the list. ${TICK_RULE}`, state.steps.map(step)),
+    extras.length ? group('More practice', 'On the side. These do not count towards the chapter.', extras.map(side)) : null,
+    chapter.sheet || chapter.tools
       ? group('Look it up', null, [
         chapter.sheet ? row({ route: chapter.sheet.route, title: 'Cheat sheet', text: chapter.sheet.text }) : null,
         ...(chapter.tools || []).map(row),
-        chapter.progress ? row({ route: chapter.progress, title: 'Your misses', text: 'The hands and spots you get wrong, and a way to practise them' }) : null,
       ])
       : null,
-    state.next && after ? h('a', { class: 'linkbtn', href: `#${after.route}` }, `Next chapter: ${after.title}`) : null);
+    after && !(state.complete && !due) ? h('a', { class: 'linkbtn', href: `#${after.route}` }, `Next chapter: ${after.title}`) : null);
 };
+
+/** The Chapters place: every chapter with its standing, then practice that mixes them. */
+export function chaptersPage(root) {
+  const main = shell(root, { title: 'Chapters' });
+  const current = currentChapter();
+  fill(main,
+    h('p', { class: 'lede' }, 'Each chapter is a short path: a lesson at the table, then its drill. They build on each other, so work from the top.'),
+    h('nav', { class: 'menu', 'aria-label': 'Chapters' }, CHAPTERS.map((c) => chapterRow(c, { current: c === current, blurb: true }))),
+    group('Mixed practice', null, [
+      row({ route: 'play', title: 'Pre-flop simulator', text: 'Whole hands from the chapters you have started, marked against the book' }),
+    ]));
+}

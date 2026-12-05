@@ -44,7 +44,7 @@ export const CHARTS = VALUE_BY_OPENER.map((v) => makeChart({
   title: `Against ${RAISE[v.id]}`,
   categories: [
     { id: 'value3bet', label: 'Squeeze', tokens: v.default },
-    { id: 'merged', label: 'Optional squeeze', tokens: v.optional },
+    { id: 'merged', label: 'Optional hands', tokens: v.optional },
     { id: 'gap', label: 'Over-call', tokens: [...OVER_CALL_OR_3BET, ...OVER_CALL] },
   ],
 }));
@@ -65,7 +65,7 @@ export const STUDY_CHARTS = VALUE_BY_OPENER
       title: `${seats.join(' or ')} raises, and someone calls`,
       categories: [
         { id: 'value3bet', label: 'Squeeze', tokens: v.default },
-        { id: 'merged', label: 'Optional squeeze', tokens: v.optional },
+        { id: 'merged', label: 'Optional hands', tokens: v.optional },
         { id: 'gap', label: 'Over-call', tokens: [...OVER_CALL_OR_3BET, ...OVER_CALL] },
       ],
     });
@@ -92,7 +92,7 @@ export function describePlay(chart, hand) {
   const cat = chart.categoryOf(hand);
   const where = `against ${RAISE[chart.id]} and a caller`;
   if (cat === 'value3bet') return `Squeeze ${where}.`;
-  if (cat === 'merged') return `Optional ${where}: squeeze only when the raiser plays a lot of hands and the caller calls with weak ones.`;
+  if (cat === 'merged') return `An optional hand ${where}: squeeze only when the raiser opens many hands and the caller calls a lot.`;
   if (cat === 'gap') return `Over-call ${where}.`;
   return `Fold ${where}.`;
 }
@@ -106,8 +106,8 @@ const listed = (items) => (items.length < 2 ? items.join('') : `${items.slice(0,
 const offsuitTwo = OFFSUIT_OVER_CALLS.map((h) => describeHand(h)).join(' and ');
 // A read as it completes "UTG is ...", and a seat as it reads in a sentence.
 const IS_A = {
-  lag: 'loose and aggressive', rec: 'a recreational player', maniac: 'a maniac',
-  passive: 'passive', station: 'a calling station',
+  lag: 'a player who opens many hands', rec: 'a player who calls a lot', maniac: 'a player who raises a lot',
+  passive: 'a player who calls a lot', station: 'a player who calls a lot',
 };
 const THE = { UTG: 'UTG', MP: 'MP', CO: 'the cutoff', BTN: 'the button', SB: 'the small blind', BB: 'the big blind' };
 const The = (seat) => THE[seat][0].toUpperCase() + THE[seat].slice(1);
@@ -163,7 +163,7 @@ export function adviseSqueeze(spot, info = readSpot(spot)) {
       ...out,
       correct: ['3bet'],
       leaks: { fold: 'tight', call: 'passive' },
-      why: `${named(hand)} in the squeezing range ${vs} (${value.label}).${behind ? ` The 3-bettor behind changes nothing: you are raising anyway.` : ''}`,
+      why: `${named(hand)} in the squeezing range ${vs} (${value.label}).${behind ? ` The player behind who 3-bets a lot changes nothing: you are raising anyway.` : ''}`,
     };
   }
 
@@ -173,19 +173,19 @@ export function adviseSqueeze(spot, info = readSpot(spot)) {
     const loose = LOOSE_RAISER.has(reads[opener]);
     const weak = info.callers.length > 0 && info.callers.every((s) => WEAK_CALLER.has(reads[s]));
     const strongCaller = info.callers.find((s) => STRONG_CALLER.has(reads[s]));
-    const lead = `${named(hand)} an optional squeeze ${vs}: squeeze only when the raiser plays a lot of hands and the caller calls with weak ones.`;
+    const lead = `${named(hand)} an optional hand ${vs}: squeeze only when the raiser opens many hands and the caller calls a lot.`;
     if (loose && weak) {
       return {
         ...out,
         correct: ['3bet'],
         leaks: { fold: 'tight', call: 'passive' },
-        why: `${lead} That is this table: ${The(opener)} is ${IS_A[reads[opener]]} and ${listed(info.callers.map((s) => THE[s]))} ${info.callers.length > 1 ? 'are weak callers' : `is ${IS_A[reads[info.callers[0]]]}`}. Squeeze.`,
+        why: `${lead} That is this table: ${The(opener)} is ${IS_A[reads[opener]]} and ${listed(info.callers.map((s) => THE[s]))} ${info.callers.length > 1 ? 'call a lot' : `is ${IS_A[reads[info.callers[0]]]}`}. Squeeze.`,
       };
     }
     if (TIGHT_RAISER.has(reads[opener]) || strongCaller) {
       const because = strongCaller
-        ? `${THE[strongCaller]} is weak-tight and may be calling with a big hand`
-        : `${THE[opener]} is a tight player, so the raise means a strong hand`;
+        ? `${THE[strongCaller]} opens few hands and may be calling with a big hand`
+        : `${THE[opener]} opens few hands, so the raise means a strong hand`;
       return {
         ...out,
         correct: [other],
@@ -211,7 +211,7 @@ export function adviseSqueeze(spot, info = readSpot(spot)) {
         ...out,
         correct: ['call', 'fold'],
         leaks: { '3bet': 'wild' },
-        why: `${base}. ${The(behind)} re-raises a lot and is still to act, but this hand can carry on against a 3-bet, so it still over-calls. A fold is accepted too.`,
+        why: `${base}. ${The(behind)} 3-bets a lot and is still to act, but this hand can carry on against a 3-bet, so it still over-calls. A fold is accepted too.`,
       };
     }
     if (behind) {
@@ -219,7 +219,7 @@ export function adviseSqueeze(spot, info = readSpot(spot)) {
         ...out,
         correct: ['fold'],
         leaks: { call: 'loose', '3bet': 'loose' },
-        why: `${describeHand(hand)} would over-call, but ${THE[behind]} re-raises a lot and is still to act. If you call, they can squeeze, and you would have to fold. Fold now.`,
+        why: `${describeHand(hand)} would over-call, but ${THE[behind]} 3-bets a lot and is still to act. If you call, they can squeeze, and you would have to fold. Fold now.`,
       };
     }
     return {
@@ -281,7 +281,9 @@ const NEAR_VALUE = ['JJ', 'TT', 'AQs', 'AJs'];
 /** The drill's filters, one for each lesson. The weights say how often each kind of hand comes up. */
 export const FILTERS = [
   { value: 'ALL', label: 'All', tiers: { value: 2.6, optional: 1.1, six: 0.8, over: 3, fold: 2.7 } },
-  { value: 'squeeze', label: 'Squeezing', tiers: { value: 3, optional: 1.2, near: 1.2 }, banner: 'Strong hands only. Is it in the squeezing range, and how big?' },
+  // The first lesson teaches the hands and the second the size, so the first set asks no size.
+  { value: 'hands', label: 'Which hands', tiers: { value: 3, optional: 1.2, near: 1.2 }, noSize: true, banner: 'Strong hands only. Is it in the squeezing range?' },
+  { value: 'squeeze', label: 'Hand and size', tiers: { value: 3, optional: 1.2, near: 1.2 }, banner: 'Strong hands only. Is it in the squeezing range, and how big?' },
   { value: 'overcall', label: 'Over-calling', tiers: { over: 3.2, six: 1.2, fold: 3, optional: 0.6 }, banner: 'Hands on the over-calling chart and around its edges.' },
 ];
 
@@ -313,7 +315,8 @@ const FIRM_TIERS = new Set(['value', 'fold', 'easy']);
  * book is firm about. `filter` narrows it to what one lesson teaches.
  */
 export function nextSqueezeSpot(round, filter = 'ALL') {
-  const weights = (FILTERS.find((f) => f.value === filter) || FILTERS[0]).tiers;
+  const dealt = FILTERS.find((f) => f.value === filter) || FILTERS[0];
+  const weights = dealt.tiers;
   let tier = weightedPick(Object.keys(weights), (t) => weights[t]);
   // One obvious fold a round keeps the easy ones honest without wasting questions.
   if (tier === 'fold' && !round.easyFold && Math.random() < 0.15) {
@@ -341,7 +344,7 @@ export function nextSqueezeSpot(round, filter = 'ALL') {
     // On the button the blinds are still to act: sometimes one of them 3-bets a lot.
     const roll = Math.random();
     // The first lesson has not met the player behind yet, so its filter leaves them out.
-    const danger = filter === 'squeeze' ? 0 : tier === 'over' || tier === 'six' ? 0.4 : tier === 'value' ? 0.12 : 0;
+    const danger = filter === 'squeeze' || filter === 'hands' ? 0 : tier === 'over' || tier === 'six' ? 0.4 : tier === 'value' ? 0.12 : 0;
     if (roll < danger) {
       reads[pick(['SB', 'BB'])] = 'aggro3b';
       if (tier !== 'value') suffix = ':3b';
@@ -383,7 +386,7 @@ export function nextSqueezeSpot(round, filter = 'ALL') {
     quick: true,
   };
   if (shape.callers.length === 2) full.question = 'A raise and two callers. What is your play?';
-  if (advice.correct.includes('3bet')) full.size = threeBetSize(spot);
+  if (advice.correct.includes('3bet') && !dealt.noSize) full.size = threeBetSize(spot);
   return full;
 }
 

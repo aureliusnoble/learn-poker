@@ -301,7 +301,7 @@ test('the quick facts, the cheat sheet and the price table say what the data say
   }
   // The cheat sheet opens on the rule used most, and gives one size for each kind of blind.
   assert.deepEqual(CHEAT.stealing.rows.slice(0, 4).map(([k, v]) => [k, v.match(/Raise to ([\d.]+bb)/)[1]]), [
-    ['No read on the blinds', STD], ['Both blinds fold a lot', SMALL], ['A blind 3-bets a lot', SMALL], ['A calling station in the blinds', STD],
+    ['No read on the blinds', STD], ['Both blinds fold a lot', SMALL], ['A blind 3-bets a lot', SMALL], ['A blind calls a lot', STD],
   ]);
   assert.ok(CHEAT.sums.rows.some(([, v]) => v === BREAK_EVEN.map(([, pct]) => whole(pct)).join(', ')));
   assert.deepEqual(PRICE_TABLE.sizes, POT_ODDS.map((r) => r.steal));
@@ -346,7 +346,7 @@ test('the range drills deal firm answers at a six-seat table', () => {
     titles.add(spot.title);
   }
   assert.deepEqual([...moods].sort(), [...STEAL_MOODS].sort());
-  assert.ok(titles.has('Only one tight blind') && titles.has('No read on the blinds') && titles.has('Both blinds fold a lot'));
+  assert.ok(titles.has('Only one blind folds a lot') && titles.has('No read on the blinds') && titles.has('Both blinds fold a lot'));
   for (let i = 0; i < 400; i++) {
     const spot = nextDefendSpot({ recent: [] }, 6);
     assert.equal(spot.players, 6);
@@ -405,20 +405,26 @@ test('"Your misses" can see every drill, and its practice round deals only what 
 });
 
 test('each drill\'s page title is its title on the chapter page, and each lesson names its drill', () => {
-  assert.deepEqual(chapter.drills.map((d) => d.route), ['bl-sums', 'bl-steal', 'bl-defend', 'bl-spots', 'facts-blinds']);
+  assert.deepEqual(chapter.drills.map((d) => d.route), ['bl-steal', 'bl-defend', 'bl-spots', 'bl-sums', 'facts-blinds']);
   const pages = readFileSync(new URL('../js/blinds/pages.js', import.meta.url), 'utf8');
   // The pages read their titles from the chapter list, so the two cannot drift apart.
-  for (const d of chapter.drills.filter((x) => !x.extra)) assert.ok(pages.includes(`title: titleOf('${d.route}')`), d.route);
+  for (const d of chapter.drills.filter((x) => x.route.startsWith('bl-'))) assert.ok(pages.includes(`title: titleOf('${d.route}')`), d.route);
   assert.ok(pages.includes("title: 'Cheat sheet'") && !/title: '(Progress|Stealing|Steal sums)/.test(pages));
-  assert.deepEqual(lessons.map((l) => l.id), ['bl-steal', 'bl-who', 'bl-defend']);
-  assert.deepEqual(lessons.map((l) => l.practice.route), ['bl-sums', 'bl-steal', 'bl-defend']);
+  assert.deepEqual(lessons.map((l) => l.id), ['bl-who', 'bl-size', 'bl-defend', 'bl-steal']);
+  assert.deepEqual(lessons.map((l) => l.practice.route), ['bl-steal', 'bl-steal', 'bl-defend', 'bl-sums']);
+  // The set after the first lesson is the button only, with no blind who 3-bets a lot.
+  for (let i = 0; i < 300; i++) {
+    const spot = nextStealSpot({ recent: [] }, 6, 'who');
+    assert.equal(spot.hero.seat, 'BTN');
+    assert.notEqual(spot.mood, 'aggro');
+  }
   for (const lesson of lessons) {
     const drill = chapter.drills.find((d) => d.route === lesson.practice.route);
     assert.equal(lesson.practice.label, drill.title, lesson.id);
-    assert.ok(lesson.steps.length >= 6 && lesson.steps.length <= 10, `${lesson.id}: ${lesson.steps.length} steps`);
+    assert.ok(lesson.steps.length >= 6 && lesson.steps.length <= 16, `${lesson.id}: ${lesson.steps.length} steps`);
   }
-  // The first lesson opens the sums on the half it has taught.
-  assert.deepEqual(lessons[0].practice.params, { filter: 'steal' });
+  // The sums lesson opens the sums on the half it has taught.
+  assert.deepEqual(lessons.at(-1).practice.params, { filter: 'steal' });
   assert.ok(SUM_KINDS.some((k) => k.group === 'steal'));
 });
 
@@ -451,7 +457,7 @@ test('the lessons ask before they tell, and every play names one action and one 
   assert.ok(questions >= 15);
   // The sizing rule is stated in the first lesson and summed up in the second.
   const text = strings(lessons).join(' ');
-  assert.ok(/normal open is still 3bb/.test(text) && /The size goes by the blinds/.test(text));
+  assert.ok(/Your normal range, and a raise to 3bb/.test(text) && /The size goes by the blinds/.test(text));
   assert.ok(/The book gives the small raise as 2bb to 2\.5bb/.test(text));
   // The three sums are each attempted, not just shown.
   const asked = lessons.flatMap((l) => l.steps).filter((s) => s.ask).map((s) => s.ask.q).join(' ');

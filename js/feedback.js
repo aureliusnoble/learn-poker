@@ -2,7 +2,7 @@
 // decision, the arithmetic of a call, a chart with the hand marked, lesson
 // cards, and a chart browser.
 import { h, pct } from './dom.js';
-import { rangeGrid, legend, segmented, handTag, ICON } from './components.js';
+import { rangeGrid, withAxes, miniChart, segmented, handTag, ICON } from './components.js';
 import { bb } from './table.js';
 
 const MARK = {
@@ -42,17 +42,21 @@ export function setMath({ call, effective }, { rule = 15, breakEven = 9 } = {}) 
       row('Most you can win', bb(effective), `${Number.isInteger(ratio) ? ratio : ratio.toFixed(1)} times the call`)));
 }
 
-/** A small chart with its categories coloured and one hand ringed. */
+/**
+ * The small chart for feedback: its categories coloured and one hand ringed.
+ * The legend names two things at most: what this hand is, and what sits next to it.
+ */
 export function rangeLens(chart, hand) {
-  const grid = rangeGrid({ labels: false, variant: 'grid--mini' });
-  grid.paint((cell) => `${chart.classOf(cell)} ${cell === hand ? 'is-focus' : ''}`);
-  grid.el.setAttribute('role', 'img');
-  grid.el.setAttribute('aria-label', `${chart.title || chart.name} with ${hand} marked`);
-  return h('div', { class: 'lens' },
-    grid.el,
-    h('div', { class: 'lens__key' },
-      h('p', { class: 'lens__title' }, chart.title || chart.name),
-      legend(chart.categories.map((c) => ({ cls: c.cls, label: c.label })))));
+  const own = chart.categories.find((c) => c.hands.has(hand)) || null;
+  const rest = chart.categories.filter((c) => c !== own);
+  const shown = own ? [own, rest[0]] : rest.slice(0, 2);
+  return miniChart({
+    classOf: (cell) => chart.classOf(cell),
+    focus: hand,
+    title: chart.title || chart.name,
+    label: chart.title || chart.name,
+    legend: shown.filter(Boolean).map((c) => ({ cls: c.cls, label: c.label })),
+  });
 }
 
 /**
@@ -114,14 +118,14 @@ export function chartStudy(charts, state, redraw, { extra } = {}) {
           chart.figure ? chart.figure[0] : `${chart.pct.toFixed(1)}%`,
           h('span', null, chart.figure ? chart.figure[1] : ' of hands')))),
     chart.blurb ? h('p', { class: 'lede' }, chart.blurb) : null,
-    grid.el,
+    withAxes(grid.el),
     h('ul', { class: 'catlist' }, chart.categories.map((c) => h('li', null,
       h('span', { class: `legend__swatch ${c.cls}` }),
       h('span', { class: 'catlist__name' }, c.label),
       h('span', { class: 'catlist__pct' }, `${c.pct.toFixed(1)}% of hands`),
       h('span', { class: 'catlist__hands' }, c.shorthand)))),
     chart.optional.size
-      ? h('p', { class: 'hint' }, h('span', { class: 'legend__swatch is-blank is-optional' }), ' Dotted: can also be 3-bet for value.')
+      ? h('p', { class: 'hint' }, h('span', { class: 'legend__swatch is-blank is-optional' }), ' Hatched: optional hands. They can also be 3-bet for value.')
       : null,
     chart.note ? h('p', { class: 'note' }, chart.note) : null,
     extra ? extra(chart) : null);

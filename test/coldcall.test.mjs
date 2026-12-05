@@ -190,7 +190,7 @@ test('"Read the table" tests reading, not recall', () => {
   const [plain, withRead] = ['cc-book-2', 'cc-derived-2c'].map((id) => CALL_SPOTS.find((s) => s.id === id));
   assert.deepEqual(plain.correct, ['fold']);
   assert.ok(plain.note && withRead.correct.includes('3bet') && withRead.correct.includes('fold'));
-  assert.ok(withRead.notes.MP.includes('Folds to 3-bets'));
+  assert.ok(withRead.notes.MP.includes('Folds a lot to 3-bets'));
   // Every factor is filed under one of the five checks.
   const ids = data.CRITERIA.map((c) => c.id);
   for (const s of CALL_SPOTS) for (const [id] of s.factors) assert.ok(ids.includes(id), `${s.id}: ${id}`);
@@ -207,9 +207,9 @@ test('a round is never longer than its deck, and every miss can be practised', (
 });
 
 test('the lessons show the charts and teach what their drills ask', () => {
-  assert.deepEqual(lessons.map((l) => l.practice.route), ['call-drill', 'call-spots', 'call-sets']);
+  assert.deepEqual(lessons.map((l) => l.practice.route), ['call-drill', 'call-drill', 'call-spots', 'call-sets']);
   for (const lesson of lessons) {
-    assert.ok(lesson.steps.length >= 6 && lesson.steps.length <= 10, `${lesson.id}: ${lesson.steps.length} steps`);
+    assert.ok(lesson.steps.length >= 6 && lesson.steps.length <= 16, `${lesson.id}: ${lesson.steps.length} steps`);
     // The Practise button names the drill by its title.
     assert.equal(lesson.practice.label, chapter.drills.find((d) => d.route === lesson.practice.route).title);
     assert.ok(lesson.steps.filter((s) => s.ask).length >= 3, `${lesson.id}: too few questions`);
@@ -219,14 +219,10 @@ test('the lessons show the charts and teach what their drills ask', () => {
       for (const o of step.ask.options) assert.ok(o.why || [].concat(step.ask.correct).includes(o.id), `${lesson.id}: "${o.label}" needs its own reason`);
     }
   }
-  // The first lesson shows all three calling ranges, as the data has them.
-  const charts = lessons[0].steps.filter((s) => s.chart);
-  assert.equal(charts.length, 3);
-  charts.forEach((step, i) => {
-    const c = data.CALL_CHARTS[i];
-    assert.deepEqual(step.chart.lit, [...c.gap, ...c.weaker]);
-    assert.deepEqual(step.chart.also, c.value3bet);
-  });
+  // The first two lessons show all three calling ranges, as the data has them: UTG first, then MP and the cutoff.
+  const charts = [...lessons[0].steps, ...lessons[1].steps].filter((s) => s.chart).map((s) => JSON.stringify([s.chart.lit, s.chart.also]));
+  assert.deepEqual([...new Set(charts)], data.CALL_CHARTS.map((c) => JSON.stringify([[...c.gap, ...c.weaker], c.value3bet])));
+  assert.ok(lessons[0].steps.filter((s) => s.chart).every((s) => JSON.stringify(s.chart.also) === JSON.stringify(data.CALL_CHARTS[0].value3bet)));
   // The categories the prose leans on.
   const cat = (id, hand) => chart(id).categoryOf(hand);
   assert.deepEqual([cat('UTG', 'AQs'), cat('UTG', 'KTs'), cat('CO', 'KTs'), cat('UTG', 'T9s')], ['gap', null, 'weaker', 'weaker']);
@@ -235,7 +231,7 @@ test('the lessons show the charts and teach what their drills ask', () => {
 
   // Set mining: the exception is taught as a rule before the hand that needs it,
   // and the last question is settled by the rule itself.
-  const mine = lessons[2];
+  const mine = lessons[3];
   const taught = mine.steps.findIndex((s) => s.callout && s.callout.text === SET_MINING.between);
   const asked = mine.steps.findIndex((s) => s.ask && s.spot && readSpot(s.spot).level === 3);
   assert.ok(taught >= 0 && asked > taught, 'the nit hand must come after its rule');
@@ -259,13 +255,13 @@ test('the lessons show the charts and teach what their drills ask', () => {
 test('names: one for each thing, and the same on every page', () => {
   const names = [chapter.title, ...lessons.map((l) => l.title), ...chapter.drills.map((d) => d.title), ...chapter.tools.map((t) => t.title)];
   assert.equal(new Set(names).size, names.length, names.join(' | '));
-  assert.deepEqual(chapter.lessons.map((l) => l.title), ['When to call', 'The five checks', 'Set mining']);
-  assert.deepEqual(chapter.drills.map((d) => d.title), ['Call, 3-bet or fold', 'Read the table', 'Set-mining practice', 'Quick facts']);
+  assert.deepEqual(chapter.lessons.map((l) => l.title), ['When to call', 'Later raisers', 'The five checks', 'Set mining']);
+  assert.deepEqual(chapter.drills.map((d) => d.title), ['Call, 3-bet or fold', 'Read the table', 'Set mine or fold', 'Quick facts']);
   // The five checks carry one set of labels: lesson rows, cheat sheet rows and feedback all read CRITERIA.
   const rows = data.CRITERIA.map((c) => [c.name, c.ask]);
-  assert.deepEqual(lessons[1].steps.find((s) => s.rows && s.rows.length === 5).rows, rows);
-  assert.deepEqual(data.CHEAT[0].rows, rows);
-  assert.deepEqual(lessons[2].steps.find((s) => s.rows && s.rows.length === 3).rows, data.SET_CRITERIA.map((c) => [c.name, c.ask]));
+  assert.deepEqual(lessons[2].steps.find((s) => s.rows && s.rows.length === 5).rows, rows);
+  assert.deepEqual(data.CHEAT.find((c) => c.title === 'Five checks before you call').rows, rows);
+  assert.deepEqual(lessons[3].steps.find((s) => s.rows && s.rows.length === 3).rows, data.SET_CRITERIA.map((c) => [c.name, c.ask]));
 });
 
 test('the quick facts agree with the charts and the rule', () => {

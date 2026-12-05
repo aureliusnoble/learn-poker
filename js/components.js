@@ -1,12 +1,13 @@
 // Shared interface pieces: the page frame, the 13x13 chart, playing cards, the seat strip.
 import { h, pct } from './dom.js';
-import { handAt, POS } from './ranges.js';
+import { handAt, POS, RANKS, rowOf, rowHands } from './ranges.js';
 import { CHAPTERS } from './chapters.js';
 
 export const ICON = {
   back: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
   go: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
   check: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  close: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   cross: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/></svg>',
 };
 
@@ -20,16 +21,43 @@ const SUIT_SHAPE = {
 const suitSvg = (suit) =>
   `<svg viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="${SUIT_NAME[suit]}">${SUIT_SHAPE[suit]}</svg>`;
 
+// ---- The page frame and the bottom bar
+
+// The three places of the app. The bar that leads to them shows on every
+// screen except inside a lesson or a drill round.
+const TABS = [
+  { id: 'home', route: 'home', label: 'Practise', icon: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.500" y="6" width="11" height="15" rx="2" transform="rotate(-8 9 13.500)"/><rect x="10" y="4" width="11" height="15" rx="2" transform="rotate(8 15.500 11.500)"/></svg>' },
+  { id: 'chapters', route: 'chapters', label: 'Chapters', icon: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h1M9 6h11M4 12h1M9 12h11M4 18h1M9 18h11"/></svg>' },
+  { id: 'progress', route: 'progress', label: 'Progress', icon: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-6M12 20V5M19 20v-10"/></svg>' },
+];
+
+// Set by the router for each page: whether the bar shows, and which place the page belongs to.
+let frameContext = { bar: true, tab: 'home' };
+export function setFrame(ctx) {
+  frameContext = { bar: true, tab: 'home', ...ctx };
+}
+
+function tabBar(active) {
+  return h('nav', { class: 'tabbar', 'aria-label': 'Main' },
+    h('div', { class: 'tabbar__in' },
+      TABS.map((t) => h('a', {
+        class: t.id === active ? 'tabbar__tab is-on' : 'tabbar__tab',
+        href: `#${t.route}`,
+        'aria-current': t.id === active ? 'page' : null,
+      }, h('span', { class: 'tabbar__icon', html: t.icon }), h('span', null, t.label)))));
+}
+
 /**
  * Lays out the page frame and returns the <main> to fill. `back` is a route name.
  * A page that goes back to a chapter carries that chapter's name above its
- * title, so it is always clear where you are.
+ * title, so it is always clear where you are. `bar` says whether the bottom
+ * bar shows: left out, the router's choice for the page stands.
  */
-export function shell(root, { title, back = null }) {
+export function shell(root, { title, back = null, bar = frameContext.bar }) {
   const main = h('main', { class: 'page' });
   const chapter = back ? CHAPTERS.find((c) => c.route === back) : null;
   root.replaceChildren(
-    h('div', { class: 'frame' },
+    h('div', { class: bar ? 'frame frame--tabs' : 'frame' },
       h('header', { class: 'bar' },
         back != null ? h('a', { class: 'bar__back', href: `#${back}`, 'aria-label': chapter ? `Back to ${chapter.title}` : 'Back', html: ICON.back }) : null,
         h('div', { class: 'bar__titles' },
@@ -37,6 +65,7 @@ export function shell(root, { title, back = null }) {
           h('h1', { class: back != null ? 'bar__title' : 'bar__title bar__title--home' }, title)),
       ),
       main,
+      bar ? tabBar(frameContext.tab) : null,
     ),
   );
   return main;
@@ -63,9 +92,14 @@ export function meter(value, label) {
 /** A hand code set in the display face: K9s */
 export const handTag = (hand) => h('span', { class: 'hand' }, hand);
 
+// Classes that mark a cell without filling it. A cell with no other class is a fold.
+const NO_FILL = /^is-(focus|optional|ranged|off)$/;
+
 /**
  * The 13x13 chart. `paint(fn)` restyles every cell from fn(hand) -> class names.
  * Cells carry data-hand so callers can attach their own pointer handling.
+ * A cell that gets no fill is marked `is-off`: on a reference chart
+ * (`grid--study`) those are the folds, drawn blank and near the background.
  */
 export function rangeGrid({ labels = true, variant = '' } = {}) {
   const el = h('div', { class: `grid ${variant}`.trim() });
@@ -79,18 +113,127 @@ export function rangeGrid({ labels = true, variant = '' } = {}) {
     }
   }
   const paint = (fn) => {
-    for (const [hand, cell] of cells) cell.className = `cell ${fn(hand) || ''}`.trim();
+    for (const [hand, cell] of cells) {
+      const cls = String(fn(hand) || '').trim();
+      const filled = cls.split(/\s+/).some((c) => c.startsWith('is-') && !NO_FILL.test(c));
+      cell.className = `cell ${cls}${filled ? '' : ' is-off'}`.replace(/\s+/g, ' ').trim();
+    }
   };
   return { el, cells, paint };
 }
 
-/** A small unlabelled chart of one seat's range with one hand ringed. */
-export function miniMap(seatId, focusHand) {
+/** Puts the rank letters along the top and down the side of a chart. */
+export function withAxes(gridEl) {
+  const letters = () => [...RANKS].map((r) => h('span', null, r));
+  return h('div', { class: 'axes' },
+    h('div', { class: 'axes__top', 'aria-hidden': 'true' }, letters()),
+    h('div', { class: 'axes__side', 'aria-hidden': 'true' }, letters()),
+    gridEl);
+}
+
+/**
+ * The one small chart for all feedback: rank letters on both axes, one hand
+ * ringed, and a legend of at most two entries.
+ * classOf(hand) -> class names; legend: [{ cls, label }]; label: for screen readers.
+ */
+export function miniChart({ classOf, focus = null, legend: items = [], label = 'Chart', title = null }) {
   const grid = rangeGrid({ labels: false, variant: 'grid--mini' });
-  grid.paint((hand) => `${POS[seatId].hands.has(hand) ? 'is-in' : ''} ${hand === focusHand ? 'is-focus' : ''}`);
+  grid.paint((hand) => `${classOf(hand) || ''} ${hand === focus ? 'is-focus' : ''}`);
   grid.el.setAttribute('role', 'img');
-  grid.el.setAttribute('aria-label', `${seatId} range with ${focusHand} marked`);
-  return grid.el;
+  grid.el.setAttribute('aria-label', focus ? `${label}, with ${focus} marked` : label);
+  const key = items.filter(Boolean).slice(0, 2);
+  return h('div', { class: 'mini' },
+    withAxes(grid.el),
+    h('div', { class: 'mini__key' },
+      title ? h('p', { class: 'mini__title' }, title) : null,
+      focus ? h('p', { class: 'mini__hand' }, h('span', { class: 'legend__swatch is-ring' }), focus) : null,
+      key.length ? legend(key) : null));
+}
+
+/** A small chart of one seat's opening range with one hand ringed. */
+export function miniMap(seatId, focusHand) {
+  return miniChart({
+    classOf: (hand) => (POS[seatId].hands.has(hand) ? 'is-in' : ''),
+    focus: focusHand,
+    legend: [{ cls: 'is-in', label: 'Raise' }, { cls: 'is-off', label: 'Fold' }],
+    label: `${seatId} range`,
+  });
+}
+
+/** Painting by row: the hands a tap on `hand` fills, from the top of its row down to it. */
+export function rowFill(hand) {
+  const all = rowHands(rowOf(hand));
+  return all.slice(0, all.indexOf(hand) + 1);
+}
+
+/**
+ * Makes a chart paintable with a finger.
+ *   selected   the Set of hands painted so far (changed in place)
+ *   locked     hands that cannot be changed
+ *   byRow()    true to paint by row: tap the lowest hand of a row and the row
+ *              fills down to it (and empties below it). Tapping the lowest
+ *              painted hand again empties the row.
+ *              false: a tap toggles one square, a drag carries the change on.
+ *   onChange() called after every change
+ *   onStroke() called when a stroke ends
+ * Cells get `is-sel` while painted. Returns { refresh() } to redraw from `selected`.
+ */
+export function paintable(grid, { selected, locked = new Set(), byRow = () => false, onChange = () => {}, onStroke = () => {} }) {
+  let brush = null;
+  const mark = (hand) => {
+    const cell = grid.cells.get(hand);
+    if (cell) cell.classList.toggle('is-sel', selected.has(hand));
+  };
+  const apply = (cell) => {
+    if (!cell || !grid.el.contains(cell)) return;
+    const hand = cell.dataset.hand;
+    if (locked.has(hand) || selected.has(hand) === (brush === 'add')) return;
+    if (brush === 'add') selected.add(hand); else selected.delete(hand);
+    mark(hand);
+    onChange();
+  };
+  const fillRow = (hand) => {
+    const all = rowHands(rowOf(hand));
+    const painted = all.filter((x) => selected.has(x) && !locked.has(x));
+    // Tapping the row's lowest painted hand a second time takes the row away.
+    const keep = painted.length && painted[painted.length - 1] === hand && painted.length === rowFill(hand).filter((x) => !locked.has(x)).length
+      ? new Set() : new Set(rowFill(hand));
+    for (const x of all) {
+      if (locked.has(x)) continue;
+      if (keep.has(x)) selected.add(x); else selected.delete(x);
+      mark(x);
+    }
+    onChange();
+  };
+  const cellAt = (e) => {
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    return el && el.closest ? el.closest('.cell') : null;
+  };
+  grid.el.addEventListener('pointerdown', (e) => {
+    const cell = e.target.closest('.cell');
+    if (!cell || locked.has(cell.dataset.hand)) return;
+    e.preventDefault();
+    if (byRow()) {
+      fillRow(cell.dataset.hand);
+      onStroke();
+      return;
+    }
+    brush = selected.has(cell.dataset.hand) ? 'remove' : 'add';
+    apply(cell);
+    try { grid.el.setPointerCapture(e.pointerId); } catch { /* not supported: taps still work */ }
+  });
+  grid.el.addEventListener('pointermove', (e) => { if (brush) apply(cellAt(e)); });
+  // The stroke ends with the finger, and lets go of the pointer at once, so the
+  // next tap lands wherever it is aimed.
+  const stop = (e) => {
+    if (brush) onStroke();
+    brush = null;
+    try { grid.el.releasePointerCapture(e.pointerId); } catch { /* already released */ }
+  };
+  grid.el.addEventListener('pointerup', stop);
+  grid.el.addEventListener('pointercancel', stop);
+  grid.el.addEventListener('lostpointercapture', () => { brush = null; });
+  return { refresh: () => { for (const hand of grid.cells.keys()) mark(hand); } };
 }
 
 export function legend(items) {
