@@ -56,6 +56,7 @@ const SHELL = [
   'js/preflop/model.js',
   'js/preflop/open.js',
   'js/preflop/paint.js',
+  'js/preflop/parts.js',
   'js/preflop/progress.js',
   'js/squeeze/model.js',
   'js/squeeze/pages.js',

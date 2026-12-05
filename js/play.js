@@ -4,7 +4,7 @@ import { h, pct, fill, weightedPick, pick, shuffle } from './dom.js';
 import { shell, meter } from './components.js';
 import { explain, inRange } from './ranges.js';
 import { POSITIONS as OPEN_RANGES, FACTS as OPEN_FACTS } from './data/preflop-ranges.js';
-import { FACTS as THREEBET_FACTS, SPOTS as TB_SPOTS } from './data/threebet.js';
+import { FACTS as THREEBET_FACTS, SPOTS as TB_SPOTS, FACING_4BET_DEFAULT } from './data/threebet.js';
 import { FACTS as CALL_FACTS, CALL_SPOTS, SET_SPOTS, CRITERIA, SET_CRITERIA, SET_MINING } from './data/coldcall.js';
 import { FACTS as LIMP_FACTS, SPOTS as LIMP_SPOTS } from './data/limpers.js';
 import { FACTS as SQUEEZE_FACTS, SPOTS as SQUEEZE_SPOTS } from './data/squeeze.js';
@@ -48,7 +48,8 @@ function openSpot(round) {
     topic: 'open',
     bucket: 'hands',
     key: `${seat}:${hand}`,
-    title: 'Folded to you',
+    // With no seat in front of you, nobody has folded.
+    title: SEATS_BY_COUNT[n][0] === seat ? 'First to act' : 'Folded to you',
     players: n,
     hero: { seat, hand },
     options: ['fold', 'raise'],
@@ -60,11 +61,12 @@ function openSpot(round) {
   };
 }
 
-const defaultVsRaise = nextCallSpot(() => 'ALL', () => 0);
+const defaultVsRaise = nextCallSpot(() => 'ALL', { sim: true });
 
 /**
  * A raise in front of you. Now and then the raiser is short-stacked while you
- * hold a small pair, and the 15-to-1 rule turns the usual call into a fold.
+ * hold a pair that calls only to flop a set, and the 15-times rule turns the
+ * usual call into a fold.
  */
 function facingRaise(round) {
   const spot = defaultVsRaise(round);
@@ -81,8 +83,9 @@ function facingRaise(round) {
     stacks: { [opener]: effective },
     correct: ['fold'],
     leaks: { call: 'loose', '3bet': 'loose' },
-    why: `${hand} calls a raise to hit a set, and the most you can win here is ${bb(effective)}. A ${bb(call)} call needs ${bb(call * SET_MINING.ruleMultiple)} by the 15-to-1 rule.`,
+    why: `This pair calls a raise only to flop a set, and the most you can win here is the raiser's ${bb(effective)}. A ${bb(call)} call needs ${SET_MINING.ruleMultiple} times the call to win: ${bb(call * SET_MINING.ruleMultiple)}. Fold.`,
     math: { call, effective },
+    note: null,
     lens: null,
     size: null,
   };
@@ -115,20 +118,20 @@ function facingThreeBet(round) {
       ? `${hand} is ahead of QQ+ and AKs. Against strong hands only, a hand that is ahead 4-bets for value.`
       : `${hand} is behind QQ+ and AKs. Against strong hands only, a hand that is behind folds.`)
     : (play === 'call'
-      ? `Their 3-bets include bluffs, so ${kq} has an equity edge over the range and becomes a call.`
+      ? `Their 3-bets include bluffs, so ${kq} wins often enough against the hands they 3-bet and becomes a call.`
       : hand === 'AA' || hand === 'KK'
-        ? 'KK+ is the core of the value 4-betting range.'
-        : `Against a wide 3-betting range with bluffs in it, ${hand} is ahead and becomes a value 4-bet.`);
+        ? 'KK+ always 4-bets for value.'
+        : `Against a player who 3-bets a lot, bluffs included, ${hand} is ahead of their range and becomes a value 4-bet.`);
   const spot = {
     topic: 'threebet',
     bucket: 'spots',
     key: key(hand),
-    title: strong ? 'A 3-bet from a tight player' : 'A 3-bet from an aggressive player',
+    title: strong ? 'A 3-bet from a nit' : 'A 3-bet from a player who 3-bets a lot',
     players,
     hero: { seat, hand },
     reads: { [villain]: strong ? 'nit' : 'aggro3b' },
-    notes: strong ? { [villain]: '3-bets only QQ+ and AKs' } : undefined,
-    // They size it the way the book does: 3.5 times with position on you, 3 times without.
+    notes: { [villain]: strong ? '3-bets only QQ+ and AKs' : '3-bets a lot, bluffs included' },
+    // They size it by the rule the chapter teaches: 3.5 times with position on you, 3 times without.
     action: [[seat, 'raise', 3], [villain, 'raise', hasPosition(villain, seat) ? 10.5 : 9]],
     options: ['fold', 'call', '4bet'],
     correct: [play],
@@ -152,25 +155,28 @@ function facingFourBet(round) {
   const premium = hand === 'AA' || hand === 'KK';
   const fold = tight && !premium;
   const inPosition = seat === 'BTN';
+  // The book allows a call or an all-in. Which one is the app's own rule of thumb, and is said to be.
+  const here = `Here you are ${inPosition ? 'in' : 'out of'} position.`;
   return {
     topic: 'threebet',
     bucket: 'spots',
     key: key(hand),
-    title: tight ? 'A 4-bet from a tight player' : 'A 4-bet from a bluffer',
+    title: tight ? 'A 4-bet from a nit' : 'A 4-bet from a player who bluffs',
     players,
     hero: { seat, hand },
     reads: { CO: tight ? 'nit' : 'lag' },
-    notes: { CO: tight ? 'Only 4-bets KK+' : '4-bets light, bluffs included' },
-    // Everyone sizes by the book: you 3-bet 3.5 times in position and 3 times out, and they answer in kind.
-    action: [['CO', 'raise', 3], [seat, 'raise', inPosition ? 10.5 : 9], ['CO', 'raise', inPosition ? 24 : 19]],
+    notes: { CO: tight ? '4-bets only KK+' : '4-bets with bluffs too' },
+    // Everyone sizes by the rule the chapter teaches: you 3-bet 3.5 times in position and 3 times out,
+    // and their 4-bet is 2.5 times yours out of position and 2.2 times in position.
+    action: [['CO', 'raise', 3], [seat, 'raise', inPosition ? 10.5 : 9], ['CO', 'raise', inPosition ? 26 : 20]],
     options: ['fold', 'call', 'jam'],
     correct: fold ? ['fold'] : ['call', 'jam'],
     leaks: fold ? { call: 'loose', jam: 'loose' } : { fold: 'tight' },
     why: fold
-      ? `Against a range of KK+, ${hand} is crushed. This is very common at the lowest stakes: fold JJ and QQ unless stacks are deep.`
+      ? `Against aces and kings, ${hand} is far behind. This is very common at the lowest stakes: fold JJ and QQ unless stacks are deep.`
       : premium
-        ? `${hand} is at the top of your range and is happy to get all the money in. Call or go all-in.`
-        : `Their 4-bets include bluffs, so ${hand} is too strong to fold. Call or go all-in.`,
+        ? `${hand} is far too strong to fold to a 4-bet. Rule of thumb for this app: call in position, go all-in out of position. ${here}`
+        : `Their 4-bets include bluffs, so ${hand} is too strong to fold. ${FACING_4BET_DEFAULT} ${here}`,
     quick: true,
   };
 }

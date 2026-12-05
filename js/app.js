@@ -3,7 +3,7 @@ import { connectSync } from './store.js';
 import { takeParams, watchHistory } from './nav.js';
 import { home } from './home.js';
 import { learnOpen } from './preflop/learn.js';
-import { openDrill } from './preflop/open.js';
+import { openDrill, weakDrill } from './preflop/open.js';
 import { edgesDrill } from './preflop/edges.js';
 import { paintDrill } from './preflop/paint.js';
 import { progressOpen } from './preflop/progress.js';
@@ -15,8 +15,8 @@ import { CHAPTERS } from './chapters.js';
 import { chapterPage } from './chapter.js';
 import { walkthrough } from './walkthrough.js';
 import { learnLimp, limpDrill, limpSpots, progressLimp } from './limp/pages.js';
-import { learnSqueeze, squeezeDrill, squeezeSpots, progressSqueeze } from './squeeze/pages.js';
-import { learnBlinds, stealDrill, defendDrill, blindSums, progressBlinds } from './blinds/pages.js';
+import { learnSqueeze, squeezeDrill, squeezeSpots, squeezeTool, progressSqueeze } from './squeeze/pages.js';
+import { learnBlinds, stealDrill, defendDrill, blindSums, blindSpots, progressBlinds } from './blinds/pages.js';
 
 const ROUTES = {
   home,
@@ -28,7 +28,7 @@ const ROUTES = {
   facts: factsDrill(),
   'open-learn': learnOpen,
   'open-drill': openDrill,
-  'open-weak': openDrill,
+  'open-weak': weakDrill,
   'open-edges': edgesDrill,
   'open-paint': paintDrill('blank'),
   'open-layers': paintDrill('layers'),
@@ -50,11 +50,13 @@ const ROUTES = {
   'sq-learn': learnSqueeze,
   'sq-drill': squeezeDrill,
   'sq-spots': squeezeSpots,
+  'sq-tool': squeezeTool,
   'sq-progress': progressSqueeze,
   'bl-learn': learnBlinds,
   'bl-steal': stealDrill,
   'bl-defend': defendDrill,
   'bl-sums': blindSums,
+  'bl-spots': blindSpots,
   'bl-progress': progressBlinds,
 };
 

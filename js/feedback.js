@@ -32,12 +32,14 @@ export function setMath({ call, effective }, { rule = 15, breakEven = 9 } = {}) 
   const ratio = effective / call;
   const row = (label, value, note, cls = '') => h('tr', { class: cls },
     h('th', { scope: 'row' }, label), h('td', null, value), h('td', null, note || ''));
+  // Every line counts in the same unit: times the call.
+  const there = (amount) => [effective >= amount ? 'Enough' : 'Not enough', effective >= amount ? 'sum--yes' : 'sum--no'];
   return h('table', { class: 'sum' },
     h('tbody', null,
       row('To call', bb(call)),
-      row(`Need at ${rule} to 1`, bb(need), effective >= need ? 'Covered' : 'Not covered', effective >= need ? 'sum--yes' : 'sum--no'),
-      row(`Break-even at ${breakEven} times`, bb(even), effective >= even ? 'Covered' : 'Not covered', effective >= even ? 'sum--yes' : 'sum--no'),
-      row('Most you can win', bb(effective), `${ratio >= 10 ? Math.round(ratio) : ratio.toFixed(1)} times the call`)));
+      row(`Rule: ${rule} times the call`, bb(need), ...there(need)),
+      row(`Break-even: ${breakEven} times`, bb(even), ...there(even)),
+      row('Most you can win', bb(effective), `${Number.isInteger(ratio) ? ratio : ratio.toFixed(1)} times the call`)));
 }
 
 /** A small chart with its categories coloured and one hand ringed. */

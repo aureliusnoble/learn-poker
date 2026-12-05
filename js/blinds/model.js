@@ -1,69 +1,97 @@
 // Stealing the blinds and defending them: what the book says to do, and spots that test it.
+//
+// One rule decides a steal, and the lessons, the drills and the cheat sheet all
+// read it from here:
+//   the hand   three layers. "Wants a call" raises against anyone. The rest of
+//              the seat's normal range raises by default. The extra hands come
+//              in only when every blind left is known to fold a lot.
+//   the size   3bb by default, 2.5bb against blinds who fold a lot or 3-bet a
+//              lot. It goes by the blinds, never by the cards.
 import {
-  MODERATE_ADDS, MODERATE_PCT, PREFER_CALL, STEAL_REWARD, BREAK_EVEN, POT_ODDS, DEFENCE,
+  MODERATE_ADDS, MODERATE_PCT, PREFER_CALL, STEAL_REWARD, BREAK_EVEN, SMALL_STEAL, POT_ODDS, DEFENCE, whole,
 } from '../data/blinds.js';
-import { POSITIONS as OPEN_RANGES } from '../data/preflop-ranges.js';
-import { expand, POS } from '../ranges.js';
+import { expand, POS, OPEN_SIZE_BB, ROW_KEYS, describeHand, rowOf, rowHands, rowNoun, rankPlural } from '../ranges.js';
 import { makeChart, handsIn } from '../charts.js';
 import { readSpot, tablesWith, bb } from '../table.js';
 import { threeBetSize, stealSize } from '../sizing.js';
 import { stat } from '../store.js';
-import { weightedPick } from '../dom.js';
+import { weightedPick, pick } from '../dom.js';
 import { boxWeight, edgeWeight } from '../drill.js';
 
 export const TOPIC = 'blinds';
 
 const set = (tokens) => new Set(tokens.flatMap(expand));
-const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const WANT = set(PREFER_CALL);
 const WIDER = Object.fromEntries(Object.entries(MODERATE_ADDS).map(([seat, tokens]) => [seat, set(tokens)]));
+const SEAT = { CO: 'cutoff', BTN: 'button', SB: 'small blind', BB: 'big blind' };
+const SMALL = bb(SMALL_STEAL[SMALL_STEAL.length - 1]);
+const STD = bb(OPEN_SIZE_BB);
+const barFor = (size) => whole(BREAK_EVEN.find((b) => b[0] === size)[1]);
+// 'K9 suited is', 'Pocket sixes are'
+const isAre = (hand) => (hand.length === 2 ? 'are' : 'is');
+const itThem = (hand) => (hand.length === 2 ? 'them' : 'it');
 
 // ---- Stealing
 
-const rawById = Object.fromEntries(OPEN_RANGES.map((p) => [p.id, p]));
-const openTokens = (seat) => {
-  const src = rawById[seat].sameAs ? rawById[rawById[seat].sameAs] : rawById[seat];
-  return [...src.pairs, ...src.suited, ...src.offsuit];
-};
+/**
+ * A set of hands in the notes' shorthand, pairs first, then suited, then
+ * offsuit: ['66-22', 'A8s-A2s', 'K9s', 'J9s+', ...]. Used for a layer of a
+ * chart that is "the rest of the range", so its legend lists only its own hands.
+ */
+export function shortTokens(hands) {
+  const out = [];
+  const kind = (key) => (key === 'pairs' ? 0 : key[1] === 's' ? 1 : 2);
+  for (const key of [...ROW_KEYS].sort((a, b) => kind(a) - kind(b))) {
+    const all = rowHands(key);
+    let run = [];
+    const flush = () => {
+      if (run.length === 1) out.push(run[0]);
+      else if (run.length) out.push(run[0] === all[0] ? `${run[run.length - 1]}+` : `${run[0]}-${run[run.length - 1]}`);
+      run = [];
+    };
+    for (const hand of all) {
+      if (hands.has(hand)) run.push(hand); else flush();
+    }
+    flush();
+  }
+  return out;
+}
+const restOf = (seat) => shortTokens(new Set([...POS[seat].hands].filter((hand) => !WANT.has(hand))));
 
-/** Each stealing seat's range in three layers: wants a call, hopes for a fold, only against tight blinds. */
+/** Each stealing seat's range in three layers: wants a call, hopes for a fold, only against blinds that fold a lot. */
 export const STEAL_CHARTS = ['CO', 'BTN', 'SB'].map((seat) => makeChart({
   id: seat,
   name: seat,
-  title: `Stealing from the ${POS[seat].name.toLowerCase()}`,
-  figure: [`${MODERATE_PCT[seat]}%`, ' of hands at its widest'],
-  blurb: 'Open the first two layers by default. Add the third only when the blinds fold enough.',
+  title: `Stealing from the ${SEAT[seat]}`,
+  // The headline is the range you open with no read. The whole chart is that plus the extra hands.
+  figure: [whole(POS[seat].pct), ' of hands by default'],
+  blurb: `Raise the first two layers by default. Add the ${MODERATE_ADDS[seat].length} extra hands (${whole(MODERATE_PCT[seat])} of hands in all) only when you know ${seat === 'SB' ? 'the big blind folds' : 'both blinds fold'} a lot.`,
   categories: [
-    { id: 'value', label: 'Open: wants a call', tokens: PREFER_CALL },
-    { id: 'merged', label: 'Open: hopes they fold', tokens: openTokens(seat) },
-    { id: 'bluff', label: 'Only against tight blinds', tokens: MODERATE_ADDS[seat] },
+    { id: 'value', label: 'Raise: wants a call', tokens: PREFER_CALL },
+    { id: 'merged', label: 'Raise: hopes they fold', tokens: restOf(seat) },
+    { id: 'bluff', label: 'Extra: only if they fold a lot', tokens: MODERATE_ADDS[seat] },
   ],
 }));
 const STEAL_CHART = Object.fromEntries(STEAL_CHARTS.map((c) => [c.id, c]));
 
-// What each kind of blind does to a steal. `folds` is how often one of them folds.
-const MOODS = {
-  unknown: { weight: 3 },
-  tight: { weight: 3, read: 'nit', note: 'Folds to 80% of steals', folds: 0.8 },
-  sticky: { weight: 2.5 },
-  aggro: { weight: 1.5 },
-};
+// The kinds of blinds a steal can meet, and how often the drill deals each.
+const MOODS = { unknown: 3, tight: 3, sticky: 2.5, aggro: 1.5 };
+export const STEAL_MOODS = Object.keys(MOODS);
+// Reads that mean "folds a lot".
+const FOLDS = new Set(['nit', 'weaktight']);
+const TIGHT_NOTE = 'Folds to 80% of steals';
 
+const blindsLeft = (spot, info) => info.order.filter((s) => (s === 'SB' || s === 'BB') && s !== spot.hero.seat);
+
+/** What the blinds left to act mean for a steal. One read on two blinds is no read. */
 function moodOf(spot, info) {
   const reads = spot.reads || {};
-  const blinds = info.order.filter((s) => (s === 'SB' || s === 'BB') && s !== spot.hero.seat);
+  const blinds = blindsLeft(spot, info);
   if (blinds.some((s) => reads[s] === 'station')) return 'sticky';
   if (blinds.some((s) => reads[s] === 'aggro3b')) return 'aggro';
-  if (blinds.every((s) => reads[s] === 'nit')) return 'tight';
+  if (blinds.every((s) => FOLDS.has(reads[s]))) return 'tight';
   return 'unknown';
 }
-
-const SIZE_WHY = {
-  tight: 'Against blinds that fold this often, risk the least you can: 2bb to 2.5bb. A 2.5bb steal has to work 62.5% of the time, a 3bb steal 66.7%.',
-  aggro: 'Against blinds that 3-bet a lot, open to 2bb or 2.5bb so each steal risks less.',
-  sticky: '3bb is the default open. This hand wants the call, so there is no reason to make it cheaper.',
-  unknown: '3bb is the default open. Go smaller once you know the blinds fold a lot or 3-bet a lot.',
-};
 
 /**
  * The play when it is folded to you in a stealing seat.
@@ -72,15 +100,19 @@ const SIZE_WHY = {
 export function adviseSteal(spot, info = readSpot(spot)) {
   const { seat, hand } = spot.hero;
   const mood = moodOf(spot, info);
-  const blinds = info.order.filter((s) => (s === 'SB' || s === 'BB') && s !== seat).length;
+  const reads = spot.reads || {};
+  const blinds = blindsLeft(spot, info);
+  const two = blinds.length === 2;
+  const name = describeHand(hand);
   const out = { options: ['fold', 'open'], mood };
 
   if (WANT.has(hand)) {
     return {
       ...out,
+      layer: 'value',
       correct: ['open'],
       leaks: { fold: 'tight' },
-      why: `${hand} is one of the hands that wants a call: about the top 10%, the range you would open under the gun. Raise whoever is in the blinds.`,
+      why: `${name} ${isAre(hand)} strong enough to want a call: about the top 10% of hands. Raise ${itThem(hand)} against anyone.`,
     };
   }
   if (POS[seat].hands.has(hand)) {
@@ -88,69 +120,113 @@ export function adviseSteal(spot, info = readSpot(spot)) {
     if (mood === 'sticky' || mood === 'aggro') {
       return {
         ...out,
+        layer: 'merged',
         correct: ['open', 'fold'],
         leaks: {},
-        why: `${hand} is in your default ${seat} range, but it hopes for folds and these blinds do not give many. Opening is fine; so is tightening up.`,
+        why: `${name} ${isAre(hand)} in your normal ${SEAT[seat]} range, but ${hand.length === 2 ? 'they hope' : 'it hopes'} for folds and these blinds give few. The book says to tighten up here without saying how far, so raising and folding are both fine.`,
       };
     }
     return {
       ...out,
+      layer: 'merged',
       correct: ['open'],
       leaks: { fold: 'tight' },
-      why: `${hand} is in your default ${seat} opening range. It is a steal: you are hoping the blinds fold, and you have position if they do not.`,
+      why: seat === 'SB'
+        ? `${name} ${isAre(hand)} in your normal small blind range, which is the cutoff's. You hope the big blind folds.`
+        : `${name} ${isAre(hand)} in your normal ${SEAT[seat]} range. You hope the blinds fold, and you act last after the flop if one of them calls.`,
     };
   }
   if (WIDER[seat].has(hand)) {
+    const extra = `${name} ${isAre(hand)} one of the ${SEAT[seat]}'s extra hands`;
     if (mood === 'tight') {
-      const sum = blinds === 2 ? 'Each blind folds 80% of the time, so both fold 0.8 × 0.8 = 64%' : 'The big blind folds 80% of the time';
       return {
         ...out,
+        layer: 'bluff',
         correct: ['open'],
         leaks: { fold: 'tight' },
-        why: `${sum}: more than the 62.5% a 2.5bb steal needs. Against blinds this tight, open the wider ${seat} range, and ${hand} is in it.`,
+        // From the small blind half a blind is already in, so the button's break-even figures do not apply.
+        why: two
+          ? `Each blind folds 80% of the time, so both fold 64% of the time. A ${SMALL} raise needs ${barFor(2.5)}, so it pays for itself. ${extra}, and against blinds that fold this much they come in.`
+          : `Only the big blind has to fold, and it folds four times in five. ${extra}, and against a blind that folds this much they come in.`,
       };
     }
+    const station = blinds.find((s) => reads[s] === 'station');
+    const bettor = blinds.find((s) => reads[s] === 'aggro3b');
+    const oneTight = two && blinds.some((s) => FOLDS.has(reads[s]));
     return {
       ...out,
+      layer: 'bluff',
       correct: ['fold'],
       leaks: { open: 'loose' },
       why: mood === 'sticky'
-        ? `${hand} is at the bottom of the stealing range and needs both blinds to fold about two times in three. A calling station will not, so tighten up and fold.`
+        ? `${extra}. They need ${two ? 'both blinds to fold a lot (together about two times in three)' : 'the big blind to fold a lot'}, and the calling station in the ${SEAT[station]} rarely folds.`
         : mood === 'aggro'
-          ? `${hand} is only a steal against blinds that fold. These ones 3-bet a lot, so tighten your opening range.`
-          : `${hand} is outside your default ${seat} range. It only becomes a steal once you know the blinds fold a lot.`,
+          ? `${extra}, for blinds that fold a lot. The ${SEAT[bettor]} 3-bets a lot, and a re-raise takes the pot away from a weak hand.`
+          : oneTight
+            ? `${extra}. They come in only when both blinds fold a lot, and you have a read on just one of them.`
+            : `${extra}, just outside your normal range. They come in only when you know the ${two ? 'blinds fold' : 'big blind folds'} a lot, and here you have no read.`,
     };
   }
   return {
     ...out,
+    layer: null,
     correct: ['fold'],
     leaks: { open: 'loose' },
-    why: `${hand} is not in the ${seat} range, even at its widest.`,
+    why: `${name} ${isAre(hand)} not a raise from the ${SEAT[seat]}, even with the extra hands.`,
   };
 }
 
-function stealSized(spot, advice) {
-  if (!advice.correct.includes('open')) return null;
-  const small = advice.mood === 'tight' || advice.mood === 'aggro';
-  return stealSize(spot, small, SIZE_WHY[advice.mood]);
+/** The reason for the size. One reason: a hand that wants a call is sized by the blinds like any other. */
+function sizeWhy(advice, two) {
+  const those = two ? 'These blinds fold' : 'The big blind folds';
+  if (advice.mood === 'tight') {
+    return advice.layer === 'value'
+      ? `The size goes by the blinds, not by your cards. ${those} a lot, so it is ${SMALL} with every hand you raise.`
+      : `${those} a lot, so raise to ${SMALL}: it wins the same ${bb(STEAL_REWARD)} and risks less.`;
+  }
+  if (advice.mood === 'aggro') {
+    return advice.layer === 'value'
+      ? `The size goes by the blinds, not by your cards. Against a blind who 3-bets a lot it is ${SMALL} with every hand you raise.`
+      : `Against a blind who 3-bets a lot, raise to ${SMALL}: each time you fold to a 3-bet you lose less.`;
+  }
+  if (advice.mood === 'sticky') return `The raise stays ${STD}. The small raise is for blinds who fold a lot or 3-bet a lot, and a calling station does neither.`;
+  return `The small raise needs a read that ${two ? 'the blinds fold a lot or 3-bet' : 'the big blind folds a lot or 3-bets'} a lot. Without one, the raise is your normal ${STD}.`;
 }
 
-/** A stealing seat, the players in the blinds, and a hand. */
-export function nextStealSpot(round) {
+function stealSized(spot, advice, info = readSpot(spot)) {
+  if (!advice.correct.includes('open')) return null;
+  const small = advice.mood === 'tight' || advice.mood === 'aggro';
+  return stealSize(spot, small, sizeWhy(advice, blindsLeft(spot, info).length === 2));
+}
+
+/**
+ * A stealing seat, the players in the blinds, and a hand. The chapter's drill
+ * asks for six seats every time: the table size changes nothing here, and the
+ * blinds stay where the eye expects them. The simulator leaves it open.
+ */
+export function nextStealSpot(round, players = null) {
   const seat = pick(['CO', 'BTN', 'BTN', 'SB']);
   const blinds = seat === 'SB' ? ['BB'] : ['SB', 'BB'];
-  const mood = weightedPick(Object.keys(MOODS), (m) => MOODS[m].weight);
+  const two = blinds.length === 2;
+  const mood = weightedPick(STEAL_MOODS, (m) => MOODS[m]);
   const reads = {};
   const notes = {};
+  const tight = (s) => { reads[s] = 'nit'; notes[s] = TIGHT_NOTE; };
+  let title = two ? 'No read on the blinds' : 'No read on the big blind';
   if (mood === 'tight') {
-    for (const s of blinds) { reads[s] = 'nit'; notes[s] = MOODS.tight.note; }
-  } else if (mood === 'sticky') {
-    reads.BB = 'station';
-    notes.BB = 'Rarely folds to a steal';
-    if (blinds.includes('SB')) reads.SB = 'nit';
-  } else if (mood === 'aggro') {
-    reads.BB = 'aggro3b';
-    notes.BB = '3-bets steals often';
+    blinds.forEach(tight);
+    title = two ? 'Both blinds fold a lot' : 'The big blind folds a lot';
+  } else if (mood === 'sticky' || mood === 'aggro') {
+    // The awkward player is in either blind. The other one may well be tight: it makes no difference.
+    const who = pick(blinds);
+    reads[who] = mood === 'sticky' ? 'station' : 'aggro3b';
+    notes[who] = mood === 'sticky' ? 'Rarely folds to a steal' : '3-bets steals often';
+    for (const s of blinds) if (s !== who && Math.random() < 0.5) tight(s);
+    title = `${mood === 'sticky' ? 'A calling station' : 'A 3-bettor'} in the ${SEAT[who]}`;
+  } else if (two && Math.random() < 0.35) {
+    // A read on one blind only is still no read: both have to fold.
+    tight(pick(blinds));
+    title = 'Only one tight blind';
   }
 
   const chart = STEAL_CHART[seat];
@@ -165,49 +241,88 @@ export function nextStealSpot(round) {
   const hand = weightedPick(fresh.length ? fresh : pool,
     (h) => edgeWeight(chart.dist.get(h)) * boxWeight(stat(TOPIC, 'steal', key(h))));
 
-  const spot = { players: pick(tablesWith(seat)), hero: { seat, hand }, reads, notes };
-  const advice = adviseSteal(spot);
+  const spot = { players: players || pick(tablesWith(seat)), hero: { seat, hand }, reads, notes };
+  const info = readSpot(spot);
+  const advice = adviseSteal(spot, info);
   return {
     ...spot,
     ...advice,
     topic: TOPIC,
     bucket: 'steal',
     key: key(hand),
-    title: mood === 'tight' ? 'Tight blinds' : mood === 'sticky' ? 'A calling station in the blinds' : mood === 'aggro' ? 'A 3-bettor in the blinds' : 'Folded to you',
-    question: 'Steal, or fold?',
-    size: stealSized(spot, advice),
+    title,
+    size: stealSized(spot, advice, info),
     lens: { chart, hand },
-    quick: true,
   };
+}
+
+/** One hand's record in the steal drill at one seat, over every kind of blinds. */
+export function stealStat(seat, hand) {
+  let n = 0;
+  let c = 0;
+  for (const mood of STEAL_MOODS) {
+    const st = stat(TOPIC, 'steal', `${seat}:${mood}:${hand}`);
+    if (st) {
+      n += st.n;
+      c += st.c;
+    }
+  }
+  return n ? { n, c } : null;
 }
 
 // ---- Defending
 
-/** The two defending ranges against a late-position steal. */
-export const DEFEND_CHARTS = ['SB', 'BB'].map((seat) => makeChart({
-  id: seat,
-  name: DEFENCE[seat].name,
-  title: `${DEFENCE[seat].name} against a steal`,
-  blurb: `Drawn against a button opening 43.29% of hands. This range has ${DEFENCE[seat].equity}% equity against it.`,
-  categories: [
-    { id: 'value3bet', label: '3-bet for value', tokens: DEFENCE.value3bet },
-    { id: 'gap', label: 'Call', tokens: DEFENCE[seat].call },
-  ],
-}));
+/** The two defending ranges against a late-position raise. */
+export const DEFEND_CHARTS = ['SB', 'BB'].map((seat) => {
+  const chart = makeChart({
+    id: seat,
+    name: DEFENCE[seat].name,
+    title: `${DEFENCE[seat].name} against a late raise`,
+    blurb: 'Against a raise from the cutoff or the button, when everyone between has folded.',
+    note: 'Against a raiser who opens half their hands or more, 3-bet a wider range.',
+    categories: [
+      { id: 'value3bet', label: '3-bet', tokens: DEFENCE.value3bet },
+      { id: 'gap', label: 'Call', tokens: DEFENCE[seat].call },
+    ],
+  });
+  return { ...chart, figure: [whole(chart.pct), ' of hands played'] };
+});
 const DEFEND_CHART = Object.fromEntries(DEFEND_CHARTS.map((c) => [c.id, c]));
 const VALUE_LABEL = DEFENCE.value3bet.join(', ');
+
+/**
+ * What a blind calls in one row of the chart, in words. `range` reads after
+ * "you call": 'offsuit aces from AJ offsuit down to A7 offsuit'. `only` is set
+ * when the row has one calling hand: 'the only offsuit ten you call is T9 offsuit'.
+ */
+function callLine(seat, key) {
+  const all = rowHands(key);
+  const calls = all.filter((hand) => DEFEND_CHART[seat].categoryOf(hand) === 'gap');
+  if (!calls.length) return null;
+  const name = (hand) => (key === 'pairs' ? rankPlural(hand[0]) : describeHand(hand));
+  const noun = rowNoun(key, true);
+  const low = name(calls[calls.length - 1]);
+  if (calls.length === 1) return { only: `the only ${rowNoun(key)} you call is ${low}` };
+  return { range: calls[0] === all[0] ? `${noun} down to ${low}` : `${noun} from ${name(calls[0])} down to ${low}` };
+}
+
+// The two hands that break the small blind's "two cards ten or higher" rule.
+const SB_ODD = ['QTo', 'JTo'].filter((hand) => !DEFEND_CHART.SB.hands.has(hand));
+const SB_ODD_WORDS = SB_ODD.map(describeHand).join(' and ');
 
 /** The play in a blind when a cutoff or button raise is folded round to you. */
 export function adviseDefend(spot) {
   const { seat, hand } = spot.hero;
   const cat = DEFEND_CHART[seat].categoryOf(hand);
+  const name = describeHand(hand);
+  const line = callLine(seat, rowOf(hand));
   const out = { options: ['fold', 'call', '3bet'] };
   if (cat === 'value3bet') {
     return {
       ...out,
       correct: ['3bet'],
       leaks: { fold: 'tight', call: 'passive' },
-      why: `${hand} is in the value 3-betting range against a late-position steal: ${VALUE_LABEL}.`,
+      why: `${name} ${isAre(hand)} a 3-bet from either blind: ${VALUE_LABEL}. ${hand.length === 2 ? 'They are' : 'It is'} ahead of most of what a late raiser holds.`,
     };
   }
   if (cat === 'gap') {
@@ -216,24 +331,40 @@ export function adviseDefend(spot) {
       correct: ['call'],
       leaks: { fold: 'tight', '3bet': 'wild' },
       why: seat === 'SB'
-        ? `From the small blind, call a steal only with medium pairs and Broadway hands. ${hand} is one of them.`
-        : `In the big blind you close the action and get the best price, so the calling range is wide. ${hand} is in it.`,
+        ? `From the small blind you call 77 to TT, and two cards ten or higher that are not 3-bets. ${name} ${isAre(hand)} one of those hands.`
+        : `Nobody can raise behind you and your price is the best at the table, so the big blind calls wide. ${line.only
+          ? `${name} is the only ${rowNoun(rowOf(hand))} it calls.`
+          : `It calls ${line.range}.`}`,
+    };
+  }
+  out.correct = ['fold'];
+  out.leaks = { call: 'loose', '3bet': 'loose' };
+  if (seat === 'SB' && SB_ODD.includes(hand)) {
+    return {
+      ...out,
+      why: `${name} is one of the two big-card hands the small blind folds: ${SB_ODD_WORDS}.`,
+      note: 'An exception. Every other hand of two cards ten or higher calls or 3-bets from the small blind.',
     };
   }
   return {
     ...out,
-    correct: ['fold'],
-    leaks: { call: 'loose', '3bet': 'loose' },
-    why: seat === 'SB'
-      ? `${hand} is outside the small blind's defending range. The big blind can still squeeze or call behind you, so only medium pairs and Broadway hands call.`
-      : `${hand} is outside even the big blind's wide calling range. Out of position, hands win less than their equity.`,
+    why: line
+      ? `From the ${SEAT[seat]} ${line.only || `you call ${line.range}`}. ${name} ${isAre(hand)} below that line.`
+      : `No ${rowNoun(rowOf(hand), true)} call from the ${SEAT[seat]}${seat === 'BB' ? ', wide as its range is' : ': its calls are 77 to TT and two cards ten or higher'}.`,
   };
 }
 
-/** A late-position steal with you in one of the blinds. */
-export function nextDefendSpot(round) {
+// The question says what happened, so nothing has to be read off the table first.
+function defendQuestion(spot) {
+  const [opener, , size] = spot.action[0];
+  return `The ${SEAT[opener]} raises to ${bb(size)}${spot.hero.seat === 'BB' ? ' and the small blind folds' : ''}. What do you do?`;
+}
+
+/** A late-position raise with you in one of the blinds. `players` fixes the table size, as for a steal. */
+export function nextDefendSpot(round, players = null) {
   const seat = pick(['SB', 'BB', 'BB']);
   const opener = pick(['BTN', 'BTN', 'CO']);
+  const size = pick([2.5, 3, 3]);
   const chart = DEFEND_CHART[seat];
   const want = weightedPick([[null, 4], ['gap', 4], ['value3bet', 2]], (w) => w[1])[0];
   const pool = handsIn(chart, want);
@@ -241,11 +372,7 @@ export function nextDefendSpot(round) {
   const fresh = pool.filter((h) => !round.recent.includes(key(h)));
   const hand = weightedPick(fresh.length ? fresh : pool,
     (h) => edgeWeight(chart.dist.get(h)) * boxWeight(stat(TOPIC, 'defend', key(h))));
-  const spot = {
-    players: pick(tablesWith(opener)),
-    hero: { seat, hand },
-    action: [[opener, 'raise', pick([2.5, 3, 3])]],
-  };
+  const spot = { players: players || pick(tablesWith(opener)), hero: { seat, hand }, action: [[opener, 'raise', size]] };
   const advice = adviseDefend(spot);
   const full = {
     ...spot,
@@ -253,7 +380,8 @@ export function nextDefendSpot(round) {
     topic: TOPIC,
     bucket: 'defend',
     key: key(hand),
-    title: `A ${opener} steal`,
+    title: `The ${SEAT[opener]} raises to ${bb(size)}`,
+    question: defendQuestion(spot),
     lens: { chart, hand },
     quick: true,
   };
@@ -261,95 +389,209 @@ export function nextDefendSpot(round) {
   return full;
 }
 
-/** A written spot, with the size question added where its one answer is a raise. */
+/** A written spot as it is played: with its chart, and the size question where its one answer is a raise. */
 export function dressed(spot) {
-  if (!spot.hero || spot.correct.length !== 1) return spot;
-  if (spot.correct[0] === '3bet') return { ...spot, size: threeBetSize(spot) };
-  if (spot.correct[0] === 'open') {
-    return { ...spot, size: stealSize(spot, !!spot.stealSmall, SIZE_WHY[spot.stealSmall ? 'tight' : 'unknown']) };
-  }
-  return spot;
+  if (!spot.hero || !spot.hero.hand || !spot.options.every((o) => typeof o === 'string')) return spot;
+  const { seat, hand } = spot.hero;
+  const steal = spot.options.includes('open');
+  const full = { ...spot, lens: { chart: (steal ? STEAL_CHART : DEFEND_CHART)[seat], hand } };
+  if (!steal && !spot.question) full.question = defendQuestion(spot);
+  if (spot.correct.length !== 1) return full;
+  if (spot.correct[0] === '3bet') full.size = threeBetSize(spot);
+  if (spot.correct[0] === 'open') full.size = stealSized(spot, adviseSteal(spot));
+  return full;
 }
 
 // ---- The sums
+//
+// Whole numbers, as the lessons say them, and answers far enough apart that the
+// question is which sum to do, not how many decimals to carry. A sum has no
+// cards: the hand is not what is being asked.
 
-const pc = (x) => `${Number((x * 100).toFixed(1))}%`;
-const choices = (right, others) => {
-  const wrong = [...new Set(others.filter((x) => Math.abs(x - right) > 0.004))].slice(0, 3);
-  return [...wrong, right].sort((a, b) => a - b).map((x) => ({ id: pc(x), label: pc(x) }));
-};
-const ALL_ODDS = [...new Set(POT_ODDS.flatMap((r) => [r.sb, r.bbAfterCall, r.bbAfterFold]))].map((x) => x / 100);
-const nearest = (right, list, k) => [...list].sort((a, b) => Math.abs(a - right) - Math.abs(b - right)).filter((x) => Math.abs(x - right) > 0.004).slice(0, k);
+const SUM = { topic: TOPIC, bucket: 'sums', players: 6 };
+const BARS = BREAK_EVEN.map(([size, pct]) => ({ size, pct, shown: Math.round(pct) })).sort((a, b) => a.size - b.size);
+const FOLD_RATES = [60, 70, 80, 90];
+const opt = (n) => ({ id: String(n), label: `${n}%` });
+const up = (a, b) => a - b;
 
-/** The arithmetic of the chapter: break-even steals, two blinds folding, and the price of a call. */
-export function nextBlindSum() {
-  const kind = pick(['even', 'both', 'profit', 'odds', 'odds']);
-  const base = { topic: TOPIC, bucket: 'sums', quick: true };
-
-  if (kind === 'even') {
-    const [size, pct] = pick(BREAK_EVEN);
+/** How often a raise of one size must work, asked forwards (the size is given) or backwards (the figure is). */
+function evenSum(size) {
+  const bar = BARS.find((b) => b.size === size);
+  const base = {
+    ...SUM,
+    key: `even:${size}`,
+    title: `The folds a ${bb(size)} raise needs`,
+    why: `Risk ÷ (risk + reward): ${size} ÷ (${size} + ${STEAL_REWARD}) = ${size} ÷ ${size + STEAL_REWARD} = ${bar.shown}%${size === OPEN_SIZE_BB ? ', two times in three' : ''}.`,
+  };
+  if (Math.random() < 0.5) {
     return {
       ...base,
-      key: `even:${size}`,
-      title: `A ${bb(size)} steal`,
-      question: `A ${bb(size)} steal: how often must it work to break even?`,
-      options: choices(pct / 100, [0.5, ...BREAK_EVEN.map((b) => b[1] / 100), 0.75]),
-      correct: [pc(pct / 100)],
-      why: `Risk ÷ (risk + reward): ${size} ÷ (${size} + ${STEAL_REWARD}) = ${pct}%.`,
+      hero: { seat: 'BTN' },
+      question: `Which raise breaks even when the blinds fold ${bar.shown}% of the time?`,
+      options: BARS.map((b) => ({ id: `to${b.size}`, label: bb(b.size) })),
+      correct: [`to${size}`],
+      explain: (id) => {
+        const b = BARS.find((x) => `to${x.size}` === id);
+        return b ? `A ${bb(b.size)} raise needs ${b.shown}%.` : '';
+      },
     };
   }
-
-  if (kind === 'both' || kind === 'profit') {
-    const a = pick([0.6, 0.7, 0.8, 0.9]);
-    const b = pick([0.6, 0.7, 0.8, 0.9]);
-    const both = a * b;
-    const spot = {
-      ...base,
-      hero: { seat: 'BTN', hand: pick(['T7s', 'K7o', 'Q9o', '64s', 'J7s']) },
-      reads: { SB: a >= 0.8 ? 'nit' : 'unknown', BB: b >= 0.8 ? 'nit' : 'unknown' },
-      notes: { SB: `Folds to ${pc(a)} of steals`, BB: `Folds to ${pc(b)} of steals` },
-    };
-    if (kind === 'both') {
-      return {
-        ...spot,
-        key: `both:${a}:${b}`,
-        title: 'Will both blinds fold?',
-        question: 'How often do both blinds fold?',
-        options: choices(both, [Math.max(a, b), (a + b) / 2, Math.min(a, b), both + 0.12, both - 0.12]),
-        correct: [pc(both)],
-        why: `Multiply the two: ${a} × ${b} = ${pc(both)}.`,
-      };
-    }
-    const [size, pct] = pick(BREAK_EVEN);
-    const enough = both > pct / 100;
-    return {
-      ...spot,
-      key: `profit:${size}:${a}:${b}`,
-      title: `Is a ${bb(size)} steal enough?`,
-      question: `Do they fold often enough for a ${bb(size)} steal to profit on folds alone?`,
-      options: [{ id: 'no', label: 'Not often enough' }, { id: 'yes', label: 'Often enough' }],
-      correct: [enough ? 'yes' : 'no'],
-      why: `Both fold ${a} × ${b} = ${pc(both)} of the time. A ${bb(size)} steal has to work ${pct}% of the time.`,
-    };
-  }
-
-  // The price each blind is offered. The table works it out from the pot.
-  const size = pick([2, 2.5, 3]);
-  const shape = pick(['sb', 'bbFold', 'bbCall']);
-  const spot = {
+  // The three real figures, with one that is too low or one that is too high.
+  const figures = BARS.map((b) => b.shown);
+  const big = OPEN_SIZE_BB + 1.5;
+  const high = Math.round((big / (big + STEAL_REWARD)) * 100);
+  return {
     ...base,
-    hero: { seat: shape === 'sb' ? 'SB' : 'BB', hand: pick(['T9s', 'A8o', 'K9s', '66']) },
-    action: shape === 'bbCall' ? [['BTN', 'raise', size], ['SB', 'call']] : [['BTN', 'raise', size]],
+    hero: { seat: 'BTN' },
+    action: [['BTN', 'raise', size]],
+    question: `You raise to ${bb(size)}. How often must the blinds fold for you to break even?`,
+    options: pick([[50, ...figures], [...figures, high]]).sort(up).map(opt),
+    correct: [String(bar.shown)],
+    explain: (id) => {
+      const n = Number(id);
+      const other = BARS.find((b) => b.shown === n);
+      if (other) return `That is the figure for a ${bb(other.size)} raise. This one risks ${bb(size)}.`;
+      if (n === 50) return `That would be right if you risked ${bb(STEAL_REWARD)} to win ${bb(STEAL_REWARD)}. You risk more than you win, so it has to work more than half the time.`;
+      return `That is what a ${bb(big)} raise would need.`;
+    },
+  };
+}
+
+const foldSpot = (a, b) => ({
+  ...SUM,
+  hero: { seat: 'BTN' },
+  reads: { ...(a >= 80 ? { SB: 'nit' } : {}), ...(b >= 80 ? { BB: 'nit' } : {}) },
+  notes: { SB: `Folds to ${a}% of steals`, BB: `Folds to ${b}% of steals` },
+});
+
+/** Two blinds, two fold rates: how often do both fold? The wrong answers are the natural slips. */
+function bothSum() {
+  const a = pick(FOLD_RATES);
+  const b = pick(FOLD_RATES);
+  const both = (a * b) / 100;
+  const mid = (a + b) / 2;
+  const wrong = [...new Set([Math.min(a, b), mid, Math.max(a, b)])];
+  // With two equal rates the only slip is "one blind alone": add the halfway guess.
+  if (wrong.length < 2) wrong.unshift(Math.round((both + a) / 2));
+  return {
+    ...foldSpot(a, b),
+    key: 'both',
+    title: 'How often both blinds fold',
+    question: 'How often do both blinds fold?',
+    options: [both, ...wrong].sort(up).map(opt),
+    correct: [String(both)],
+    why: `Of 100 steals the small blind folds ${a} times. In ${b}% of those ${a}, the big blind folds too: ${both}. So both fold ${both}% of the time.`,
+    explain: (id) => {
+      const n = Number(id);
+      if (a === b) return n === a ? 'That is one blind alone. The other has to fold too.' : 'Multiply the two: both folding is rarer than you would guess.';
+      if (n === a) return 'That is the small blind alone. The big blind has to fold too.';
+      if (n === b) return 'That is the big blind alone. The small blind has to fold too.';
+      return 'That is the average of the two. Both have to fold, so multiply: the answer is lower than either one.';
+    },
+  };
+}
+
+// Every pair of fold rates against every raise size, leaving out the close calls:
+// nobody should need 57.1% to the decimal.
+const ENOUGH = BARS.flatMap((bar) => FOLD_RATES.flatMap((a) => FOLD_RATES.map((b) => ({ bar, a, b, both: (a * b) / 100 }))))
+  .filter((c) => Math.abs(c.both - c.bar.pct) >= 5)
+  .map((c) => ({ ...c, enough: c.both > c.bar.pct }));
+
+/** The decision the sums are for: do both blinds fold often enough for this raise? */
+function enoughSum() {
+  const side = Math.random() < 0.5;
+  const { bar, a, b, both, enough } = pick(ENOUGH.filter((c) => c.enough === side));
+  const hi = Math.max(a, b);
+  return {
+    ...foldSpot(a, b),
+    key: 'enough',
+    title: 'Do they fold often enough?',
+    question: `Do both blinds fold often enough for a ${bb(bar.size)} raise to pay on folds alone?`,
+    options: [{ id: 'enough', label: 'Often enough' }, { id: 'short', label: 'Not often enough' }],
+    shuffle: false,
+    correct: [enough ? 'enough' : 'short'],
+    why: `Both fold ${both}% of the time (${a}% of ${b}%). A ${bb(bar.size)} raise needs ${bar.shown}%, so ${enough ? 'the folds alone pay for it' : 'it falls short'}.`,
+    explain: () => (enough ? `The bar for ${bb(bar.size)} is ${bar.shown}%, and together they clear it.`
+      : hi > bar.pct ? `One blind alone folds often enough (${hi}%). Both have to fold, and together they do not.`
+        : 'Work out how often both fold first. It is always less than either one alone.'),
+  };
+}
+
+const PRICE_SHAPES = {
+  sb: { seat: 'SB', title: "The small blind's price", who: 'the small blind', field: 'sb' },
+  bb: { seat: 'BB', title: "The big blind's price", who: 'the big blind when the small blind folds', field: 'bbAfterFold' },
+  bbcall: { seat: 'BB', title: "The big blind's price after a call", who: 'the big blind after the small blind calls', field: 'bbAfterCall' },
+};
+
+/** The price of a call: your call ÷ the pot after you call. The table works it out from the pot. */
+function priceSum(shape) {
+  const { seat, title, field } = PRICE_SHAPES[shape];
+  const size = pick([3, 3, 2.5, 2]);
+  const opener = pick(['BTN', 'BTN', 'CO']);
+  const spot = {
+    ...SUM,
+    hero: { seat },
+    action: shape === 'bbcall' ? [[opener, 'raise', size], ['SB', 'call']] : [[opener, 'raise', size]],
   };
   const info = readSpot(spot);
-  const need = info.toCall / (info.pot + info.toCall);
+  const after = info.pot + info.toCall;
+  const right = Math.round((info.toCall / after) * 100);
+  const row = POT_ODDS.find((r) => r.steal === size);
+  // The natural slips, most telling first: leaving your own call out of the pot,
+  // then another seat's price. Kept only when they are clearly apart.
+  const slips = [
+    { n: Math.round((info.toCall / info.pot) * 100), why: `That is your call against the pot before you call: ${info.toCall} ÷ ${info.pot}. Your own ${bb(info.toCall)} goes into the pot too.` },
+    ...Object.values(PRICE_SHAPES).filter((s) => s.field !== field)
+      .map((s) => ({ n: Math.round(row[s.field]), why: `That is the price for ${s.who}.` })),
+    { n: 50, why: 'A price of 50% would mean a call as big as the whole pot in front of you.' },
+  ];
+  const wrong = [];
+  for (const slip of slips) {
+    if (wrong.length < 3 && [right, ...wrong.map((w) => w.n)].every((n) => Math.abs(n - slip.n) >= 5)) wrong.push(slip);
+  }
   return {
     ...spot,
-    key: `odds:${shape}:${size}`,
-    title: 'The price of a call',
-    question: 'What equity do you need to call?',
-    options: choices(need, nearest(need, ALL_ODDS, 3)),
-    correct: [pc(need)],
-    why: `Call ${bb(info.toCall)} for a pot that will be ${bb(info.pot + info.toCall)}: ${info.toCall} ÷ ${info.pot + info.toCall} = ${pc(need)}. Pot odds are the equity you need.`,
+    key: `price:${shape}`,
+    title,
+    question: `The ${SEAT[opener]} raises to ${bb(size)}${shape === 'bb' ? ' and the small blind folds' : shape === 'bbcall' ? ' and the small blind calls' : ''}. You are in the ${SEAT[seat]}. What is the price of a call?`,
+    options: [right, ...wrong.map((w) => w.n)].sort(up).map(opt),
+    correct: [String(right)],
+    why: `The pot is ${bb(info.pot)}. Your ${bb(info.toCall)} call makes it ${bb(after)}: ${info.toCall} ÷ ${after} = ${right}%.`,
+    explain: (id) => (wrong.find((w) => String(w.n) === id) || { why: '' }).why,
   };
+}
+
+const priceWhy = (shape) => {
+  const spot = { hero: { seat: PRICE_SHAPES[shape].seat }, action: shape === 'bbcall' ? [['BTN', 'raise', OPEN_SIZE_BB], ['SB', 'call']] : [['BTN', 'raise', OPEN_SIZE_BB]] };
+  const info = readSpot(spot);
+  const after = info.pot + info.toCall;
+  return `Your call ÷ the pot after you call. Against a ${STD} raise${shape === 'bbcall' ? ' and a call' : ''}: ${info.toCall} ÷ ${after} = ${Math.round((info.toCall / after) * 100)}%.`;
+};
+
+/**
+ * The kinds of sum, one row each on "Your misses". `group` is the half of the
+ * chapter a sum belongs to; `make()` writes a fresh question of that kind.
+ */
+export const SUM_KINDS = [
+  ...[...BARS].reverse().map((bar) => ({
+    key: `even:${bar.size}`,
+    group: 'steal',
+    title: `The folds a ${bb(bar.size)} raise needs`,
+    why: `Risk ÷ (risk + reward): ${bar.size} ÷ ${bar.size + STEAL_REWARD} = ${bar.shown}%.`,
+    make: () => evenSum(bar.size),
+  })),
+  { key: 'both', group: 'steal', title: 'How often both blinds fold', why: 'Multiply the two: 80% of 80% is 64%. Both folding is rarer than either one.', make: bothSum },
+  { key: 'enough', group: 'steal', title: 'Do they fold often enough?', why: `Work out how often both fold, then compare it with what the raise needs: ${[...BARS].reverse().map((b) => `${b.shown}% at ${bb(b.size)}`).join(', ')}.`, make: enoughSum },
+  ...Object.keys(PRICE_SHAPES).map((shape) => ({
+    key: `price:${shape}`,
+    group: 'call',
+    title: PRICE_SHAPES[shape].title,
+    why: priceWhy(shape),
+    make: () => priceSum(shape),
+  })),
+].map((kind) => ({ ...kind, topic: TOPIC, bucket: 'sums' }));
+
+/** One sum, of any kind or of one half of the chapter ('steal' or 'call'). */
+export function nextBlindSum(group = 'ALL') {
+  return pick(SUM_KINDS.filter((k) => group === 'ALL' || k.group === group)).make();
 }

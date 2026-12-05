@@ -58,13 +58,13 @@ test('cut-off labels read like the notes', () => {
 
 test('explanations name the deciding rule', () => {
   assert.deepEqual(explain('CO', 'K8s'), {
-    inRange: false, rule: 'CO opens K9s+. K8s is one rank below the cut-off.', rowLabel: 'K9s+',
+    inRange: false, rule: 'In the cutoff you open K9 suited or better (K9s+). K8 suited is one below the lowest.', rowLabel: 'K9s+',
   });
-  assert.equal(explain('CO', 'K9s').rule, 'CO opens K9s+. K9s is the lowest one.');
-  assert.equal(explain('UTG', 'Q9s').rule, 'UTG opens no suited queens.');
-  assert.equal(explain('UTG', 'KJo').rule, "UTG's only offsuit king is KQo. KJo is one rank below the cut-off.");
-  assert.equal(explain('UTG', '44').rule, 'UTG opens 66+. 44 is 2 ranks below the cut-off.');
-  assert.equal(explain('SB', 'A9o').rule, 'SB opens A9o+. A9o is the lowest one. SB uses the CO range.');
+  assert.equal(explain('CO', 'K9s').rule, 'In the cutoff you open K9 suited or better (K9s+). K9 suited is the lowest.');
+  assert.equal(explain('UTG', 'Q9s').rule, 'Under the gun you open no suited queens.');
+  assert.equal(explain('UTG', 'KJo').rule, 'Under the gun the only offsuit king you open is KQ offsuit. KJ offsuit is one below it.');
+  assert.equal(explain('UTG', '44').rule, 'Under the gun you open pocket sixes or better (66+). Pocket fours are two below the lowest.');
+  assert.equal(explain('SB', 'A9o').rule, "In the small blind you open A9 offsuit or better (A9o+). A9 offsuit is the lowest. The small blind uses the cutoff's hands.");
 });
 
 test('edge distance marks the hands either side of every cut-off', () => {
@@ -228,10 +228,11 @@ test('the book decides hands behind a limper', () => {
   const one = (hand, reads) => ({ hero: { seat: 'BTN', hand }, reads, action: [['UTG', 'limp']] });
   assert.deepEqual(play(one('AJo')), ['iso']);
   assert.deepEqual(play(one('K8o')), ['fold']);
-  assert.deepEqual(play(one('65s')), ['iso', 'limp']);
+  // 65s is on the limping chart only, so it never raises. More in test/limp.test.mjs.
+  assert.deepEqual(play(one('65s')), ['limp']);
   assert.deepEqual(play(one('65s', { UTG: 'station' })), ['limp']);
   assert.deepEqual(play(one('KTs', { UTG: 'weaktight' })), ['iso']);
-  assert.deepEqual(play(one('76s', { SB: 'isoraiser' })), ['iso', 'fold']);
+  assert.deepEqual(play(one('76s', { SB: 'isoraiser' })), ['fold']);
   assert.deepEqual(play({ hero: { seat: 'BTN', hand: '44' }, action: [['UTG', 'limp'], ['MP', 'limp']] }), ['limp']);
   assert.deepEqual(play({ hero: { seat: 'SB', hand: 'AQo' }, action: [['MP', 'limp'], ['CO', 'limp'], ['BTN', 'limp']] }), ['iso']);
   assert.deepEqual(play({ hero: { seat: 'BB', hand: '72o' }, action: [['CO', 'limp']] }), ['check']);
@@ -289,7 +290,8 @@ test('every simulator situation deals hands the book can mark', () => {
       assert.ok(spot.why && spot.topic && spot.bucket && (spot.key || spot.id), at);
       for (const [wrong, leak] of Object.entries(spot.leaks || {})) {
         assert.ok(!spot.correct.includes(wrong), `${at}: ${wrong} is both right and a leak`);
-        assert.ok(LEAKS[leak], leak);
+        // `false` marks a wrong answer that is no habit to name (see spotdrill.js).
+        assert.ok(leak === false || LEAKS[leak], String(leak));
       }
       if (spot.size) {
         assert.ok(spot.correct.includes(spot.size.when), at);
@@ -425,7 +427,7 @@ test('a short-stacked limper changes what raises', () => {
   assert.deepEqual(play('AJo', 25), ['iso']);
   assert.deepEqual(play('99', 25), ['iso']);
   assert.deepEqual(play('76s', 25), ['limp', 'fold']);
-  assert.deepEqual(play('76s', 100), ['iso', 'limp']);
+  assert.deepEqual(play('76s', 100), ['limp']);
   assert.deepEqual(play('72o', 25), ['fold']);
 });
 

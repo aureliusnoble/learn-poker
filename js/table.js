@@ -172,7 +172,7 @@ export function optionLabel(id, info) {
     case 'iso': return 'Raise';
     case 'limp': return `Limp ${bb(info.toCall)}`;
     case 'check': return 'Check';
-    case 'pass': return info.level >= 3 ? 'No 4-bet' : 'No 3-bet';
+    case 'pass': return info.level >= 3 ? "Don't 4-bet" : "Don't 3-bet";
     default: return id;
   }
 }

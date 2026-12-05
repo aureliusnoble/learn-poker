@@ -1,82 +1,157 @@
-// Stealing the blinds and defending them: the cheat sheet and the drills.
+// The blinds: the cheat sheet, the four drills and "Your misses".
 import { h, fill } from '../dom.js';
 import { shell } from '../components.js';
-import { LESSONS, SPOTS, CHEAT, TRICKS } from '../data/blinds.js';
-import { cheatSheet, moreDetail, chartStudy } from '../feedback.js';
-import { spotDrill, deckOf } from '../spotdrill.js';
+import { chapterOf } from '../chapters.js';
+import { SPOTS, CHEAT, PRICE_TABLE, TRICKS } from '../data/blinds.js';
+import { cheatSheet, chartStudy } from '../feedback.js';
+import { spotDrill, deckOf, pickSpots } from '../spotdrill.js';
 import { topicProgress } from '../topicprogress.js';
+import { stat } from '../store.js';
+import { bb } from '../table.js';
 import {
-  TOPIC, STEAL_CHARTS, DEFEND_CHARTS, nextStealSpot, nextDefendSpot, nextBlindSum, dressed,
+  TOPIC, STEAL_CHARTS, DEFEND_CHARTS, SUM_KINDS, nextStealSpot, nextDefendSpot, dressed, stealStat,
 } from './model.js';
 
-const STUDY = [...DEFEND_CHARTS.map((c) => ({ ...c, id: `d-${c.id}`, name: `${c.id} defends` })),
-  ...STEAL_CHARTS.map((c) => ({ ...c, id: `s-${c.id}`, name: `${c.id} steals` }))];
-const study = { id: STUDY[0].id };
+const BACK = 'ch-blinds';
+// A drill's page carries the title it has on the chapter page: both read it from the chapter list.
+const titleOf = (route) => chapterOf('blinds').drills.find((d) => d.route === route).title;
+
+// Every chart of the chapter, in the order the chapter teaches them.
+const SEAT = { CO: 'cutoff', BTN: 'button', SB: 'small blind', BB: 'big blind' };
+const CHARTS = [
+  ...STEAL_CHARTS.map((c) => ({ ...c, id: `s-${c.id}`, seat: c.id, kind: 'steal', name: `${c.id} steal` })),
+  ...DEFEND_CHARTS.map((c) => ({ ...c, id: `d-${c.id}`, seat: c.id, kind: 'defend', name: `${c.id} defend` })),
+];
+const study = { id: 's-BTN' };
+
+/** The price each blind is offered: a row per seat, a column per raise size. */
+function priceTable() {
+  return h('section', { class: 'cheat__block' },
+    h('h2', { class: 'h2' }, PRICE_TABLE.title),
+    h('table', { class: 'pricetab' },
+      h('thead', null, h('tr', null,
+        h('th', { scope: 'col' }, 'Their raise'),
+        PRICE_TABLE.sizes.map((size) => h('th', { scope: 'col' }, bb(size))))),
+      h('tbody', null, PRICE_TABLE.rows.map(([seat, prices]) => h('tr', null,
+        h('th', { scope: 'row' }, seat),
+        prices.map((price) => h('td', null, price)))))));
+}
 
 export function learnBlinds(root) {
-  const main = shell(root, { title: 'Stealing and blind defence', back: 'ch-blinds' });
+  const main = shell(root, { title: 'Cheat sheet', back: BACK });
+  // The rule used most comes first, and the charts straight after it.
   const draw = () => fill(main,
-    cheatSheet(CHEAT, TRICKS),
-    h('h2', { class: 'h2' }, 'The charts'),
-    chartStudy(STUDY, study, draw),
-    moreDetail(LESSONS));
+    cheatSheet([CHEAT.stealing]),
+    h('p', { class: 'hint' }, CHEAT.stealing.note),
+    chartStudy(CHARTS, study, draw),
+    cheatSheet([CHEAT.defending, CHEAT.sums]),
+    priceTable(),
+    cheatSheet([], TRICKS));
   draw();
 }
 
 export function stealDrill(root) {
   return spotDrill(root, {
-    title: 'Steal the blinds',
+    title: titleOf('bl-steal'),
     log: 'blinds/steal',
-    back: 'ch-blinds',
+    back: BACK,
     topic: TOPIC,
     bucket: 'steal',
-    total: 20,
-    next: nextStealSpot,
+    total: 12,
+    next: (round) => nextStealSpot(round, 6),
   });
 }
 
 export function defendDrill(root) {
   return spotDrill(root, {
-    title: 'Defend your blind',
+    title: titleOf('bl-defend'),
     log: 'blinds/defend',
-    back: 'ch-blinds',
+    back: BACK,
     topic: TOPIC,
     bucket: 'defend',
-    total: 20,
-    next: nextDefendSpot,
+    total: 12,
+    next: (round) => nextDefendSpot(round, 6),
   });
 }
 
-export function blindSums(root) {
-  const deck = deckOf(SPOTS, TOPIC, 'spots');
-  let turn = 0;
+const SUM_FILTERS = [
+  { value: 'ALL', label: 'All' },
+  { value: 'steal', label: 'Steal sums' },
+  { value: 'call', label: 'Price of a call' },
+];
+let sumFilter = 'ALL';
+
+/** The arithmetic alone. A lesson opens it on its own half: `params.filter` is 'steal' or 'call'. */
+export function blindSums(root, params = {}) {
+  sumFilter = SUM_FILTERS.some((f) => f.value === params.filter) ? params.filter : 'ALL';
+  // Every kind of sum comes up once before any comes up again.
+  const decks = Object.fromEntries(SUM_FILTERS.map(({ value }) =>
+    [value, deckOf(SUM_KINDS.filter((k) => value === 'ALL' || k.group === value), TOPIC, 'sums')]));
   return spotDrill(root, {
-    title: 'Steal sums and spots',
+    title: titleOf('bl-sums'),
     log: 'blinds/sums',
-    back: 'ch-blinds',
+    back: BACK,
     topic: TOPIC,
-    bucket: 'spots',
+    bucket: 'sums',
     total: 12,
-    // Two sums, then one of the written hands, so the arithmetic is warm when the judgement comes.
-    next: (round) => ((turn++ % 3 === 2) ? dressed(deck(round)) : nextBlindSum()),
+    filter: { label: 'Which sums', options: SUM_FILTERS, get: () => sumFilter, set: (v) => { sumFilter = v; } },
+    next: (round) => decks[sumFilter](round).make(),
   });
 }
+
+/**
+ * The written hands and questions. Opened from "Your misses" with
+ * `params.only`, it deals just those, sums included.
+ */
+export function blindSpots(root, params = {}) {
+  const all = [...SPOTS, ...SUM_KINDS];
+  const some = pickSpots(all, params.only);
+  const missed = some.length < all.length;
+  const list = missed ? some : SPOTS;
+  const deck = deckOf(list, TOPIC, 'spots');
+  return spotDrill(root, {
+    title: titleOf('bl-spots'),
+    log: (spot) => [spot.bucket === 'sums' ? 'blinds/sums' : 'blinds/spots'],
+    back: BACK,
+    topic: TOPIC,
+    bucket: 'spots',
+    total: Math.min(12, list.length),
+    banner: !missed ? null : list.length === 1 ? 'The one you missed.' : `The ${list.length} you missed.`,
+    next: (round) => {
+      const spot = deck(round);
+      return spot.make ? spot.make() : dressed(spot);
+    },
+  });
+}
+
+const STEAL_PLAY = {
+  value: 'Raise against anyone: it wants a call.',
+  merged: 'Raise by default: it hopes the blinds fold.',
+  bluff: 'An extra hand: raise only when you know the blinds fold a lot.',
+};
+const DEFEND_PLAY = { value3bet: '3-bet', gap: 'Call' };
 
 export function progressBlinds(root) {
   topicProgress(root, {
-    title: 'Progress',
-    back: 'ch-blinds',
+    back: BACK,
     topic: TOPIC,
-    name: 'stealing and blind defence',
+    name: 'the blinds',
     buckets: ['steal', 'defend', 'sums', 'spots'],
+    // One map over both range drills: three stealing seats, two defending ones.
     charts: {
-      list: DEFEND_CHARTS,
-      bucket: 'defend',
+      list: CHARTS,
+      bucket: 'steal',
+      statOf: (chart, hand) => (chart.kind === 'steal' ? stealStat(chart.seat, hand) : stat(TOPIC, 'defend', `${chart.seat}:${hand}`)),
       describe: (chart, hand) => {
-        const cat = chart.category(chart.categoryOf(hand));
-        return cat ? `${cat.label} from the ${chart.name.toLowerCase()}.` : `Fold from the ${chart.name.toLowerCase()}.`;
+        const cat = chart.categoryOf(hand);
+        if (chart.kind === 'steal') return `From the ${SEAT[chart.seat]}. ${STEAL_PLAY[cat] || 'Fold.'}`;
+        return `${DEFEND_PLAY[cat] || 'Fold'} from the ${SEAT[chart.seat]} against a late raise.`;
       },
     },
-    decks: [{ label: 'Written hands', bucket: 'spots', spots: SPOTS }],
+    decks: [
+      { label: titleOf('bl-sums'), bucket: 'sums', spots: SUM_KINDS },
+      { label: titleOf('bl-spots'), bucket: 'spots', spots: SPOTS },
+    ],
+    practice: { route: 'bl-spots' },
   });
 }

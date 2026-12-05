@@ -60,7 +60,9 @@ export function threeBetSize(spot) {
       { id: 'limp', v: size(mult, n) },
       { id: 'over', v: size(mult, extra + SQUEEZE_PER_CALLER) },
     ];
-    const keep = [all[0], all[1], all[2], pick(all.slice(3))];
+    // Against a min-raise the likely slip is to work from the raise they made: offer that one.
+    const made = spot.sizeBase ? { id: 'made', v: half(mult * info.high + extra) } : null;
+    const keep = made ? [all[0], made, all[1], all[2]] : [all[0], all[1], all[2], pick(all.slice(3))];
     const seen = new Set();
     const options = keep.filter((o) => !seen.has(o.v) && seen.add(o.v)).sort((a, b) => a.v - b.v).map((o) => ({ id: o.id, label: bb(o.v) }));
     return {
@@ -77,6 +79,7 @@ export function threeBetSize(spot) {
         'bare-other': `That is ${times(other)} their raise with nothing added for the ${n === 1 ? 'caller' : 'callers'}.`,
         limp: `That adds 1bb a caller, which is the rule for limpers. A caller of a raise adds ${bb(SQUEEZE_PER_CALLER)}.`,
         over: `That adds ${bb(SQUEEZE_PER_CALLER)} too many: there ${n === 1 ? 'is one caller' : `are ${n} callers`}.`,
+        made: `That is worked from their ${bb(info.high)} raise. Against a raise that small, work from ${bb(open)}.`,
       })[id],
     };
   }
@@ -148,23 +151,29 @@ export function isoSize(spot) {
 
 /**
  * The size question for an open-raise that is a steal. `small` is true against
- * blinds that fold a lot or 3-bet a lot, where the raise should risk less.
+ * blinds that fold a lot or 3-bet a lot, where the raise should risk less. The
+ * book gives the small raise as a range (SMALL_STEAL); the app asks for the top
+ * of it, so there is one small size and one normal size to choose between.
  */
 export function stealSize(spot, small, why) {
+  const low = bb(SMALL_STEAL[SMALL_STEAL.length - 1]);
+  const std = bb(OPEN_SIZE_BB);
+  // The two real sizes, then one or two bigger ones that no steal uses.
+  const bigger = pick([[OPEN_SIZE_BB + 1], [OPEN_SIZE_BB + 0.5, OPEN_SIZE_BB + 1.5], [OPEN_SIZE_BB + 1.5]]);
   return {
     when: 'open',
     key: `steal:${small ? 'small' : 'std'}`,
     question: 'How big do you open?',
     options: [
-      { id: 'small', label: `${SMALL_STEAL[0]}bb to ${SMALL_STEAL[1]}bb` },
-      { id: 'std', label: bb(OPEN_SIZE_BB) },
-      { id: 'big', label: bb(OPEN_SIZE_BB + 1.5) },
+      { id: 'small', label: low },
+      { id: 'std', label: std },
+      ...bigger.map((v) => ({ id: `big${v}`, label: bb(v) })),
     ],
     correct: small ? 'small' : 'std',
-    rule: SIZE_RULES.steal,
+    rule: `Steals: ${std} by default. ${low} only against blinds you know fold a lot or 3-bet a lot. The size never depends on your cards.`,
     why,
-    explain: (id) => (id === 'big' ? 'A bigger raise risks more to win the same blinds.'
-      : id === 'small' ? `The small raise is for blinds who fold a lot or 3-bet a lot. Against anyone else, open ${bb(OPEN_SIZE_BB)}.`
-        : `Against these blinds, risk less: ${SMALL_STEAL[0]}bb to ${SMALL_STEAL[1]}bb wins the same pot.`),
+    explain: (id) => (id === 'small' ? `${low} is for blinds you know fold a lot or 3-bet a lot. Without that read, open ${std}.`
+      : id === 'std' ? `${std} is the size when you have no such read. Here you have one, so the raise is ${low}.`
+        : 'A bigger raise risks more to win the same 1.5bb, so it needs more folds.'),
   };
 }

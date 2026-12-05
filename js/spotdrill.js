@@ -18,6 +18,7 @@
 //   math       { call, effective } for the set-mining sum            (optional)
 //   lens       { chart, hand } to show the chart with the hand marked (optional)
 //   hideSeats  true to leave seat names off the table until answered
+//   hideDepth  true to keep the effective stack off the readout until answered
 //   quick      true for a snap decision: its thinking time is recorded
 import { h, fill, shuffle, units } from './dom.js';
 import { shell, segmented, dealSuits, handTag } from './components.js';
@@ -278,7 +279,8 @@ export function spotDrill(root, cfg) {
     const sizing = phase === 'size';
     const opts = sizing ? spot.size.options : choices;
     const pick = sizing ? answerSize : answer;
-    const wordy = opts.some((o) => o.label.length > 14);
+    // Stacked when one label is long, or when three or more are too long together for one row on a phone.
+    const wordy = opts.some((o) => o.label.length > 14) || (opts.length >= 3 && opts.reduce((n, o) => n + o.label.length, 0) > 30);
     const filter = cfg.filter;
     const done = phase === 'done';
 
@@ -308,7 +310,7 @@ export function spotDrill(root, cfg) {
             h('p', { class: 'spot__hand' },
               spot.hero.hand ? h('strong', null, describeHand(spot.hero.hand)) : null,
               spot.hideSeats && !done ? null : [spot.hero.hand ? ' · ' : '', SEAT_NAMES[spot.hero.seat]]),
-            spot.hideSeats ? null : spotFacts(info, { depth: !!(cfg.depth || spot.math || spot.stacks || spot.hero.stack) })),
+            spot.hideSeats ? null : spotFacts(info, { depth: !(spot.hideDepth && !done) && !!(cfg.depth || spot.math || spot.stacks || spot.hero.stack) })),
           readsList(spot))
         : null,
       h('p', { class: 'ask' }, question),

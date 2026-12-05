@@ -112,7 +112,8 @@ export function dealSuits(hand) {
 
 function card(rank, suit) {
   return h('div', { class: `pcard pcard--${suit}` },
-    h('span', { class: 'pcard__rank' }, rank === 'T' ? '10' : rank),
+    // A ten is T on the card, as it is in every label and chart ("KT suited", T9s).
+    h('span', { class: 'pcard__rank' }, rank),
     h('span', { class: 'pcard__suit', html: suitSvg(suit) }));
 }
 

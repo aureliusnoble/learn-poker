@@ -1,139 +1,288 @@
-// Cold-calling and set mining: the charts as drillable objects, and the
-// generators that turn them into spots at the table.
-import { CALL_CHARTS, CALLER_SEATS, SET_MINING } from '../data/coldcall.js';
+// Calling a raise and set mining: the charts as drillable objects, the one
+// place that says why a hand is played the way it is, and the generators that
+// turn the charts and the 15-times rule into questions at the table.
+import { CALL_CHARTS, CALLER_SEATS, SET_MINING, CALL_SPOTS, SET_SPOTS, SET_CRITERIA } from '../data/coldcall.js';
 import { makeChart, handsIn } from '../charts.js';
 import { stat } from '../store.js';
-import { weightedPick } from '../dom.js';
+import { weightedPick, pick } from '../dom.js';
 import { boxWeight, edgeWeight } from '../drill.js';
-import { bb, tablesWith, SEATS_BY_COUNT, aSeat } from '../table.js';
+import { bb, tablesWith } from '../table.js';
 import { threeBetSize } from '../sizing.js';
+import { RANKS, expand, describeHand, rankPlural, rowOf, rowHands, rowNoun } from '../ranges.js';
 
 export const TOPIC = 'coldcall';
 
+// The words for the two kinds of call are the first lesson's: a hand is ahead
+// of the raiser, or it calls to win a big pot when it hits.
 export const CHARTS = CALL_CHARTS.map((c) => makeChart({
   id: c.id,
   name: `vs ${c.id}`,
   title: c.name,
-  figure: [`${c.callPct}%`, ' of hands called'],
-  blurb: `The default against an unknown player who opens ${c.openPct}% of hands from ${c.id}.`,
   optional: c.optional3bet,
   source: c,
   categories: [
-    { id: 'value3bet', label: '3-bet for value', tokens: c.value3bet },
-    { id: 'gap', label: 'Call: gap concept', tokens: c.gap },
-    { id: 'weaker', label: 'Call: weaker hand', tokens: c.weaker },
+    { id: 'value3bet', label: '3-bet', tokens: c.value3bet },
+    { id: 'gap', label: 'Call: ahead', tokens: c.gap },
+    { id: 'weaker', label: 'Call: for a big pot', tokens: c.weaker },
   ],
 }));
 
-const pick = (list) => list[Math.floor(Math.random() * list.length)];
-const PLAY = { value3bet: ['3bet'], gap: ['call'], weaker: ['call'] };
-// Folds are most of the chart, so they are asked a little more than each other answer.
-const WANT = [[null, 4], ['gap', 2.5], ['weaker', 2.5], ['value3bet', 1.5]];
+const WHO = { UTG: 'UTG', MP: 'MP', CO: 'the cutoff' };
+const A_RAISE = { UTG: 'a UTG raise', MP: 'an MP raise', CO: 'a cutoff raise' };
 
-function reason(chart, hand) {
-  const cat = chart.categoryOf(hand);
-  const also = chart.optional.has(hand) ? ' It is strong enough to 3-bet for value as well.' : '';
-  if (cat === 'value3bet') return `${hand} is a value 3-bet against ${aSeat(chart.id)} open.`;
-  if (cat === 'gap') return `${hand} is a gap concept call against ${aSeat(chart.id)} open: an equity edge over their range, without being strong enough to need a 3-bet.${also}`;
-  if (cat === 'weaker') return `${hand} is a weaker starting hand that still calls ${aSeat(chart.id)} open by default. It has no equity edge and relies on implied odds.${also}`;
-  return `${hand} is not in the default range against ${aSeat(chart.id)} open.`;
+const PAIRS = rowHands('pairs');
+const CONNECTORS = [...RANKS.slice(0, 12)].map((r, i) => `${r}${RANKS[i + 1]}s`);
+const isConnector = (hand) => CONNECTORS.includes(hand);
+
+/** The lowest pair and the lowest suited connector a chart plays: the two edges worth knowing by heart. */
+export function edgesOf(chart) {
+  return {
+    pair: PAIRS.filter((h) => chart.hands.has(h)).at(-1),
+    connector: CONNECTORS.filter((h) => chart.hands.has(h)).at(-1),
+  };
 }
 
-// What each wrong answer says about how you are playing.
-function leaksFor(correct) {
-  if (correct.includes('call') && correct.includes('3bet')) return { fold: 'tight' };
-  if (correct[0] === 'fold') return { call: 'loose', '3bet': 'loose' };
-  if (correct[0] === 'call') return { fold: 'tight', '3bet': 'wild' };
-  return { fold: 'tight', call: 'passive' };
+/** Where the chart stops in this hand's family: 'Against MP the suited connectors stop at 76 suited.' */
+export function lineFor(chart, hand) {
+  const who = WHO[chart.id];
+  const key = rowOf(hand);
+  const edges = edgesOf(chart);
+  if (key === 'pairs') {
+    return edges.pair === '22' ? `Against ${who} every pair plays.` : `Against ${who} the pairs stop at ${rankPlural(edges.pair[0])}.`;
+  }
+  // A connector below the last one on the chart is best placed among the connectors.
+  if (isConnector(hand) && CONNECTORS.indexOf(hand) > CONNECTORS.indexOf(edges.connector)) {
+    return `Against ${who} the suited connectors stop at ${describeHand(edges.connector)}.`;
+  }
+  const inside = rowHands(key).filter((h) => chart.hands.has(h));
+  if (!inside.length) return `No ${rowNoun(key, true)} play against ${A_RAISE[chart.id]}.`;
+  return `Against ${who} the ${rowNoun(key, true)} stop at ${describeHand(inside.at(-1))}.`;
+}
+
+// A call that sits on the edge of the chart says so, because the edges are what to memorise.
+function edgeNote(chart, hand) {
+  const edges = edgesOf(chart);
+  if (hand === edges.pair && hand !== '22') return ` ${rankPlural(hand[0])[0].toUpperCase()}${rankPlural(hand[0]).slice(1)} are the smallest pair that calls ${A_RAISE[chart.id]}.`;
+  if (hand === edges.connector) return ` It is the lowest suited connector that calls ${A_RAISE[chart.id]}.`;
+  return '';
 }
 
 /**
- * A raise in front of you and a hand: call, 3-bet or fold by the default chart,
- * then size the 3-bet. `getFilter` names the opener (or 'ALL'), `getPlayers`
- * the table size (or 0 for any).
+ * What the chart says about one hand, and why, in the lesson's words. The drill
+ * feedback, the cheat sheet and "Your misses" all read this.
+ * Returns { plays: ['call'], play: 'Call', why }.
  */
-export function nextCallSpot(getFilter, getPlayers = () => 0) {
+export function explain(chart, hand) {
+  const who = WHO[chart.id];
+  const name = describeHand(hand);
+  const pair = hand.length === 2;
+  const is = pair ? 'are' : 'is';
+  const cat = chart.categoryOf(hand);
+  if (cat === 'value3bet') {
+    return {
+      plays: ['3bet'],
+      play: '3-bet',
+      why: `${name} ${is} strong enough to 3-bet ${A_RAISE[chart.id]} for value. Against ${who} the 3-bets are ${chart.source.value3bet.join(', ')}.`,
+    };
+  }
+  if (cat === 'gap' && chart.optional.has(hand)) {
+    return {
+      plays: ['call', '3bet'],
+      play: 'Call or 3-bet',
+      why: `${name} ${is} ahead of the hands ${who} raises. The book allows both plays: call, or 3-bet for value.`,
+    };
+  }
+  if (cat === 'gap') {
+    return {
+      plays: ['call'],
+      play: 'Call',
+      why: `${name} ${is} ahead of the hands ${who} raises. That is enough to call, and not enough to 3-bet for value.${edgeNote(chart, hand)}`,
+    };
+  }
+  if (cat === 'weaker') {
+    return {
+      plays: ['call'],
+      play: 'Call',
+      why: `${name} ${is} not ahead of the hands ${who} raises. ${pair ? 'You call to flop a set and win a big pot.' : 'It calls to win a big pot when it hits.'}${edgeNote(chart, hand)}`,
+    };
+  }
+  return { plays: ['fold'], play: 'Fold', why: lineFor(chart, hand) };
+}
+
+/** The small pairs each chart calls. The set-mining sums use only these, so they never argue with the chart. */
+export const SMALL_PAIRS = expand(SET_MINING.smallPairs);
+export const setPairs = (chart) => SMALL_PAIRS.filter((hand) => chart.categoryOf(hand));
+
+// Folds are most of the chart, so they are asked a little more than each other answer.
+const WANT = [[null, 4], ['gap', 2.5], ['weaker', 2.5], ['value3bet', 1.5]];
+// A fold is worth asking only when it sits next to a hand that plays.
+const FOLD_W = [0, 1, 0.3];
+const foldWeight = (dist) => FOLD_W[dist] || 0;
+// ...and only when someone might really play it: a pair, two high cards, or
+// suited cards close together. Nobody needs asking about six-five offsuit.
+export function temptingFold(hand) {
+  if (hand.length === 2) return true;
+  const hi = RANKS.indexOf(hand[0]);
+  const lo = RANKS.indexOf(hand[1]);
+  const ten = RANKS.indexOf('T');
+  if (hand[2] === 'o') return lo <= ten || (hi === 0 && lo <= ten + 1);
+  return hi <= 1 || (lo - hi <= 3 && hi <= RANKS.indexOf('5'));
+}
+
+// What each wrong answer says about how you are playing.
+function leaksFor(correct, sim) {
+  if (correct.includes('call') && correct.includes('3bet')) return { fold: 'tight' };
+  if (correct[0] === 'fold') return { call: 'loose', '3bet': 'loose' };
+  if (correct[0] === 'call') return { fold: 'tight', '3bet': 'wild' };
+  // Folding aces is a slip, not a habit of playing too few hands.
+  return { fold: sim ? 'tight' : false, call: 'passive' };
+}
+
+/**
+ * A raise in front of you and a hand: call, 3-bet or fold by the chart.
+ * `getFilter` names the raiser (or 'ALL'). In the chapter's own drill the table
+ * always has six seats and the answer is the play alone. `sim: true` is the
+ * pre-flop simulator's version: any table size, the 3-bet sized, the decision timed.
+ */
+export function nextCallSpot(getFilter, { sim = false } = {}) {
   return (round) => {
-    const filter = getFilter();
-    const size = getPlayers();
-    const open = CHARTS.filter((c) => !size || SEATS_BY_COUNT[size].includes(c.id));
-    const chart = open.find((c) => c.id === filter) || pick(open);
+    const chart = CHARTS.find((c) => c.id === getFilter()) || pick(CHARTS);
     const want = weightedPick(WANT, (w) => w[1])[0];
-    const all = handsIn(chart, want);
-    const fresh = all.filter((hand) => !round.recent.includes(`${chart.id}:${hand}`));
-    const hand = weightedPick(fresh.length ? fresh : all,
-      (x) => edgeWeight(chart.dist.get(x)) * boxWeight(stat(TOPIC, 'hands', `${chart.id}:${x}`)));
-    const cat = chart.categoryOf(hand);
-    const correct = chart.optional.has(hand) ? ['call', '3bet'] : PLAY[cat] || ['fold'];
+    const weigh = want ? edgeWeight : foldWeight;
+    const pool = handsIn(chart, want)
+      .filter((hand) => weigh(chart.dist.get(hand)) > 0 && (want || temptingFold(hand)));
+    const fresh = pool.filter((hand) => !round.recent.includes(`${chart.id}:${hand}`));
+    const hand = weightedPick(fresh.length ? fresh : pool,
+      (x) => weigh(chart.dist.get(x)) * boxWeight(stat(TOPIC, 'hands', `${chart.id}:${x}`)));
+    const verdict = explain(chart, hand);
+    const smallOffChart = SMALL_PAIRS.includes(hand) && !chart.categoryOf(hand);
     const spot = {
       topic: TOPIC,
       bucket: 'hands',
       key: `${chart.id}:${hand}`,
-      title: `Against ${aSeat(chart.id)} raise`,
-      players: size || pick(tablesWith(chart.id)),
+      title: `Against ${A_RAISE[chart.id]}`,
+      players: sim ? pick(tablesWith(chart.id)) : 6,
       hero: { seat: pick(CALLER_SEATS[chart.id]), hand },
-      reads: { [chart.id]: 'unknown' },
       action: [[chart.id, 'raise', 3]],
       options: ['fold', 'call', '3bet'],
-      correct,
-      leaks: leaksFor(correct),
-      why: reason(chart, hand),
+      correct: verdict.plays,
+      leaks: leaksFor(verdict.plays, sim),
+      why: verdict.why,
+      // The one place the chart and the set-mining rule seem to disagree.
+      note: smallOffChart ? SET_MINING.chartFirst : null,
       lens: { chart, hand },
-      quick: true,
     };
-    if (correct.includes('3bet')) spot.size = threeBetSize(spot);
+    if (sim) {
+      spot.quick = true;
+      if (verdict.plays.includes('3bet')) spot.size = threeBetSize(spot);
+    }
     return spot;
   };
 }
 
-const SMALL_PAIRS = ['22', '33', '44', '55'];
-const CALLS = [2, 2.5, 3, 4, 5];
+// ---- Set mining
 
-/** The arithmetic of set mining on its own: what a call needs, and whether it is there. */
-export function nextSetSum() {
-  const call = pick(CALLS);
+const RAISES = [2, 2.5, 3, 4];
+const NO_TIPS = { fold: false, call: false };
+// A wrong fold or call here is a slip in the sum, not a habit with the charts.
+const quiet = (spot) => ({ ...spot, leaks: NO_TIPS });
+
+/** The book's hands and the ones written from its rules, as the set drill deals them. */
+export const SET_HANDS = SET_SPOTS.map((s) => quiet({ ...s, topic: TOPIC, bucket: 'sets', criteria: SET_CRITERIA }));
+
+const between = (lo, hi) => lo + Math.random() * (hi - lo);
+
+// A small pair the chart calls, against a raise of some size from a seat in front.
+function setTable(call) {
+  const chart = pick(CHARTS);
+  return { chart, call, hand: pick(setPairs(chart)), seat: pick(CALLER_SEATS[chart.id]) };
+}
+
+/**
+ * The arithmetic of set mining on its own. Three kinds of sum:
+ *   need    what a call needs: 15 times the call
+ *   even    what one hit must win to break even: 9 times the call
+ *   enough  call or fold, from the two stacks alone. `shape` says who is short:
+ *           'raiser', 'you', or 'deep' when there is enough.
+ * Each is kept under one key (see SUM_KINDS), so "Your misses" can list them.
+ */
+export function nextSetSum(kind = pick(['need', 'even', 'enough', 'enough', 'enough']), shape = pick(['raiser', 'you', 'deep', 'deep'])) {
+  const { chart, call, hand, seat } = setTable(pick(RAISES));
   const need = call * SET_MINING.ruleMultiple;
   const even = call * SET_MINING.breakEvenMultiple;
-  const kind = pick(['deep', 'deep', 'need', 'even']);
-  const opener = pick(['UTG', 'MP']);
-  const enough = Math.random() < 0.5;
-  // Clear of the line either way, so the sum decides it rather than a rounding.
-  const effective = kind !== 'deep' ? 100
-    : enough ? Math.round(need * (1.2 + Math.random())) : Math.round(need * (0.35 + Math.random() * 0.5));
-  const spot = {
-    key: `${kind}:${call}`,
-    title: `A ${bb(call)} call`,
-    hero: { seat: pick(['CO', 'BTN']), hand: pick(SMALL_PAIRS), stack: Math.max(effective, 100) },
-    stacks: { [opener]: effective },
-    reads: { [opener]: 'unknown' },
-    action: [[opener, 'raise', call]],
-    math: { call, effective },
-    quick: true,
+  const base = {
+    topic: TOPIC,
+    bucket: 'sets',
+    players: 6,
+    hero: { seat, hand },
+    action: [[chart.id, 'raise', call]],
+    leaks: NO_TIPS,
   };
-  const choices = (multiples) => multiples.map((m) => ({ id: String(m), label: bb(call * m) }));
-  if (kind === 'deep') {
-    return {
-      ...spot,
-      question: 'Is there enough behind for the 15-to-1 rule?',
-      options: [{ id: 'no', label: 'Not enough' }, { id: 'yes', label: 'Enough' }],
-      correct: [effective >= need ? 'yes' : 'no'],
-      why: `A ${bb(call)} call needs ${bb(need)} to win. The most you can win here is ${bb(effective)}.`,
-    };
-  }
+  const amounts = (multiples) => multiples.map((m) => ({ id: String(m), label: bb(call * m) }));
+
   if (kind === 'need') {
     return {
-      ...spot,
-      question: 'By the 15-to-1 rule, how much must you be able to win?',
-      options: choices([9, 12, 15, 20]),
-      correct: ['15'],
-      why: `15 times the ${bb(call)} call is ${bb(need)}.`,
+      ...base,
+      key: 'sum:need',
+      title: `What a ${bb(call)} call needs`,
+      question: `You call ${bb(call)} to hit a set. How much must there be to win?`,
+      options: amounts([9, 12, 15, 20]),
+      correct: [String(SET_MINING.ruleMultiple)],
+      why: `Call for a set only if there is at least ${SET_MINING.ruleMultiple} times the call to win. ${SET_MINING.ruleMultiple} times ${bb(call)} is ${bb(need)}.`,
+      math: { call, effective: 100 },
     };
   }
+  if (kind === 'even') {
+    return {
+      ...base,
+      key: 'sum:even',
+      title: `Break-even on a ${bb(call)} call`,
+      question: `You call ${bb(call)} to hit a set. What must one hit win, just to break even?`,
+      options: amounts([6, 9, 12, 15]),
+      correct: [String(SET_MINING.breakEvenMultiple)],
+      why: `You flop a set about 1 time in ${SET_MINING.hitOneIn}, which the book rounds up to 1 in 9. So one hit has to pay for ${SET_MINING.breakEvenMultiple} calls: ${bb(even)}. That only breaks even, which is why the rule asks for ${SET_MINING.ruleMultiple} times.`,
+      math: { call, effective: 100 },
+    };
+  }
+
+  // Clear of the line either way, so the sum decides it and not a rounding.
+  const short = Math.round(need * (shape === 'deep' ? between(1.15, 1.8) : between(0.4, 0.85)));
+  const other = Math.max(short + 20, pick([100, 100, 120, 150, 200]));
+  // In a deep hand either player may hold the smaller stack.
+  const youShort = shape === 'you' || (shape === 'deep' && Math.random() < 0.5);
+  const yours = youShort ? short : other;
+  const theirs = youShort ? other : short;
+  const whose = youShort ? 'your own' : "the raiser's";
+  const enough = short >= need;
   return {
-    ...spot,
-    question: 'How much must you win when you hit, just to break even?',
-    options: choices([6, 9, 12, 15]),
-    correct: ['9'],
-    why: `You hit about 1 time in 9, so the win has to cover 9 calls: ${bb(even)}. That is only break-even, which is why the rule asks for 15.`,
+    ...base,
+    key: `sum:enough:${shape}`,
+    title: `A ${bb(call)} call, ${bb(short)} to win`,
+    hero: { seat, hand, stack: yours },
+    stacks: { [chart.id]: theirs },
+    question: 'Call for a set, or fold?',
+    options: ['fold', 'call'],
+    correct: [enough ? 'call' : 'fold'],
+    why: enough
+      ? `A ${bb(call)} call needs ${bb(need)} to win. The smaller stack is ${whose} ${bb(short)}, so it is there. Against a player you know nothing about, call.`
+      : `A ${bb(call)} call needs ${bb(need)} to win. The most you can win is the smaller stack, ${whose} ${bb(short)}. Fold.`,
+    math: { call, effective: short },
+    // Working out which stack counts is the question, so the answer is not printed under the table.
+    hideDepth: true,
   };
 }
+
+/** The sums by kind, as rows for "Your misses". `make()` deals a fresh sum of that kind. */
+export const SUM_KINDS = [
+  { key: 'sum:need', title: 'What a call needs: 15 times the call', why: `Call for a set only if there is at least ${SET_MINING.ruleMultiple} times the call to win.`, make: () => nextSetSum('need') },
+  { key: 'sum:even', title: 'Break-even: 9 times the call', why: `One hit has to pay for ${SET_MINING.breakEvenMultiple} calls just to break even.`, make: () => nextSetSum('even') },
+  { key: 'sum:enough:raiser', title: 'Call or fold: the raiser is short', why: 'The most you can win is the smaller stack. When that is less than 15 times the call, fold.', make: () => nextSetSum('enough', 'raiser') },
+  { key: 'sum:enough:you', title: 'Call or fold: you are short', why: 'The smaller stack can be your own. You can only win what you can match.', make: () => nextSetSum('enough', 'you') },
+  { key: 'sum:enough:deep', title: 'Call or fold: enough to win', why: 'With 15 times the call in the smaller stack, a small pair on the chart calls.', make: () => nextSetSum('enough', 'deep') },
+].map((k) => ({ ...k, topic: TOPIC, bucket: 'sets' }));
+
+/** "Read the table" as dealt: the first lesson's own example is left to the lesson. */
+export const READ_DECK = CALL_SPOTS.filter((s) => !s.walked);
+
+/** Everything "Your misses" can send back for practice, each kept under its own bucket. */
+export const PRACTICE_POOL = [...CALL_SPOTS, ...SET_HANDS, ...SUM_KINDS];

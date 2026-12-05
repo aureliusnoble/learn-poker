@@ -93,9 +93,9 @@ export function rowHands(key) {
   return [...RANKS.slice(top + 1)].map((k) => key[0] + k + key[1]);
 }
 
+/** 'Qs' -> 'Suited queens', 'pairs' -> 'Pairs' */
 export function rowLabel(key) {
-  if (key === 'pairs') return 'Pairs';
-  return `${cap(rankWord(key[0]))} ${key[1] === 's' ? 'suited' : 'offsuit'}`;
+  return cap(rowNoun(key, true));
 }
 
 /** 'Qs' -> 'suited queen' / 'suited queens' */
@@ -108,8 +108,8 @@ export function rowNoun(key, plural = false) {
 // ---- Ranges
 
 /**
- * Everything the app asks of a set of hands: its size, its cut-off in each row
- * of the notes, and how far each hand on the chart sits from its edge.
+ * Everything the app asks of a set of hands: its size, its lowest hand in each
+ * row of the notes, and how far each hand on the chart sits from its edge.
  */
 export function buildRange(tokens) {
   const hands = new Set(tokens.flatMap(expand));
@@ -197,31 +197,69 @@ export function additions(fromId, toId) {
 /** Rows that have at least one hand in some seat: the lines of the notes. */
 export const NOTE_ROWS = ROW_KEYS.filter((key) => POSITIONS.some((p) => p.rows[key].label));
 
-/** The rule for one row at one seat: 'CO opens K9s+.' / 'UTG opens no suited queens.' */
-export function rowRule(seatId, key) {
-  const pos = POS[seatId];
-  const row = pos.rows[key];
-  if (!row.label) return `${pos.id} opens no ${rowNoun(key, true)}.`;
-  if (key !== 'pairs' && row.single) return `${pos.id}'s only ${rowNoun(key)} is ${row.label}.`;
-  return `${pos.id} opens ${row.label}.`;
+// A seat as the start of a sentence, and in the middle of one.
+const AT_SEAT = { UTG: 'Under the gun', MP: 'In middle position', CO: 'In the cutoff', BTN: 'On the button', SB: 'In the small blind' };
+export const atSeat = (seatId, capital = true) => (capital ? AT_SEAT[seatId] : AT_SEAT[seatId][0].toLowerCase() + AT_SEAT[seatId].slice(1));
+
+const COUNT = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+
+/** A hand in words, as it reads mid-sentence: 'K9 suited', 'pocket sixes'. */
+export const handWords = (hand) => {
+  const text = describeHand(hand);
+  return hand.length === 2 ? text[0].toLowerCase() + text.slice(1) : text;
+};
+
+/** What a seat opens in one row, in words with the short form after: 'K9 suited or better (K9s+)'. */
+export function rowRange(seatId, key) {
+  const row = POS[seatId].rows[key];
+  if (!row.label) return null;
+  if (row.single) return handWords(row.lowest);
+  const all = rowHands(key);
+  if (row.lowest === all[all.length - 1]) return key === 'pairs' ? `every pair (${row.label})` : `any ${rowNoun(key)} (${row.label})`;
+  return `${handWords(row.lowest)} or better (${row.label})`;
 }
 
-/** The rule that decides a hand, in a sentence or two. */
+/** The rule for one row at one seat: 'In the cutoff you open K9 suited or better (K9s+).' */
+export function rowRule(seatId, key) {
+  const row = POS[seatId].rows[key];
+  if (!row.label) return `${atSeat(seatId)} you open no ${rowNoun(key, true)}.`;
+  if (row.single) return `${atSeat(seatId)} the only ${rowNoun(key)} you open is ${handWords(row.lowest)}.`;
+  return `${atSeat(seatId)} you open ${rowRange(seatId, key)}.`;
+}
+
+/**
+ * How far a hand sits from the lowest hand of its row at one seat:
+ * 0 is the lowest hand itself, -1 the one above it, 1 the first one below.
+ * null when the seat opens nothing in that row.
+ */
+export function rowGap(seatId, hand) {
+  const key = rowOf(hand);
+  const row = POS[seatId].rows[key];
+  if (!row.lowest) return null;
+  const all = rowHands(key);
+  return all.indexOf(hand) - all.indexOf(row.lowest);
+}
+
+/**
+ * The rule that decides a hand, in a sentence or two:
+ * 'In the cutoff you open K9 suited or better (K9s+). K8 suited is one below the lowest.'
+ */
 export function explain(seatId, hand) {
   const pos = POS[seatId];
   const inside = pos.hands.has(hand);
   const key = rowOf(hand);
   const row = pos.rows[key];
+  const pair = hand.length === 2;
+  const name = describeHand(hand);
 
   let where = '';
+  const gap = rowGap(seatId, hand);
   if (inside) {
-    if (!row.single && hand === row.lowest) where = ` ${hand} is the lowest one.`;
-  } else if (row.label) {
-    const all = rowHands(key);
-    const gap = all.indexOf(hand) - all.indexOf(row.lowest);
-    if (gap > 0) where = ` ${hand} is ${gap === 1 ? 'one rank' : `${gap} ranks`} below the cut-off.`;
+    if (!row.single && gap === 0) where = ` ${name} ${pair ? 'are' : 'is'} the lowest.`;
+  } else if (gap > 0) {
+    where = ` ${name} ${pair ? 'are' : 'is'} ${COUNT[gap]} below ${row.single ? 'it' : 'the lowest'}.`;
   }
 
-  const same = pos.sameAs ? ` SB uses the ${pos.sameAs} range.` : '';
+  const same = pos.sameAs ? ` The small blind uses the ${pos.sameAs === 'CO' ? 'cutoff' : pos.sameAs}'s hands.` : '';
   return { inRange: inside, rule: rowRule(seatId, key) + where + same, rowLabel: row.label };
 }

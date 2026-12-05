@@ -1,63 +1,98 @@
-// Study page: one seat at a time, as a chart, as cut-offs, and as what it adds.
+// Cheat sheet: the rule, then one seat at a time as a chart, as what it adds,
+// and as the lowest hand in each row.
 import { h, fill } from '../dom.js';
 import { shell, segmented, rangeGrid, legend, handTag } from '../components.js';
-import { POS, POSITIONS, LADDER, NOTE_ROWS, OPEN_SIZE_BB, firstSeat, additions, rowLabel, sortHands } from '../ranges.js';
-import { MEMORY_HOOKS } from '../data/preflop-ranges.js';
+import { POS, POSITIONS, LADDER, NOTE_ROWS, OPEN_SIZE_BB, additions, rowLabel, sortHands, atSeat } from '../ranges.js';
+import { HOOKS, SHARE_WORDS } from '../data/preflop-ranges.js';
+import { go } from '../nav.js';
+import { verdictLine } from './model.js';
+import { withRanks, layoutKey } from './parts.js';
 
 let seat = 'UTG';
 
-export function learnOpen(root) {
-  const main = shell(root, { title: 'Opening ranges', back: 'ch-open' });
+export function learnOpen(root, params = {}) {
+  if (POS[params.seat]) seat = params.seat;
+  const main = shell(root, { title: 'Cheat sheet', back: 'ch-open' });
+  let focus = null;
 
   function draw() {
     const pos = POS[seat];
     const src = pos.sameAs || seat;
     const rung = LADDER.indexOf(src);
+    const before = rung > 0 ? POS[LADDER[rung - 1]] : null;
+    // The small blind shares the cutoff's chart, so the two are named together.
+    const here = seat === 'SB' ? 'in the small blind and the cutoff' : src === 'CO' ? 'in the cutoff and the small blind' : atSeat(src, false);
 
-    const grid = rangeGrid({ variant: 'grid--study' });
-    grid.paint((hand) => {
-      const first = firstSeat(hand);
-      return first >= 0 && first <= rung ? `is-l${first}` : '';
-    });
+    // One colour for what this seat adds, one quiet one for what earlier seats open too.
+    const grid = rangeGrid({ variant: 'grid--study grid--tap' });
+    grid.paint((hand) =>
+      `${!pos.hands.has(hand) ? '' : before && before.hands.has(hand) ? 'is-base' : 'is-in'} ${hand === focus ? 'is-focus' : ''}`);
     grid.el.setAttribute('role', 'img');
-    grid.el.setAttribute('aria-label', `${pos.name} opening range`);
+    grid.el.setAttribute('aria-label', `The hands you open ${atSeat(seat, false)}`);
+    grid.el.addEventListener('click', (e) => {
+      const cell = e.target.closest('.cell');
+      if (!cell) return;
+      focus = cell.dataset.hand === focus ? null : cell.dataset.hand;
+      draw();
+    });
 
-    const added = rung > 0 ? additions(LADDER[rung - 1], src) : sortHands(POS[src].hands);
+    const added = before ? additions(LADDER[rung - 1], src) : sortHands(pos.hands);
 
     fill(main,
-      segmented(POSITIONS.map((p) => ({ value: p.id, label: p.id })), seat, (v) => { seat = v; draw(); }, 'Seat'),
-
-      h('section', { class: 'headline' },
-        h('div', null,
-          h('p', { class: 'eyebrow' }, pos.name),
-          h('p', { class: 'headline__figure' }, `${pos.pct.toFixed(1)}%`, h('span', null, ' of hands'))),
-        h('p', { class: 'sizing' }, 'Open by raising to ', h('strong', null, `${OPEN_SIZE_BB}bb`), '. Everything else folds.')),
-
-      pos.sameAs ? h('p', { class: 'note' }, `The small blind opens exactly the ${POS[pos.sameAs].name.toLowerCase()} range.`) : null,
-
-      grid.el,
-      legend(LADDER.slice(0, rung + 1).map((id, i) => ({ cls: `is-l${i}`, label: i === 0 ? `Opens from ${id}` : `Added at ${id}` }))),
+      h('section', { class: 'cheat__block' },
+        h('h2', { class: 'h2' }, 'When nobody has raised before you'),
+        h('dl', { class: 'cheat__rows' },
+          [
+            ['Your play', `Raise to ${OPEN_SIZE_BB}bb, or fold`],
+            ['Never', 'Just call the big blind'],
+            ['The size', `${OPEN_SIZE_BB}bb every time, whatever you hold`],
+            ['Small blind', "The cutoff's hands"],
+          ].map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v))))),
 
       h('section', { class: 'block' },
-        h('h2', { class: 'h2' }, rung > 0 ? `What ${src} adds to ${LADDER[rung - 1]}` : 'The core: these open from every seat'),
-        h('p', { class: 'chips' }, added.map((hand) => handTag(hand))),
-        h('p', { class: 'hint' }, `${added.length} hands`)),
-
-      h('section', { class: 'block' },
-        h('h2', { class: 'h2' }, 'Cut-offs'),
-        h('p', { class: 'hint' }, 'The weakest hand each seat opens in each row. A plus means that hand and everything stronger.'),
-        cutoffTable(src)),
+        h('h2', { class: 'h2' }, 'The hands, seat by seat'),
+        segmented(POSITIONS.map((p) => ({ value: p.id, label: p.id })), seat, (v) => { seat = v; focus = null; draw(); }, 'Seat'),
+        h('div', { class: 'headline' },
+          h('div', null,
+            h('p', { class: 'eyebrow' }, pos.name),
+            h('p', { class: 'headline__figure' }, `${pos.pct.toFixed(1)}%`, h('span', null, ' of hands'))),
+          h('p', { class: 'sizing' }, h('strong', null, SHARE_WORDS[seat]))),
+        pos.sameAs ? h('p', { class: 'note' }, "The small blind uses the cutoff's hands.") : null,
+        withRanks(grid.el),
+        layoutKey(),
+        legend(before
+          ? [{ cls: 'is-in', label: `Added ${here}` }, { cls: 'is-base', label: 'Opened from earlier seats too' }]
+          : [{ cls: 'is-in', label: 'Opened under the gun, and from every later seat' }]),
+        focus
+          ? h('p', { class: 'detail' }, handTag(focus), ` ${verdictLine(seat, focus)}`)
+          : h('p', { class: 'okey' }, 'Tap a hand for its rule.'),
+        h('button', { type: 'button', class: 'btn btn--quiet btn--wide', onclick: () => go('open-drill', { filter: seat }) },
+          'Practise this seat')),
 
       h('section', { class: 'block' },
         h('h2', { class: 'h2' }, 'Ways to remember it'),
-        h('ul', { class: 'hooks' }, MEMORY_HOOKS.map((text) => h('li', null, text)))),
+        h('ul', { class: 'hooks' }, HOOKS.map((k) => h('li', null, k.text)))),
+
+      h('section', { class: 'block' },
+        h('h2', { class: 'h2' }, before ? `Added ${here}` : 'The core: you open these from every seat'),
+        h('p', { class: 'chips' }, added.map((hand) => handTag(hand))),
+        h('p', { class: 'okey' }, before
+          ? `${added.length} hands on top of what you open ${atSeat(LADDER[rung - 1], false)}.`
+          : `${added.length} hands.`)),
+
+      h('section', { class: 'block' },
+        h('h2', { class: 'h2' }, 'Lowest hand by row'),
+        h('p', { class: 'okey' }, 'The lowest hand you open in each row, seat by seat. ',
+          h('strong', null, 's'), ' is suited, ', h('strong', null, 'o'), ' is offsuit. A ', h('strong', null, '+'),
+          ' means that hand and every stronger one in its row.'),
+        lowestTable(src)),
     );
   }
 
   draw();
 }
 
-function cutoffTable(current) {
+function lowestTable(current) {
   return h('div', { class: 'tablewrap' },
     h('table', { class: 'cutoffs' },
       h('thead', null, h('tr', null,
@@ -65,5 +100,8 @@ function cutoffTable(current) {
         LADDER.map((id) => h('th', { scope: 'col', class: id === current ? 'is-current' : '' }, id === 'CO' ? 'CO · SB' : id)))),
       h('tbody', null, NOTE_ROWS.map((key) => h('tr', null,
         h('th', { scope: 'row' }, rowLabel(key)),
-        LADDER.map((id) => h('td', { class: id === current ? 'is-current' : '' }, POS[id].rows[key].label || '–')))))));
+        LADDER.map((id) => {
+          const label = POS[id].rows[key].label;
+          return h('td', { class: `${id === current ? 'is-current' : ''} ${label ? '' : 'is-none'}`.trim() }, label || 'none');
+        }))))));
 }

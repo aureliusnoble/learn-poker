@@ -999,3 +999,66 @@ a.linkbtn { padding: 4px 0; }
 .result .result__link, .page > .result__link { align-self: center; }
 .bar__titles { display: grid; gap: 1px; min-width: 0; }
 .bar__kicker { color: var(--muted); font: 600 0.75rem/1.2 var(--font-display); letter-spacing: 0.09em; text-transform: uppercase; }
+
+/* ---- open */
+
+/* A filter with a word in front of it, so it cannot be mistaken for the seats of the hand. */
+.ofilter { display: flex; align-items: center; gap: 10px; }
+.ofilter__label { flex: none; color: var(--ink-2); font: 600 0.8125rem/1.2 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; }
+.ofilter .seg { flex: 1; min-width: 0; }
+.oswitch { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: -10px 0; color: var(--ink-2); font-size: 0.9375rem; cursor: pointer; }
+.oswitch input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+/* The chart with the rank letters along the top and down the side. */
+.omap { display: grid; grid-template-columns: 0.75rem minmax(0, 1fr); grid-template-rows: 0.75rem auto; gap: 2px; width: 100%; }
+.omap__top { grid-column: 2; display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 2px; }
+.omap__side { grid-row: 2; display: grid; grid-template-rows: repeat(13, minmax(0, 1fr)); gap: 2px; }
+.omap__top span, .omap__side span { display: grid; place-items: center; color: var(--muted); font: 600 0.625rem/1 var(--font-display); }
+.omap .grid { grid-column: 2; grid-row: 2; }
+/* The small chart in drill feedback: the hand ringed, the rest of its row tinted. */
+.olens { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 14px; align-items: center; margin-top: 4px; }
+.olens .omap__top, .olens .omap__side { gap: 1px; }
+.olens .legend { flex-direction: column; gap: 8px; }
+.olens .legend li { align-items: flex-start; }
+.olens .legend__swatch { margin-top: 2px; }
+.is-row { background: var(--base); }
+.legend__swatch.is-ring { background: transparent; box-shadow: inset 0 0 0 2px var(--ink); }
+.olens .grid--mini .cell.is-focus { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 3.5px var(--ink); }
+.okey { color: var(--ink-2); font-size: 0.875rem; }
+.okey strong { color: var(--ink); font-weight: 600; }
+.opts--five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.felt--compact .felt__hand { text-align: center; text-wrap: balance; }
+.cutoffs td.is-none { color: var(--muted); font: 400 0.875rem/1.2 var(--font-body); letter-spacing: 0; }
+
+/* ---- squeeze */
+
+/* The size tool: a word over each row of choices. */
+.calc__row > .calc__label { color: var(--ink-2); font-size: 0.9375rem; }
+
+/* ---- blinds */
+
+/* The price of a call: a row for each seat, a column for each raise size. */
+.pricetab { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.pricetab th, .pricetab td { padding: 8px 4px; border-top: 1px solid var(--line); text-align: right; }
+.pricetab th:first-child { padding-left: 0; text-align: left; }
+.pricetab thead th { border-top: 0; color: var(--muted); font: 600 0.75rem/1.2 var(--font-display); letter-spacing: 0.07em; text-transform: uppercase; }
+.pricetab thead th:not(:first-child) { text-transform: none; letter-spacing: 0.02em; font-size: 0.875rem; color: var(--ink-2); }
+.pricetab tbody th { color: var(--ink-2); font-weight: 400; font-size: 0.9375rem; }
+.pricetab td { width: 3.25rem; font: 600 1.0625rem/1.25 var(--font-display); letter-spacing: 0.02em; }
+
+/* A lesson question with three answers side by side: room for "Raise 2.5bb" on one line. */
+.guide__ask .actions:not(.actions--stack) .btn { padding-inline: 4px; }
+
+/* ---- coldcall */
+
+/* A chart inside this chapter's lessons keeps the colours of its cheat sheet: green calls, blue 3-bets. */
+.frame:has(.bar__back[href="#ch-coldcall"]) .page--guide .grid .cell.is-in { background: var(--c-call); color: #0b0b0b; }
+.frame:has(.bar__back[href="#ch-coldcall"]) .page--guide .grid .cell.is-base { background: var(--accent); color: var(--accent-ink); }
+/* The cheat sheet: the choice of raiser stays in reach while the chart is on screen. */
+.callchart__pick { position: sticky; top: 0; z-index: 3; margin: 0 -4px; padding: 6px 4px; background: var(--bg); }
+.callchart__told > span:last-child { flex: 1 1 14rem; }
+/* The calculator: a slider with a step either side, each a full-size target. */
+.setcalc__ctl { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 10px; }
+.setcalc__ctl input[type="range"] { height: 44px; margin: 0; }
+.setcalc__step { width: 44px; height: 44px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); font: 600 1.375rem/1 var(--font-display); cursor: pointer; }
+.setcalc__tag { color: var(--accent); font-size: 0.8125rem; font-weight: 600; }
+.calc__row.is-small output { color: var(--accent); }

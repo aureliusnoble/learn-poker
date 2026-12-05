@@ -1,110 +1,175 @@
-// Cold-calling and set mining: the lessons, the calculator and the drills.
-import { aSeat } from '../table.js';
+// Calling a raise and set mining: the cheat sheet, the calculator, the three
+// drills and "Your misses".
 import { h, fill } from '../dom.js';
-import { shell, handTag } from '../components.js';
-import { LESSONS, CRITERIA, SET_CRITERIA, EQUITY_EXAMPLE, SET_MINING, CALL_SPOTS, SET_SPOTS, CALL_CHARTS, CHEAT, TRICKS } from '../data/coldcall.js';
-import { cheatSheet, lessonCards, chartStudy, setMath } from '../feedback.js';
-import { spotDrill, deckOf } from '../spotdrill.js';
+import { shell, segmented, rangeGrid, legend, handTag } from '../components.js';
+import { LESSONS, CRITERIA, SET_CRITERIA, EQUITY_EXAMPLE, SET_MINING, CALL_SPOTS, CHEAT, TRICKS } from '../data/coldcall.js';
+import { cheatSheet, lessonCards, setMath } from '../feedback.js';
+import { spotDrill, deckOf, pickSpots } from '../spotdrill.js';
 import { topicProgress } from '../topicprogress.js';
-import { TOPIC, CHARTS, nextCallSpot, nextSetSum } from './model.js';
+import { TOPIC, CHARTS, explain, nextCallSpot, nextSetSum, SET_HANDS, SUM_KINDS, READ_DECK, PRACTICE_POOL } from './model.js';
 
-const study = { id: 'UTG' };
+// The drills' names, as the chapter page lists them (see js/chapters.js).
+const TITLES = { drill: 'Call, 3-bet or fold', spots: 'Read the table', sets: 'Set-mining practice', tool: 'Set-mining calculator' };
+
+const study = { id: 'UTG', hand: null };
 let filter = 'ALL';
 
 function gapBar() {
-  return h('figure', { class: 'gapbar', role: 'img', 'aria-label': "Across the raiser's range from weakest to strongest: fold, then call, then 3-bet" },
-    h('div', { class: 'gapbar__ends' }, h('span', null, 'Weakest hands'), h('span', null, 'Strongest hands')),
+  return h('figure', { class: 'gapbar', role: 'img', 'aria-label': 'Your hands from weakest to strongest: fold, then call, then 3-bet' },
+    h('div', { class: 'gapbar__ends' }, h('span', null, 'Your weakest hands'), h('span', null, 'Your strongest')),
     h('div', { class: 'gapbar__zones' }, h('span', null, 'Fold'), h('span', null, 'Call'), h('span', null, '3-bet')));
+}
+
+/**
+ * The three charts: pick the raiser, see the chart, tap a hand to be told the
+ * play and the reason. The reason is the same sentence the drill gives.
+ */
+function chartBrowser(redraw) {
+  const chart = CHARTS.find((c) => c.id === study.id) || CHARTS[0];
+  const src = chart.source;
+  const grid = rangeGrid({ variant: 'grid--study grid--tap' });
+  grid.paint((hand) => `${chart.classOf(hand)} ${chart.optional.has(hand) ? 'is-optional' : ''} ${hand === study.hand ? 'is-focus' : ''}`);
+  grid.el.setAttribute('role', 'img');
+  grid.el.setAttribute('aria-label', chart.title);
+  grid.el.addEventListener('click', (e) => {
+    const cell = e.target.closest('.cell');
+    if (!cell) return;
+    study.hand = cell.dataset.hand === study.hand ? null : cell.dataset.hand;
+    redraw();
+  });
+  const told = study.hand ? explain(chart, study.hand) : null;
+  return h('section', { class: 'block' },
+    h('h2', { class: 'h2' }, 'The three charts'),
+    h('div', { class: 'callchart__pick' },
+      segmented(CHARTS.map((c) => ({ value: c.id, label: c.name })), chart.id, (id) => { study.id = id; study.hand = null; redraw(); }, 'Who raised')),
+    h('p', { class: 'lede' }, `${chart.title}, you call about ${Math.round(src.callPct)}% of hands.`),
+    grid.el,
+    legend([
+      ...chart.categories.map((c) => ({ cls: c.cls, label: c.label })),
+      { cls: 'is-blank is-optional', label: 'Dotted: call or 3-bet' },
+    ]),
+    told
+      ? h('p', { class: 'detail callchart__told', 'aria-live': 'polite' }, handTag(study.hand), h('span', null, h('strong', null, `${told.play}. `), told.why))
+      : h('p', { class: 'hint' }, 'Tap a hand for the play and the reason.'),
+    h('dl', { class: 'cheat__rows' },
+      [
+        ['3-bet', src.value3bet.join(', ')],
+        ['Call or 3-bet', src.optional3bet.join(', ')],
+        ['Call', src.callLine],
+      ].map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))));
 }
 
 function equityExample() {
   return h('section', { class: 'block' },
-    h('h2', { class: 'h2' }, 'Two hands against a tight UTG range'),
-    h('p', { class: 'hint' }, EQUITY_EXAMPLE.range),
+    h('h2', { class: 'h2' }, 'Two hands against a UTG raise'),
+    h('p', { class: 'hint' }, `The book's example uses a UTG range of ${EQUITY_EXAMPLE.rangePct}% of hands, a little wider than the chart's: ${EQUITY_EXAMPLE.range}.`),
     h('table', { class: 'duel' }, h('tbody', null, EQUITY_EXAMPLE.hands.map((x) => h('tr', null,
       h('th', { scope: 'row' }, handTag(x.hand)),
-      h('td', null, `${x.equity}%`),
+      h('td', null, `Wins ${Math.round(x.equity)}%`),
       h('td', null, `${x.verdict === 'call' ? 'Call' : 'Fold'}. ${x.why}`))))));
 }
 
-const BY_OPENER = {
-  title: 'Against a raise, by who raised',
-  rows: CALL_CHARTS.flatMap((c) => [
-    [`${c.id} raises: 3-bet`, c.value3bet.join(', ')],
-    [`${c.id} raises: call`, c.callLine],
-  ]),
-};
+const SHORTHAND = 'How to read the lists: s is suited, o is offsuit. A plus means "and better": JJ+ is jacks or better. A dash is a run: QQ-44 is queens down to fours.';
 
 export function learnCall(root) {
-  const main = shell(root, { title: 'Cold-calling and set mining', back: 'ch-coldcall' });
+  const main = shell(root, { title: 'Cheat sheet', back: 'ch-coldcall' });
+  const [checks, sets] = CHEAT;
   const draw = () => fill(main,
-    gapBar(),
-    cheatSheet([BY_OPENER, ...CHEAT], TRICKS),
-    h('h2', { class: 'h2' }, 'The charts'),
-    chartStudy(CHARTS, study, draw, {
-      extra: (chart) => h('p', { class: 'hint' },
-        `The gap concept hands are ${chart.source.gapPct}% of hands and have ${chart.source.gapEquity}% equity against the range a conservative ${chart.id} player opens.`),
-    }),
-    h('a', { class: 'btn btn--quiet', href: '#call-tool' }, 'Open the set-mining sums'),
+    h('section', { class: 'block' },
+      h('h2', { class: 'h2' }, 'Against a raise'),
+      gapBar(),
+      h('p', { class: 'hint' }, 'You need a better hand to call a raise than to make one.')),
+    chartBrowser(draw),
+    h('p', { class: 'hint' }, SHORTHAND),
+    cheatSheet([], TRICKS),
+    cheatSheet([checks, sets]),
+    h('p', { class: 'hint' }, SET_MINING.chartFirst),
+    h('a', { class: 'btn btn--quiet', href: '#call-tool' }, TITLES.tool),
     h('details', { class: 'more' }, h('summary', null, 'The reasoning in full'), lessonCards(LESSONS), equityExample()));
   draw();
 }
 
-/** Sliders for the set-mining sum: the call, the money behind, and what the rule says. */
+/** The set-mining sum with the numbers in your hands: the call and the two stacks. */
 export function setTool(root) {
-  const main = shell(root, { title: 'Set-mining sums', back: 'ch-coldcall' });
-  const state = { call: 3, effective: 100 };
-  const out = h('div');
-  const callOut = h('output', { for: 'calc-call' });
-  const stackOut = h('output', { for: 'calc-stack' });
+  const main = shell(root, { title: TITLES.tool, back: 'ch-coldcall' });
+  const state = { call: 3, you: 100, them: 100 };
+  const LIMITS = { call: [2, 12, 0.5], you: [15, 250, 5], them: [15, 250, 5] };
+  const out = h('div', { class: 'block' });
+  const rows = {};
 
-  function verdict() {
-    const { call, effective } = state;
-    if (effective >= call * SET_MINING.ruleMultiple) return 'Deep enough. Now check the opponent: a strong hand often enough, and the type to pay you off.';
-    if (effective >= call * SET_MINING.breakEvenMultiple) return 'Past break-even but short of 15 to 1. Only call against someone very strong who will not fold, like a nit who has 3-bet.';
-    return 'Not enough behind to mine for a set. Fold.';
+  function verdict(call, effective) {
+    if (effective >= call * SET_MINING.ruleMultiple) return 'Deep enough. Now check the opponent: do they often have a strong hand, and will they pay you off?';
+    if (effective >= call * SET_MINING.breakEvenMultiple) return SET_MINING.between;
+    return 'Not enough to win. Fold.';
   }
   function update() {
-    callOut.textContent = `${state.call}bb`;
-    stackOut.textContent = `${state.effective}bb`;
-    fill(out, setMath(state), h('p', { class: 'note' }, verdict()));
+    const effective = Math.min(state.you, state.them);
+    for (const [key, row] of Object.entries(rows)) {
+      row.output.textContent = `${state[key]}bb`;
+      row.input.value = state[key];
+      // The smaller stack is the one that counts.
+      const small = key !== 'call' && state[key] === effective && state.you !== state.them;
+      row.el.classList.toggle('is-small', small);
+      row.tag.hidden = !small;
+    }
+    fill(out,
+      setMath({ call: state.call, effective }),
+      h('p', { class: 'note' }, verdict(state.call, effective)));
   }
-  const slider = (id, label, output, key, min, max, step) => h('div', { class: 'calc__row' },
-    h('label', { for: id }, label, output),
-    h('input', {
-      id, type: 'range', min, max, step, value: state[key],
-      oninput: (e) => { state[key] = Number(e.target.value); update(); },
-    }));
+  function set(key, value) {
+    const [min, max] = LIMITS[key];
+    state[key] = Math.max(min, Math.min(max, value));
+    update();
+  }
+  function control(key, label) {
+    const [min, max, step] = LIMITS[key];
+    const id = `calc-${key}`;
+    const output = h('output', { for: id });
+    const tag = h('span', { class: 'setcalc__tag', hidden: true }, 'The smaller stack: all you can win');
+    const input = h('input', { id, type: 'range', min, max, step, value: state[key], oninput: (e) => set(key, Number(e.target.value)) });
+    const nudge = (by, name) => h('button', { type: 'button', class: 'setcalc__step', 'aria-label': `${label}: ${name}`, onclick: () => set(key, state[key] + by) }, by < 0 ? '−' : '+');
+    const el = h('div', { class: 'calc__row' },
+      h('label', { for: id }, label, output),
+      h('div', { class: 'setcalc__ctl' }, nudge(-step, 'less'), input, nudge(step, 'more')),
+      tag);
+    rows[key] = { el, output, input, tag };
+    return el;
+  }
 
   fill(main,
     h('section', { class: 'block' },
       h('h2', { class: 'h2' }, 'How often a small pair hits'),
       h('div', { class: 'dots', role: 'img', 'aria-label': '2 flops in 17 bring a set or better' },
         Array.from({ length: 17 }, (_, i) => h('i', { class: i === 5 || i === 13 ? 'is-hit' : '' }))),
-      h('p', { class: 'hint' }, `A set or better on ${SET_MINING.flopSetPct}% of flops: about 1 in 8.5, or 2 in every 17.`)),
+      h('p', { class: 'hint' }, `About 1 flop in ${SET_MINING.hitOneIn} brings a set: 2 in every 17.`)),
     h('section', { class: 'calc' },
-      slider('calc-call', 'The call', callOut, 'call', 2, 12, 0.5),
-      slider('calc-stack', 'Effective stack', stackOut, 'effective', 10, 250, 5),
+      control('call', 'The call'),
+      control('you', 'Your stack'),
+      control('them', 'Their stack'),
       out),
     h('section', { class: 'block' },
-      h('h2', { class: 'h2' }, 'Three checks before you call'),
-      h('ul', { class: 'lesson__points' }, SET_CRITERIA.map((c) => h('li', null, h('strong', null, c.name), `. ${c.text}`)))),
-    h('p', { class: 'hint' }, 'The effective stack is the smaller of your stack and theirs. It is the most you can win from them.'),
-    h('a', { class: 'btn btn--primary', href: '#call-sets' }, 'Practise it'));
+      h('h2', { class: 'h2' }, 'Three checks, in order'),
+      h('ul', { class: 'lesson__points' }, SET_CRITERIA.map((c) => h('li', null, h('strong', null, c.name), `. ${c.ask}`))),
+      h('p', { class: 'hint' }, SET_MINING.chartFirst)),
+    h('a', { class: 'btn btn--primary', href: '#call-sets' }, `Practise: ${TITLES.sets}`),
+    h('a', { class: 'linkbtn', href: '#learn-call-setmine' }, 'Back to the lesson: Set mining'));
   update();
 }
 
-export function callDrill(root) {
+/** The three charts, hand by hand. `params.filter` opens it on one raiser. */
+export function callDrill(root, params = {}) {
+  if (CHARTS.some((c) => c.id === params.filter)) filter = params.filter;
   return spotDrill(root, {
-    title: 'Call, 3-bet or fold',
+    title: TITLES.drill,
     log: 'coldcall/drill',
     back: 'ch-coldcall',
     topic: TOPIC,
     bucket: 'hands',
     total: 20,
+    banner: 'A player you know nothing about raises to 3bb. Everyone has 100bb.',
     next: nextCallSpot(() => filter),
     filter: {
-      label: 'Opener',
+      label: 'Who raised',
       options: [{ value: 'ALL', label: 'All' }, ...CHARTS.map((c) => ({ value: c.id, label: `vs ${c.id}` }))],
       get: () => filter,
       set: (v) => { filter = v; },
@@ -112,54 +177,92 @@ export function callDrill(root) {
   });
 }
 
-export function callSpots(root) {
+// The spots named by "Your misses", or null when it named none of ours.
+function missed(pool, only) {
+  if (!only || !only.length) return null;
+  const some = pickSpots(pool, only);
+  return some.length < pool.length ? some : null;
+}
+
+// Deals a deck in which some entries are sums to be made fresh each time.
+const dealer = (deck, bucket) => {
+  const deal = deckOf(deck, TOPIC, bucket);
+  return (round) => {
+    const s = deal(round);
+    return s.make ? s.make() : s;
+  };
+};
+
+/**
+ * Whole hands where the other players decide it. `params.only` deals just the
+ * spots named, for "Your misses": those may be set-mining hands and sums too,
+ * each recorded where it belongs.
+ */
+export function callSpots(root, params = {}) {
+  const only = missed(PRACTICE_POOL, params.only);
+  const deck = only || READ_DECK;
   return spotDrill(root, {
-    title: 'Read the table',
-    log: 'coldcall/spots',
+    title: TITLES.spots,
+    log: (spot) => [spot.bucket === 'sets' ? 'coldcall/sets' : 'coldcall/spots'],
     back: 'ch-coldcall',
     topic: TOPIC,
     bucket: 'spots',
-    total: CALL_SPOTS.length,
-    next: deckOf(CALL_SPOTS, TOPIC, 'spots'),
+    total: Math.min(12, deck.length),
+    banner: only ? `Only the ${only.length === 1 ? 'one' : only.length} you missed.` : null,
+    next: dealer(deck, 'spots'),
     criteria: CRITERIA,
   });
 }
 
-export function setDrill(root) {
-  const book = deckOf(SET_SPOTS, TOPIC, 'sets');
+// A round of twelve: five sums, each just before a hand that needs it, and all seven hands.
+export const SET_ROUND = 'shsshhshhshh';
+const SUM_ORDER = [['need'], ['enough', 'raiser'], ['even'], ['enough', 'you'], ['enough', 'deep']];
+
+/** The 15-times rule as sums, then whole hands. `params.only` deals just the ones named. */
+export function setDrill(root, params = {}) {
+  const only = missed([...SET_HANDS, ...SUM_KINDS], params.only);
+  const hands = dealer(only || SET_HANDS, 'sets');
   let turn = 0;
   return spotDrill(root, {
-    title: 'Set mining',
+    title: TITLES.sets,
     log: 'coldcall/sets',
     back: 'ch-coldcall',
     topic: TOPIC,
     bucket: 'sets',
-    total: 10,
+    total: only ? only.length : SET_ROUND.length,
     depth: true,
     criteria: SET_CRITERIA,
-    // Two sums, then a full hand from the book, so the arithmetic is warm when the judgement comes.
-    next: (round) => ((turn++ % 3 === 2) ? book(round) : nextSetSum()),
+    banner: only ? `Only the ${only.length === 1 ? 'one' : only.length} you missed.` : null,
+    next: (round) => {
+      // A new round starts the pattern again.
+      if (round.i === 0 && !round.retrying) turn = 0;
+      const at = turn++;
+      if (only || SET_ROUND[at % SET_ROUND.length] === 'h') return hands(round);
+      const sumsSoFar = [...SET_ROUND.slice(0, at % SET_ROUND.length)].filter((c) => c === 's').length;
+      return nextSetSum(...SUM_ORDER[sumsSoFar % SUM_ORDER.length]);
+    },
   });
 }
 
 export function progressCall(root) {
   topicProgress(root, {
-    title: 'Progress',
     back: 'ch-coldcall',
     topic: TOPIC,
-    name: 'cold-calling and set mining',
+    name: 'calling a raise',
     buckets: ['hands', 'spots', 'sets'],
+    practice: { route: 'call-spots' },
     charts: {
       list: CHARTS,
       bucket: 'hands',
       describe: (chart, hand) => {
-        const cat = chart.category(chart.categoryOf(hand));
-        return cat ? `${cat.label} against ${aSeat(chart.id)} open.` : `Fold against ${aSeat(chart.id)} open.`;
+        const told = explain(chart, hand);
+        return `${told.play}. ${told.why}`;
       },
     },
     decks: [
-      { label: 'Read the table', bucket: 'spots', spots: CALL_SPOTS },
-      { label: 'Set-mining hands', bucket: 'sets', spots: SET_SPOTS },
+      { label: TITLES.spots, bucket: 'spots', spots: CALL_SPOTS },
+      { label: 'Set-mining hands', bucket: 'sets', spots: SET_HANDS },
+      { label: 'Set-mining sums', bucket: 'sets', spots: SUM_KINDS },
     ],
   });
 }
