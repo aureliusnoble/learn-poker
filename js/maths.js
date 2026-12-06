@@ -587,12 +587,14 @@ const READ_TITLE = { pays: '. He pays you off', quits: '. He gives up' };
 const callTitle = (item) => `${drawName(item.hand)}. He bets ${BETS[item.bet].name}${item.callers ? ', one caller' : ''}${READ_TITLE[item.read] || ''}`;
 
 /** The last line of the feedback: the comparison, and what the read adds to it. */
-function verdictOf(item) {
+function verdictOf(item, read = null) {
   const good = item.play === 'call';
+  // What you saw of him, so the feedback still says it once the question is gone.
+  const seen = read ? `He ${read.text.split(':')[0].toLowerCase()}, so he` : 'He';
   const than = `${item.chance}% is ${good ? 'greater' : 'less'} than ${item.price}%`;
   if (good) return `${than}: call.${item.read ? ' The price alone is enough, however he plays.' : ''}`;
-  if (item.read === 'pays') return `${than}, but only a little, and he pays you off when you hit: call.`;
-  if (item.read === 'quits') return `${than}, and he stops paying when you hit: fold.`;
+  if (item.read === 'pays') return `${than}, but only a little. ${seen} pays you off when you hit: call.`;
+  if (item.read === 'quits') return `${than}. ${seen} stops paying when you hit: fold.`;
   return `${than}: fold on the price alone.`;
 }
 
@@ -626,7 +628,7 @@ export function callSpot(key) {
     why: [
       `Price: the pot is ${halves(potBets)} of his bets${item.callers ? ', a caller' : ''}, add two. One in ${halves(parts)}: ${item.price}%.`,
       glue(`Chance: ${name[0].toLowerCase()}${name.slice(1)}, ${d.outs} outs × 2 = ${item.chance}%.`),
-      verdictOf(item),
+      verdictOf(item, read),
     ],
     sum: {
       hand: item.hand, kind: item.hand, dirty: false, outs: d.outs, cards: d.cards, dropped: d.dropped,
