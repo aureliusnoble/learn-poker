@@ -186,7 +186,13 @@ const DEFS = [
     id: 'maths',
     title: 'Poker maths',
     blurb: 'The sums for one decision after the flop: call or fold when you still need a card.',
-    sheet: { route: 'm-learn', text: 'The three steps, four prices, four draws, the rule of 2 and 4, the book\'s chart' },
+    sheet: { route: 'm-learn', text: 'The price in his bets, four draws, the rule of 2 and 4, the book\'s chart' },
+    inOrder: true,
+    // The first four lessons and their drills are enough to make the decision; the rest sharpens it.
+    parts: [
+      { title: 'The base', hint: 'Work down the list. After these eight steps you can make the decision.', steps: 8 },
+      { title: 'Sharpen it', hint: 'Two things that can change the answer: dirty outs, and what he pays you later.', steps: 5 },
+    ],
     path: [
       { lesson: 'm-price' },
       { drill: 'm-price' },
@@ -206,7 +212,7 @@ const DEFS = [
       { route: 'm-price', log: 'maths/price', title: 'Name the price', text: 'The pot and his bet: what does your call cost?' },
       { route: 'm-outs', log: 'maths/outs', title: 'Count the outs', text: 'Your two cards and the flop: how many cards make your hand?' },
       { route: 'm-chance', log: 'maths/chance', title: 'Your chance', text: 'A draw, the street, all-in or not: outs times 2 or 4' },
-      { route: 'm-call', log: 'maths/call', title: 'Call or fold', text: 'Price, chance, compare: the whole decision' },
+      { route: 'm-call', log: 'maths/call', title: 'Call or fold', text: 'The price against your chance: the whole decision' },
     ],
     progress: 'm-progress',
   },
@@ -300,7 +306,20 @@ export function stepState(step) {
  * and its recent score over all its drills (null before any answer).
  */
 export function chapterState(chapter) {
-  const steps = pathOf(chapter).map((step) => ({ step, state: stepState(step) }));
+  // In a chapter marked `inOrder`, a drill is not done, and not counted as played, while a lesson
+  // before it on the path is unread: a round on one filter also fills the mixed drill's history,
+  // and that must not tick (or open for practice) a step whose lesson has not been taught.
+  // `early` marks such a step. (The pre-flop chapters are not marked: there the rule would take
+  // away ticks from a learner who played their drills before reading every lesson.)
+  let unread = false;
+  const steps = pathOf(chapter).map((step) => {
+    const state = stepState(step);
+    if (step.kind === 'lesson') {
+      if (!state.done) unread = true;
+      return { step, state };
+    }
+    return { step, state: unread && chapter.inOrder ? { ...state, done: false, ticked: false, early: true } : state };
+  });
   const open = steps.find((s) => !s.state.done);
   const lessons = chapter.lessons.filter(lessonDone).length;
   const played = chapter.drills.map((d) => recent(logOf(d.log))).filter((r) => r.n > 0);
@@ -379,7 +398,8 @@ export const stepLink = (step, lead = 'Next') => ({
 export function stepAfter(chapter, step) {
   const path = pathOf(chapter);
   const at = step ? path.findIndex((s) => sameStep(s, step)) : -1;
-  const open = (s) => !stepState(s).done;
+  const state = new Map(chapterState(chapter).steps.map((s) => [s.step, s.state]));
+  const open = (s) => !state.get(s).done;
   const later = path.slice(at + 1).find(open) || path.slice(0, Math.max(at, 0)).find(open);
   if (later) return stepLink(later);
   const after = CHAPTERS[chapter.number]; // numbers start at 1, so this is the one after

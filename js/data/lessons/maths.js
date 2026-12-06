@@ -4,14 +4,14 @@
 //   m-price     the price of a call                     -> Name the price
 //   m-outs      outs, and the four draws by heart        -> Count the outs (clean draws)
 //   m-rule      the rule of 2 and 4                      -> Your chance
-//   m-call      price, chance, compare                   -> Call or fold (on the price alone)
+//   m-call      price against chance                     -> Call or fold (on the price alone)
 //   m-dirty     outs that help him more                  -> Count the outs (dirty outs)
 //   m-implied   when a bad price is still a call         -> Call or fold (implied odds)
 // The first four are the base: after them the decision can be made. The hands
 // and the numbers are the book's and are read from the data, so a lesson
 // cannot disagree with the drills or the cheat sheet. Every table here is a
 // post-flop spot (see "AFTER THE FLOP" in js/table.js); amounts are plain chips.
-import { PRICES, DRAWS, RULE_ROWS, RULE_LOOSE_FROM, STEPS, IMPLIED, BOOK_HANDS, BOOK_PRICES, BOOK_CALLS, POCKET_ACES, CHART } from '../maths.js';
+import { PRICES, PRICE_TRICK, DRAWS, RULE_ROWS, RULE_LOOSE_FROM, IMPLIED, IMPLIED_ENOUGH, READS, BOOK_HANDS, BOOK_PRICES, BOOK_CALLS, CHART } from '../maths.js';
 
 const bookPrice = (id) => BOOK_PRICES.find((p) => p.id === id);
 /** A pot and a bet, with no cards: the picture of a price. */
@@ -43,34 +43,24 @@ const GUTSHOT = [['9d', '8s'], ['Qc', 'Jh', '2d']];
 const OPEN_ENDED = [['Td', '9s'], ['Jc', '8h', '2d']];
 const DIRTY_OVERCARDS = [['Kd', 'Qs'], ['9h', '6h', '2c']];
 
-const PAYS = { text: 'Calls a lot: pays you off when you hit', tag: 'Station' };
-const BETS_ON = { text: 'Raises a lot: keeps betting when you hit' };
-const SHUTS = { text: 'Shuts down when you hit: no more money goes in' };
+// How he plays, in the words the drill uses: what you can see him do, not what it means.
+const [CALLS_A_LOT, BETS_A_LOT] = READS.pays;
+const [GIVES_UP] = READS.quits;
 
 export default [
   {
     id: 'm-price',
     chapter: 'maths',
     title: 'The price of a call',
-    blurb: 'What a call costs you, as a share of the pot.',
+    blurb: 'What a call costs you, as a share of the pot, and a quick way to count it.',
     practice: { route: 'm-price', label: 'Name the price' },
     steps: [
       {
         spot: priced('quick'),
         head: 'He bets. Call or fold?',
         text: [
-          `The cards are out and the pot holds ${QUICK.pot}. He bets his last ${QUICK.bet}. You can call ${QUICK.bet} or fold.`,
-          'To decide you need two numbers: what the call costs you, and how often you will win. Both are percentages.',
-        ],
-      },
-      {
-        table: false,
-        head: 'A chance is a percentage',
-        text: 'A chance says how often a thing happens in 100 tries. A 60% chance of rain means rain on 60 days out of 100. The book works one out for pocket aces.',
-        rows: [
-          ['Your first card is an ace', '4 in 52'],
-          ['Your second is an ace too', '3 in 51'],
-          ['Pocket aces', `${POCKET_ACES.sum} = ${POCKET_ACES.pct}%`],
+          `The pot holds ${QUICK.pot}. He bets his last ${QUICK.bet}. You can call ${QUICK.bet} or fold.`,
+          'You need two numbers: what the call costs, and your chance of winning. Both are percentages: a 25% chance comes in 25 times in 100.',
         ],
       },
       {
@@ -83,77 +73,79 @@ export default [
             50: 'That is 10 ÷ 20. Your own call goes into the pot too.',
           }),
           correct: '33',
-          why: '10 ÷ 30 = 33%. You pay a third of the pot, so the call is right if you win at least a third of the time.',
+          why: '10 ÷ 30 = 33%. You pay a third of the pot, so the call is right if you win more than a third of the time.',
         },
       },
       {
         head: 'The price',
         text: 'That share is the **price** of the call. A low price is a cheap call.',
-        callout: { kind: 'term', title: 'The price', text: 'Your call ÷ the pot after you call. The book calls it pot odds. It is the sum you met in chapter 7 for a blind\'s call.' },
+        callout: { kind: 'tip', title: 'Pot odds, from chapter 7', text: 'Your call ÷ the pot after you call. It is the sum you did for a blind\'s call in chapter 7, where the book calls it pot odds.' },
+      },
+      {
+        head: 'Count in his bets',
+        text: 'There is a quicker way than dividing. The pot of 10 is one of his bets. His bet and your call are two more. Three in all, and you pay one of them: one in 3.',
+        callout: { kind: 'rule', title: 'The price, quickly', text: PRICE_TRICK },
       },
       {
         spot: priced('hand1'),
         head: 'A bigger pot',
-        text: 'A new hand. The pot is 200 and he bets 100. After you call it holds 200 + 100 + 100.',
+        text: 'A new hand. The pot is 200 and he bets 100: the pot is two of his bets.',
         ask: {
           q: 'What is the price of your call?',
           options: pcts([25, 33, 50], {
-            33: 'That is 100 ÷ 300: his bet is counted, but your call is not.',
-            50: 'That is 100 ÷ 200. Add his bet and your call to the pot first.',
+            33: 'That is one in 3. The pot is two of his bets: add two and you have four.',
+            50: 'That is one in 2. His bet and your call go into the pot as well: add two.',
           }),
           correct: '25',
-          why: '100 ÷ 400 = 25%. The pot you divide by is everything that will be there once you have called.',
+          why: 'Two bets, add two: one in 4, 25%. The long way: 100 ÷ 400, the pot once you have called.',
         },
       },
       {
         spot: priced('hand2'),
         head: 'A caller in front',
-        text: 'The pot is 50. He bets 25, and another player calls before it is your turn. That call is in the pot as well.',
+        text: 'The pot is 50. He bets 25, and another player calls before it is your turn. That call is one more bet in the pot.',
         ask: {
           q: 'What is the price of your call?',
           options: pcts([20, 25, 33], {
-            25: 'That is 25 ÷ 100. It leaves out the 25 the other player called.',
-            33: 'That is 25 ÷ 75. Count his bet, the other call and your own.',
+            25: 'That is one in 4. It leaves out the 25 the other player called.',
+            33: 'That is one in 3. Count the pot (two bets), the caller, and add two.',
           }),
           correct: '20',
-          why: '25 ÷ 125 = 20%. The pot after you call: 50, his 25, the caller\'s 25 and your 25. A caller in front makes your price better.',
+          why: 'Two bets, the caller, and two more: one in 5, 20%. The long way: 25 ÷ 125. A caller in front makes your price better.',
         },
       },
       {
         spot: priced('hand3'),
         head: 'A small bet',
-        text: 'The pot is 50 and he bets only 10.',
+        text: 'The pot is 50 and he bets only 10: the pot is five of his bets.',
         ask: {
           q: 'What is the price of your call?',
           options: pcts([14, 17, 20], {
-            17: 'That is 10 ÷ 60: your own call is missing.',
-            20: 'That is 10 ÷ 50. Add his bet and your call to the pot.',
+            17: 'That is one in 6: your own call is missing. Add two, not one.',
+            20: 'That is one in 5: the pot alone. Add his bet and your call.',
           }),
           correct: '14',
-          why: '10 ÷ 70 = 14%. A small bet into a big pot is a low price.',
+          why: 'Five bets, add two: one in 7, 14%. A small bet into a big pot is a low price.',
         },
       },
       {
         table: false,
-        head: 'Four prices to know by heart',
-        text: [
-          'At the table there is no time for long division. Most bets are close to one of four sizes, so learn the four prices.',
-          'The book gives the sum. These four are worked from it.',
-        ],
-        rows: PRICES.map((p) => [`He bets ${p.bet}`, pct(p.pct)]),
+        head: 'Four sizes to know',
+        text: 'Most bets are close to one of four sizes. Each is the same count, done once. Two-thirds of the pot comes to one in 3½: learn that one as 29%.',
+        rows: PRICES.map((p) => [`He bets ${p.bet}`, `1 in ${p.parts}: ${pct(p.pct)}`]),
       },
       {
-        spot: bet(60, 30),
-        head: 'Half the pot',
-        text: 'The pot is 60 and he bets 30: half the pot.',
+        spot: bet(80, 20),
+        head: 'A quarter of the pot',
+        text: 'The pot is 80 and he bets 20: a quarter of the pot.',
         ask: {
           q: 'What is the price of your call?',
-          options: pcts([17, 25, 33], {
-            17: 'That is the price of a quarter of the pot: 15 into 60.',
-            33: 'That is the price of a bet the size of the pot: 60 into 60.',
+          options: pcts([17, 20, 25], {
+            20: 'That is one in 5. The pot is four of his bets: add two.',
+            25: 'That is the price of half the pot: 40 into 80.',
           }),
-          correct: String(PRICE.half.pct),
-          why: `30 ÷ 120 = ${PRICE.half.pct}%. Half the pot is always ${PRICE.half.pct}%, whatever the amounts.`,
+          correct: String(PRICE.quarter.pct),
+          why: `Four bets, add two: one in 6, ${PRICE.quarter.pct}%. A quarter of the pot is always ${PRICE.quarter.pct}%, whatever the amounts.`,
         },
       },
       {
@@ -167,7 +159,7 @@ export default [
             33: 'That is the price of a bet the size of the pot: 60 into 60.',
           }),
           correct: String(PRICE.twothirds.pct),
-          why: `40 is two-thirds of 60, and two-thirds of the pot is always ${PRICE.twothirds.pct}%. The sum: 40 ÷ 140.`,
+          why: `40 is two-thirds of 60: one in 3½, which is ${PRICE.twothirds.pct}%. The long way: 40 ÷ 140.`,
         },
       },
     ],
@@ -187,8 +179,8 @@ export default [
       },
       {
         head: 'Outs',
-        text: 'A queen or a jack on the turn would give you a pair. Each card that would make your hand is an **out**.',
-        callout: { kind: 'term', title: 'Out and draw', text: 'An out is a card still to come that makes your hand. A hand that is waiting for one is a draw.' },
+        text: 'A queen or a jack on the turn would give you a pair. Each card that makes the hand you are drawing to is an **out**.',
+        callout: { kind: 'term', title: 'Out and draw', text: 'An out is a card still to come that makes your draw. A hand that is waiting for one is a draw.' },
       },
       {
         head: 'Count them',
@@ -200,7 +192,7 @@ export default [
             8: 'You hold one queen and one jack yourself. Three of each are left.',
           }),
           correct: String(DRAW.over.outs),
-          why: 'Three queens and three jacks: 6 outs. Both your cards are higher than every card on the flop, so this draw is called two overcards.',
+          why: 'Three queens and three jacks: 6 outs. This draw is called two overcards. It counts only when a pair would be the best hand.',
         },
       },
       {
@@ -246,7 +238,6 @@ export default [
       {
         spot: hand(...OPEN_ENDED),
         head: 'Name the draw',
-        text: 'A new hand. You hold ten-nine and the flop is jack, eight, two.',
         ask: {
           q: 'Which draw is it, and how many outs?',
           options: [
@@ -271,10 +262,10 @@ export default [
         spot: hand(...FLUSH_DRAW, { pot: 60, bet: 30 }),
         head: 'From outs to a chance',
         text: 'You have a flush draw: 9 outs. He bets 30. How often will the turn be a heart? You do not have to work it out exactly.',
-        callout: { kind: 'rule', title: 'Outs × 2', text: 'With one card to come, your outs × 2 is your chance of hitting, as a percentage.' },
+        callout: { kind: 'rule', title: 'Outs × 2', text: 'Your outs × 2 is your chance of hitting on the next card, as a percentage. The book calls your chance equity.' },
       },
       {
-        head: 'One card to come',
+        head: 'The next card',
         ask: {
           q: 'What is your chance of hitting on the turn?',
           options: pcts([9, 18, 36], {
@@ -369,32 +360,32 @@ export default [
   {
     id: 'm-call',
     chapter: 'maths',
-    title: 'Call or fold',
-    blurb: 'Price, chance, compare: the decision in three steps.',
+    title: 'Price against chance',
+    blurb: 'Two numbers and one comparison: the whole decision.',
     practice: { route: 'm-call', label: 'Call or fold', params: { filter: 'price' } },
     steps: [
       {
         spot: book('callOrFold', { pot: SMALL.pot, bet: SMALL.bet }),
-        head: 'Three steps',
-        text: `You hold ace-ten of clubs, and the flop has two clubs and a king. He bets ${SMALL.bet} into ${SMALL.pot}. Three steps decide it.`,
-        rows: STEPS,
+        head: 'Two numbers, one comparison',
+        text: `You hold ace-ten of clubs. He bets ${SMALL.bet} into ${SMALL.pot}. Two numbers and one comparison decide it.`,
+        rows: [['First', 'The price'], ['Then', 'Your chance'], ['Last', 'Compare them']],
       },
       {
-        head: 'Step 1: the price',
+        head: 'First: the price',
         text: `The pot is ${SMALL.pot} and he bets ${SMALL.bet}.`,
         ask: {
           q: 'What is the price of your call?',
           options: pcts([14, 17, 20], {
-            17: 'That is 10 ÷ 60: your own call is missing.',
-            20: 'That is 10 ÷ 50. Add his bet and your call to the pot.',
+            17: 'That is one in 6: your own call is missing. Add two.',
+            20: 'That is one in 5: the pot alone. Add his bet and your call.',
           }),
           correct: String(SMALL.price),
-          why: `10 ÷ 70 = ${SMALL.price}%.`,
+          why: `The pot is five of his bets, add two: one in 7, ${SMALL.price}%.`,
         },
       },
       {
         spot: book('callOrFold', { pot: SMALL.pot, bet: SMALL.bet, lines: [BOOK_HANDS.callOrFold.given] }),
-        head: 'Step 2: your outs',
+        head: 'Then: your outs',
         text: 'Any club makes your flush. And say he has a pair of kings: then an ace gives you the better pair.',
         ask: {
           q: 'How many outs do you have?',
@@ -407,7 +398,7 @@ export default [
         },
       },
       {
-        head: 'Step 2: your chance',
+        head: 'Then: your chance',
         text: 'It is the flop, and he is not all-in.',
         ask: {
           q: 'What is your chance of hitting?',
@@ -420,7 +411,7 @@ export default [
         },
       },
       {
-        head: 'Step 3: compare',
+        head: 'Last: compare',
         text: `The price is ${SMALL.price}%. Your chance is ${SMALL.chance}%.`,
         ask: {
           q: 'What is the play?',
@@ -438,7 +429,7 @@ export default [
       {
         spot: book('callOrFold', { pot: BIG.pot, bet: BIG.bet, lines: [BOOK_HANDS.callOrFold.given] }),
         head: 'The same hand, a bigger bet',
-        text: `Now he bets ${BIG.bet} into ${BIG.pot}. After you call, the pot holds 130.`,
+        text: `Now he bets ${BIG.bet} into ${BIG.pot}: more than two-thirds of the pot, less than the whole pot.`,
         ask: {
           q: 'What is the price of your call?',
           options: pcts([25, 31, 44], {
@@ -446,7 +437,7 @@ export default [
             44: 'That is 40 ÷ 90: your own call is missing.',
           }),
           correct: String(BIG.price),
-          why: `40 ÷ 130 = ${BIG.price}%. Your chance has not changed: it is still ${BIG.chance}%.`,
+          why: `Between two-thirds of the pot (29%) and the whole pot (33%). In full: 40 ÷ 130 = ${BIG.price}%. Your chance is still ${BIG.chance}%.`,
         },
       },
       {
@@ -456,21 +447,20 @@ export default [
           q: 'On the price alone, what is the play?',
           options: callOrFold(BIG.bet, { call: 'You pay 31 parts in 100 of the pot and hit only 24 times in 100.' }),
           correct: 'fold',
-          why: `${BIG.chance}% is less than ${BIG.price}%: on the price alone, fold. The same cards with a bigger bet give a different answer.`,
+          why: `${BIG.chance}% is less than ${BIG.price}%: fold. The same cards, a bigger bet, a different answer.`,
         },
         play: 'Fold',
       },
       {
         spot: hand(...OPEN_ENDED, { pot: 80, bet: 10 }),
-        head: 'All three steps',
-        text: 'A new hand. You have an open-ended straight draw, and he bets 10 into 80.',
+        head: 'The whole decision',
+        text: 'A new hand: an open-ended straight draw. He bets 10 into 80.',
         ask: {
           q: 'On the price alone, what is the play?',
-          options: callOrFold(10, { fold: 'The price is 10 ÷ 100 = 10%. Your chance is 8 outs × 2 = 16%.' }),
+          options: callOrFold(10, { fold: 'The pot is eight of his bets: one in 10, 10%. Your chance is 8 × 2 = 16%.' }),
           correct: 'call',
-          why: 'Price: 10 ÷ 100 = 10%. Chance: 8 × 2 = 16%. Call. You can now make the decision. The next two lessons sharpen it.',
+          why: 'Price: eight bets, add two, one in 10: 10%. Chance: 8 × 2 = 16%. Call. You can now make the decision.',
         },
-        play: 'Call 10',
       },
     ],
   },
@@ -485,8 +475,8 @@ export default [
         spot: book('dirtyStraight'),
         head: 'One more check',
         text: [
-          'Same: you count your outs. Plus one check: could the card help him more than you?',
-          'You hold king-queen and the flop is jack, ten, two. Open-ended: an ace or a nine makes your straight.',
+          'Same: you count your outs. Plus one check: an out counts only if you expect to win with it.',
+          'King-queen on jack, ten, two. Take the straight draw alone, as the book does: an ace or a nine makes it.',
         ],
       },
       {
@@ -525,9 +515,9 @@ export default [
         text: 'The book adds one thing. If he is likely to hold an ace (ace-queen, ace-jack, ace-ten), some of your aces are in his hand and not in the pack. Count fewer of them.',
       },
       {
-        spot: book('twoDraws'),
+        spot: book('twoDraws', { lines: [BOOK_HANDS.twoDraws.given] }),
         head: 'Two draws at once',
-        text: 'You hold ace-ten. A king makes your straight (a gutshot: 4 outs) and an ace gives you a pair of aces (3 more). The flop has two clubs.',
+        text: 'You hold ace-ten, and say he has a pair of queens. A king makes your straight (a gutshot: 4 outs) and an ace the better pair (3 more). The flop has two clubs.',
         ask: {
           q: 'How many outs do you count?',
           options: counts([5, 6, 7], {
@@ -580,7 +570,7 @@ export default [
         head: 'One more thing to weigh',
         text: [
           'Same: price, chance, compare. Plus one thing: what happens after you hit.',
-          `This is the fold from lesson 4. He bets ${BIG.bet} into ${BIG.pot}: the price is ${BIG.price}% and your chance is ${BIG.chance}%.`,
+          `This is the fold from Price against chance. He bets ${BIG.bet} into ${BIG.pot}: the price is ${BIG.price}% and your chance is ${BIG.chance}%.`,
         ],
       },
       {
@@ -589,33 +579,33 @@ export default [
         callout: { kind: 'term', title: 'Implied odds', text: 'What you expect to win on later rounds of betting when you hit. You met the idea in chapter 4: a set mine is a call for implied odds.' },
       },
       {
-        spot: book('callOrFold', { pot: BIG.pot, bet: BIG.bet, lines: [BOOK_HANDS.callOrFold.given], read: PAYS }),
-        head: 'He pays you off',
-        text: `The same hand: price ${BIG.price}%, chance ${BIG.chance}%. This player hates to fold.`,
+        spot: book('callOrFold', { pot: BIG.pot, bet: BIG.bet, lines: [BOOK_HANDS.callOrFold.given], read: CALLS_A_LOT }),
+        head: 'He calls a lot',
+        text: `The same hand: ${BIG.chance}% against a price of ${BIG.price}%. This player hates to fold.`,
         ask: {
           q: 'Call or fold?',
           options: callOrFold(BIG.bet, { fold: 'Right on the price alone. But he pays you much more when you hit.' }),
           correct: 'call',
-          why: 'The price is bad, but he pays you off when you hit. Those are good implied odds, and they make up for the price.',
+          why: 'The price is a little short, but he pays you off when you hit. Good implied odds make up for it.',
         },
         play: `Call ${BIG.bet}`,
       },
       {
-        spot: book('callOrFold', { pot: BIG.pot, bet: BIG.bet, lines: [BOOK_HANDS.callOrFold.given], read: SHUTS }),
-        head: 'He shuts down',
+        spot: book('callOrFold', { pot: BIG.pot, bet: BIG.bet, lines: [BOOK_HANDS.callOrFold.given], read: GIVES_UP }),
+        head: 'He gives up',
         text: 'The same hand again. This player stops putting money in as soon as the third club or an ace comes.',
         ask: {
           q: 'Call or fold?',
           options: callOrFold(BIG.bet, { call: 'When you hit, you win only what is in the pot now. The price has to be good by itself.' }),
           correct: 'fold',
-          why: 'When you hit, no more money goes in. Those are bad implied odds, so the bad price decides: fold.',
+          why: 'When you hit, he stops paying. Those are bad implied odds, so the bad price decides: fold.',
         },
         play: 'Fold',
       },
       {
         spot: book('callOrFold', { pot: BIG.pot, bet: BIG.bet, lines: [BOOK_HANDS.callOrFold.given] }),
         head: 'The rule, complete',
-        text: 'So the comparison has one exception.',
+        text: `So the comparison has one exception. ${IMPLIED_ENOUGH}`,
         callout: { kind: 'rule', title: 'Call or fold', text: 'Chance greater than the price: call. Chance less than the price: fold, unless he will pay you off when you hit.' },
       },
       {
@@ -645,16 +635,15 @@ export default [
         },
       },
       {
-        spot: book('hidden', { pot: 60, bet: 30, read: BETS_ON }),
+        spot: book('hidden', { pot: 60, bet: 20, read: BETS_A_LOT }),
         head: 'A hidden draw',
-        text: 'A new hand: eight-six on a flop of king, seven, five. Open-ended: 16%. He bets 30 into 60: the price is 25%. A straight made with a gap in your hand is hard to see.',
+        text: 'A new hand. Eight-six on king, seven, five: open-ended, 16%. He bets 20 into 60: one in 5, 20%.',
         ask: {
           q: 'Call or fold?',
-          options: callOrFold(30, { fold: 'Right on the price alone. But he keeps betting when you hit, and that makes up for it.' }),
+          options: callOrFold(20, { fold: 'Right on the price alone. But he keeps betting when you hit, and that makes up for it.' }),
           correct: 'call',
-          why: 'The price is bad, but he is aggressive and your draw is hidden: he keeps betting when you hit. Good implied odds: call.',
+          why: 'A little short, but he bets a lot and your draw is hidden: he pays when you hit. Call.',
         },
-        play: 'Call 30',
       },
     ],
   },

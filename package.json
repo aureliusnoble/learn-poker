@@ -2,7 +2,7 @@
   "name": "learn-poker",
   "private": true,
   "type": "module",
-  "description": "Short drills for learning pre-flop poker ranges.",
+  "description": "Short lessons and drills for learning poker: pre-flop ranges and the maths of a call.",
   "scripts": {
     "start": "npx --yes serve -l 4173 .",
     "test": "node --test test/*.test.mjs",

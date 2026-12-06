@@ -20,7 +20,7 @@ import { walkthrough } from './walkthrough.js';
 import { learnLimp, limpDrill, limpSpots, progressLimp } from './limp/pages.js';
 import { learnSqueeze, squeezeDrill, squeezeSpots, squeezeTool, progressSqueeze } from './squeeze/pages.js';
 import { learnBlinds, stealDrill, defendDrill, blindSums, blindSpots, progressBlinds } from './blinds/pages.js';
-import { learnMaths, priceDrill, outsDrill, chanceDrill, callOrFoldDrill, progressMaths } from './maths/pages.js';
+import { learnMaths, priceDrill, outsDrill, chanceDrill, callOrFoldDrill, missedDrill, progressMaths } from './maths/pages.js';
 
 const ROUTES = {
   home,
@@ -72,6 +72,7 @@ const ROUTES = {
   'm-outs': outsDrill,
   'm-chance': chanceDrill,
   'm-call': callOrFoldDrill,
+  'm-missed': missedDrill,
   'm-progress': progressMaths,
 };
 

@@ -198,7 +198,7 @@ export function walkthrough(root, lesson, { back, route, step = 1, next = null }
             }, w.label))))
         : null,
       last && solved && !v && onward
-        ? h('p', { class: 'guide__next' }, 'That is the lesson. Now practise it: ', h('strong', null, onward.label), '.')
+        ? h('p', { class: 'guide__next' }, 'That is the lesson. Now practise it: ', h('strong', null, onward.label))
         : null);
 
     // The answers take the place of Back and Next; there is no button that waits to be enabled.

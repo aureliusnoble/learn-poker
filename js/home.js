@@ -85,7 +85,7 @@ export function home(root) {
   const lede = [
     day.n ? `${plural(day.n, 'answer')} today` : null,
     streak > 1 ? `${streak} days running` : null,
-  ].filter(Boolean).join(' · ') || 'Pre-flop poker, learned at the table.';
+  ].filter(Boolean).join(' · ') || 'Poker, learned at the table.';
 
   fill(main,
     h('p', { class: 'lede home__top' }, h('span', null, lede), h('a', { class: 'home__about', href: '#about' }, 'About')),

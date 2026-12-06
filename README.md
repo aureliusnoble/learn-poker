@@ -73,8 +73,8 @@ Everything taught lives in `js/data/`, written the way the notes read (`66+`,
   practice hands.
 - `blinds.js`: the wider stealing ranges, steal maths, the pot-odds table and
   the two blind-defence charts.
-- `maths.js`: the four prices and four draws to know by heart, the rule of 2
-  and 4, the outs chart as printed, and the book's example hands. The sums and
+- `maths.js`: the price counted in bets, four bet sizes and four draws to
+  know, the rule of 2 and 4, the outs chart as printed, and the book's example hands. The sums and
   the spot generators are in `js/maths.js`; the post-flop table picture is
   part of `js/table.js`.
 

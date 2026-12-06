@@ -107,7 +107,7 @@ export const PATH = [
   },
   {
     title: 'The maths',
-    hint: 'Three numbers and one comparison. Everything after the flop uses them.',
+    hint: 'Two numbers and one comparison. Everything after the flop uses them.',
     chapters: ['maths'],
   },
 ];

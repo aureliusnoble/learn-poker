@@ -82,6 +82,7 @@ export function nextDue() {
 /**
  * The drill steps of the current chapter that new items may come from: those
  * the learner has reached (every lesson before them read) or already played.
+ * In a chapter taught in order (`inOrder`, see chapterState) only those reached.
  * Unticked steps come first, so new questions go where a tick is still owed.
  */
 export function openSteps(chapter = currentChapter()) {
@@ -94,7 +95,7 @@ export function openSteps(chapter = currentChapter()) {
       if (!state.done) reached = false;
       continue;
     }
-    if ((reached || state.n > 0) && sourceFor(step.route)) out.push({ step, state });
+    if ((reached || (state.n > 0 && !state.early)) && sourceFor(step.route)) out.push({ step, state });
   }
   const owed = out.filter((s) => !s.state.ticked);
   return (owed.length ? owed : out).map((s) => s.step);

@@ -137,11 +137,17 @@ export const chapterPage = (chapter) => (root) => {
         h('span', { class: 'duebar__text' }, 'to review from this chapter', h('span', null, 'They are in today’s practice')),
         h('span', { class: 'menu__go', html: ICON.go }))
       : null,
-    group('The path', `Work down the list. ${TICK_RULE}`, [
-      ...state.steps.map(step),
-      // Where the path leads: the chapter's hands mixed with the others. It is not a step and ticks nothing.
-      KINDS.some((k) => k.chapter === chapter.id) ? row({ route: 'play', title: PLAY_TITLE, text: `After the path: ${PLAY_TEXT[0].toLowerCase()}${PLAY_TEXT.slice(1)}` }) : null,
-    ]),
+    // A chapter may split its path into headed parts (`parts`: [{ title, hint, steps }]); the numbers run on.
+    chapter.parts
+      ? chapter.parts.map((part, n) => {
+        const from = chapter.parts.slice(0, n).reduce((sum, p) => sum + p.steps, 0);
+        return group(part.title, n ? part.hint : `${part.hint} ${TICK_RULE}`, state.steps.slice(from, from + part.steps).map((st, i) => step(st, from + i)));
+      })
+      : group('The path', `Work down the list. ${TICK_RULE}`, [
+        ...state.steps.map(step),
+        // Where the path leads: the chapter's hands mixed with the others. It is not a step and ticks nothing.
+        KINDS.some((k) => k.chapter === chapter.id) ? row({ route: 'play', title: PLAY_TITLE, text: `After the path: ${PLAY_TEXT[0].toLowerCase()}${PLAY_TEXT.slice(1)}` }) : null,
+      ]),
     extras.length ? group('More practice', 'On the side. These do not count towards the chapter.', extras.map(side)) : null,
     chapter.sheet || chapter.tools
       ? group('Look it up', null, [
