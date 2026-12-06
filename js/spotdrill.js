@@ -142,8 +142,14 @@ export function spotDrill(root, cfg) {
   const key = () => cfg.key || roundKey(filter ? filter.get() : '');
   const frame = drillFrame(root, {
     back: cfg.back,
-    guard: () => (phase === 'summary' ? null : leaveText(round)),
-    onLeave: () => clearRound(key()),
+    quit: () => {
+      if (phase === 'summary' || !leaveText(round)) return null;
+      return {
+        title: 'Leave this round?',
+        text: `${Math.min(round.i, round.total)} of ${round.total} answered. Your answers so far are counted either way.`,
+        end: () => clearRound(key()),
+      };
+    },
   });
   const main = frame.main;
 

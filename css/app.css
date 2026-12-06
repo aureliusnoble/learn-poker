@@ -1576,3 +1576,5 @@ a.linkbtn { padding: 4px 0; }
 /* ---- r5 path */
 .pathmark { margin-top: 2px; padding: 10px 12px; border: 1.5px dashed var(--line); border-radius: 10px; color: var(--ink-2); font-size: 0.9375rem; text-align: center; }
 .pathmark--done { border-style: solid; border-color: var(--accent); color: var(--ink); font-weight: 600; }
+.sheet .actions:has(> .btn:nth-child(3)) { flex-direction: column-reverse; }
+.sheet .actions:has(> .btn:nth-child(3)) .btn { width: 100%; }

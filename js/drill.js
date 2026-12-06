@@ -428,7 +428,7 @@ export function promptCard(...kids) {
  *   guard()   returns { title, text } when leaving would lose something, else null
  *   onLeave() called when the learner confirms leaving
  */
-export function drillFrame(root, { back = 'home', unsaved = () => null, kind = 'drill' } = {}) {
+export function drillFrame(root, { back = 'home', unsaved = () => null, quit = () => null, kind = 'drill' } = {}) {
   const frameId = ++frames;
   // Remembered for this drill (its address without the filter) for the session.
   const compactKey = `lp.compact.${typeof location === 'undefined' ? '' : location.hash.replace(/^#/, '').split('/')[0]}`;
@@ -493,9 +493,20 @@ export function drillFrame(root, { back = 'home', unsaved = () => null, kind = '
   const leave = () => go(back);
   function close(e) {
     const ask = unsaved();
-    if (!ask) return; // the link itself goes back
+    if (ask) {
+      e.preventDefault();
+      sheet({ ...ask, actions: [{ label: 'Leave', run: leave }, { label: 'Keep going', primary: true }] });
+      return;
+    }
+    // A saved round part-way through: end it for good, keep it for later, or stay.
+    const q = quit();
+    if (!q) return; // nothing to lose: the link itself goes back
     e.preventDefault();
-    sheet({ ...ask, actions: [{ label: 'Leave', run: leave }, { label: 'Keep going', primary: true }] });
+    sheet({ title: q.title, text: q.text, actions: [
+      { label: 'End round', run: () => { q.end(); leave(); } },
+      { label: 'Save for later', run: leave },
+      { label: 'Keep playing', primary: true },
+    ] });
   }
   const closeBtn = h('a', { class: 'round__close', href: `#${back}`, 'aria-label': 'Close', html: ICON.close, onclick: close });
 
@@ -643,6 +654,7 @@ export function drillFrame(root, { back = 'home', unsaved = () => null, kind = '
     let mode = watchMode();
     let timer = null;
     let over = false;
+    let started = false; // nothing moves until the first tap, stepping or not
     const lineBox = h('div', { class: 'playout__line' });
     const paint = () => fill(lineBox, line(view.at));
     const end = () => {
@@ -661,6 +673,8 @@ export function drillFrame(root, { back = 'home', unsaved = () => null, kind = '
     function advance() {
       if (over) return null;
       clearTimeout(timer);
+      started = true;
+      if (mode === 'auto') next.hidden = true;
       const did = view.step();
       if (!did) return end();
       paint();
@@ -671,7 +685,7 @@ export function drillFrame(root, { back = 'home', unsaved = () => null, kind = '
       if (mode === 'auto') wait(pause);
       return null;
     }
-    const tap = () => (mode === 'step' ? advance() : end());
+    const tap = () => (mode === 'step' || !started ? advance() : end());
     function onTable() { tap(); }
 
     const next = h('button', { type: 'button', class: 'btn btn--primary playout__next', onclick: advance }, 'Start');
@@ -684,9 +698,9 @@ export function drillFrame(root, { back = 'home', unsaved = () => null, kind = '
         b.classList.toggle('is-on', on);
         b.setAttribute('aria-pressed', String(on));
       });
-      next.hidden = to !== 'step';
+      next.hidden = to === 'auto' && started;
       if (over || !keep) return;
-      if (to === 'auto') wait(300);
+      if (to === 'auto') { if (started) wait(300); }
       else if (view.at < view.last) clearTimeout(timer);
     };
     setMode(mode, false);
@@ -701,7 +715,6 @@ export function drillFrame(root, { back = 'home', unsaved = () => null, kind = '
     draw({ ...zones, facts: lineBox, foot: bar });
     view.el.addEventListener('click', onTable);
     if (empty) wait(view.el.classList.contains('ptable--dealt') ? WATCH_MS.turn : 0);
-    else if (mode === 'auto') wait(WATCH_MS.deal);
     return { tap };
   }
 
