@@ -33,6 +33,7 @@ import * as squeeze from './squeeze/model.js';
 import * as squeezeData from './data/squeeze.js';
 import * as blinds from './blinds/model.js';
 import * as blindsData from './data/blinds.js';
+import * as maths from './maths.js';
 
 /** Questions in a session of today's practice: a scratch round is this long. */
 const SESSION = 12;
@@ -133,7 +134,7 @@ const SEATS = ['UTG', 'MP', 'CO', 'BTN', 'SB', 'BB'];
  * own (round) => spot. `at(key)` rebuilds one item where the drill allows it;
  * without it, the item is found by dealing until it comes up.
  */
-function genSource({ route, topic, bucket, log, gen, at = null, tries = 2500, size = Infinity, sim = null }) {
+function genSource({ route, topic, bucket, log, gen, at = null, tries = 2500, size = Infinity, sim = null, label = null }) {
   // Spots found by `prime`, by key.
   let found = new Map();
   const deal = (filter, round) => {
@@ -187,14 +188,23 @@ function genSource({ route, topic, bucket, log, gen, at = null, tries = 2500, si
     },
     // New items still to meet. Most drills deal from hundreds; one with few says so with `size`.
     left: () => Math.max(0, size - Object.keys(bucketOf(topic, bucket)).length),
-    label: (key) => {
+    // What an item is called in a list: its hand and seat, or the words the source gives.
+    label: label || ((key) => {
       const parts = String(key).split(':');
       const hand = parts.find((x) => HAND.test(x)) || null;
       const seat = parts.find((x) => SEATS.includes(x)) || null;
       return { hand, text: seat || '' };
-    },
+    }),
   };
 }
+
+/** One drill of the maths chapter: every item is rebuilt from its key, on fresh cards. */
+const mathsDrill = (route, bucket, size, next, at) => genSource({
+  route, topic: maths.TOPIC, bucket, log: `maths/${bucket}`, size,
+  gen: (filter) => (round) => next(round, filter),
+  at,
+  label: (key) => ({ hand: null, text: maths.labelOf(bucket, key) }),
+});
 
 // A written spot whose one right answer is a raise also asks for its size, as its own drill does.
 const sized = (spot) => {
@@ -315,6 +325,10 @@ export const SOURCES = [
     list: () => blinds.SUM_KINDS,
   }),
   facts('blinds'),
+  mathsDrill('m-price', 'price', maths.PRICE_DECK.length, (round) => maths.nextPriceSpot(round), maths.priceSpot),
+  mathsDrill('m-outs', 'outs', maths.OUTS_DECK.length, (round, filter) => maths.nextOutsSpot(round, maths.OUTS_FILTERS.some((f) => f.value === filter) ? filter : 'ALL'), (key) => maths.outsSpot(key)),
+  mathsDrill('m-chance', 'chance', maths.CHANCE_DECK.length, (round) => maths.nextChanceSpot(round), maths.chanceSpot),
+  mathsDrill('m-call', 'call', maths.CALL_DECK.length, (round, filter) => maths.nextCallSpot(round, maths.CALL_FILTERS.some((f) => f.value === filter) ? filter : 'ALL'), maths.callSpot),
 ];
 
 export const sourceFor = (route) => SOURCES.find((s) => s.route === route) || null;
