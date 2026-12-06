@@ -1569,29 +1569,10 @@ a.linkbtn { padding: 4px 0; }
    What builds on it hangs from the tile on one line, the trunk, with the word that says
    how it relates (same, plus, instead) and what changes. Progress is in the marks of the
    chapter list (.crow__stat, .menu__done). */
-.cmap { display: flex; flex-direction: column; --trunk: color-mix(in srgb, var(--ink) 55%, var(--bg)); }
-.cmap__q { margin-bottom: 2px; }
-.cmap__answer { margin: 7px 0 3px; }
-.cmap__row { position: relative; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 0; color: inherit; text-decoration: none; }
-.cmap__text { flex: 1; min-width: 0; display: grid; gap: 1px; }
-.cmap__title { font: 600 1.0625rem/1.15 var(--font-display); letter-spacing: 0.01em; }
-.cmap__rel { margin-right: 2px; color: var(--ink-2); font: 700 0.75rem/1 var(--font-display); letter-spacing: 0.09em; text-transform: uppercase; }
-.cmap__change { color: var(--muted); font-size: 0.8125rem; line-height: 1.25; text-wrap: pretty; }
-.cmap__row .crow__stat { flex: none; font-size: 0.875rem; }
-.cmap__base { border: 2px solid var(--trunk); border-radius: 12px; background: var(--surface); }
-.cmap__base .cmap__row { padding: 5px 8px 5px 12px; }
-.cmap__base .cmap__row + .cmap__row { border-top: 1px solid var(--line); }
-.cmap__row--base .cmap__title { font-size: 1.1875rem; font-weight: 700; }
-.cmap__row--base .cmap__rel { color: var(--ink); }
 /* The trunk runs down from the tile; each row is a branch off it, and it stops at the last one. */
-.cmap__hung { margin-left: 18px; }
-.cmap__hung > * { position: relative; padding-left: 18px; }
-.cmap__hung > .cmap__answer { margin: 0; padding-top: 6px; padding-bottom: 1px; }
-.cmap__hung > *::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 2px solid var(--trunk); }
-.cmap__hung > .cmap__row:last-child::before { bottom: auto; height: 16px; }
-.cmap__hung > .cmap__row::after { content: ""; position: absolute; left: 0; top: 14px; width: 12px; border-top: 2px solid var(--trunk); }
-.cmap__alone .cmap__row { padding-left: 14px; }
-.cmap__ready { margin-top: 6px; color: var(--ink); font-size: 0.9375rem; font-weight: 600; line-height: 1.3; }
-.cmap + .block { margin-top: 6px; }
 /* A chapter's own line from the map, at the top of its page. */
 .mapline { padding-left: 12px; border-left: 2px solid color-mix(in srgb, var(--ink) 55%, var(--bg)); color: var(--ink); font-size: 0.9375rem; line-height: 1.35; }
+
+/* ---- r5 path */
+.pathmark { margin-top: 2px; padding: 10px 12px; border: 1.5px dashed var(--line); border-radius: 10px; color: var(--ink-2); font-size: 0.9375rem; text-align: center; }
+.pathmark--done { border-style: solid; border-color: var(--accent); color: var(--ink); font-weight: 600; }

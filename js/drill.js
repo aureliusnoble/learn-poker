@@ -393,22 +393,22 @@ let frames = 0;
 
 // ---- Watching a hand play out
 
-const WATCH_KEY = 'lp.playout';
-/** How a hand is watched: 'auto' (it plays by itself) or 'step' (a tap for each action). */
+const WATCH_KEY = 'lp.watch';
+/** How a hand is watched: 'step' (a tap for each action, the default) or 'auto' (it plays by itself). */
 export function watchMode() {
-  try { return localStorage.getItem(WATCH_KEY) === 'step' ? 'step' : 'auto'; } catch { return 'auto'; }
+  try { return localStorage.getItem(WATCH_KEY) === 'auto' ? 'auto' : 'step'; } catch { return 'step'; }
 }
 export function setWatchMode(mode) {
-  try { localStorage.setItem(WATCH_KEY, mode === 'step' ? 'step' : 'auto'); } catch { /* not kept */ }
+  try { localStorage.setItem(WATCH_KEY, mode === 'auto' ? 'auto' : 'step'); } catch { /* not kept */ }
 }
 /** False when a script has asked for hands to open at the decision. */
 export const playoutOn = () => !(typeof window !== 'undefined' && window.__playout === false);
 /**
  * The pause after each thing shown, when the hand plays by itself: the deal,
- * a fold, a bet (a limp, a call, a raise). About 0.7s an action. `turn` is the
+ * a fold, a bet (a limp, a call, a raise). Slow enough to read each one. `turn` is the
  * beat between the last action and the question when stepping by hand.
  */
-export const WATCH_MS = { deal: 650, fold: 500, bet: 800, turn: 350 };
+export const WATCH_MS = { deal: 1000, fold: 1000, bet: 1700, turn: 600 };
 
 // ---- The frame
 
@@ -664,6 +664,7 @@ export function drillFrame(root, { back = 'home', unsaved = () => null, kind = '
       const did = view.step();
       if (!did) return end();
       paint();
+      next.textContent = 'Next';
       const pause = did.kind === 'fold' ? WATCH_MS.fold : WATCH_MS.bet;
       // The last action is on the table: a beat to read it, then the question.
       if (view.at >= view.last) return wait(mode === 'auto' ? pause : WATCH_MS.turn);
@@ -673,7 +674,7 @@ export function drillFrame(root, { back = 'home', unsaved = () => null, kind = '
     const tap = () => (mode === 'step' ? advance() : end());
     function onTable() { tap(); }
 
-    const next = h('button', { type: 'button', class: 'btn btn--primary playout__next', onclick: advance }, 'Next');
+    const next = h('button', { type: 'button', class: 'btn btn--primary playout__next', onclick: advance }, 'Start');
     const modes = ['step', 'auto'].map((id) => h('button', { type: 'button', class: 'seg__btn', onclick: () => setMode(id) }, id === 'step' ? 'Step' : 'Auto'));
     const setMode = (to, keep = true) => {
       mode = to;

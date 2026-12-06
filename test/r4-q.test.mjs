@@ -104,12 +104,12 @@ test('a hand that goes on is told from your own raise, and the last line is alwa
 });
 
 test('the way of watching is remembered, and it plays at a readable pace', () => {
-  assert.equal(watchMode(), 'auto');
-  setWatchMode('step');
   assert.equal(watchMode(), 'step');
   setWatchMode('auto');
   assert.equal(watchMode(), 'auto');
-  assert.ok(WATCH_MS.bet >= 600 && WATCH_MS.bet <= 900 && WATCH_MS.fold >= 400 && WATCH_MS.fold <= WATCH_MS.bet);
+  setWatchMode('step');
+  assert.equal(watchMode(), 'step');
+  assert.ok(WATCH_MS.bet >= 1400 && WATCH_MS.bet <= 2200 && WATCH_MS.fold >= 800 && WATCH_MS.fold <= WATCH_MS.bet);
 });
 
 // ---- Base first

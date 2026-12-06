@@ -9,7 +9,7 @@ import { shell, ICON } from './components.js';
 import { logOf } from './store.js';
 import { tick, asPct, TICK_ANSWERS, TICK_RIGHT, TICK_RULE } from './trend.js';
 import { CHAPTERS, chapterOf, chapterState, stepState, pathOf, sideDrills, lessonDone, currentChapter, basesDone } from './chapters.js';
-import { MAP, MAP_ANSWERS, MAP_QUESTION, MAP_READY, CHAPTER_LINE } from './data/map.js';
+import { PATH, CHAPTER_LINE } from './data/map.js';
 import { dueCount } from './today.js';
 import { KINDS } from './sources.js';
 import { PLAY_TITLE, PLAY_TEXT } from './play.js';
@@ -44,8 +44,6 @@ export function drillLine(t) {
 
 // ---- The map
 
-const RELATION = { base: 'Base', same: 'Same', plus: 'Plus', instead: 'Instead' };
-
 /**
  * Where a row of the map leads and how the learner stands there, in the marks
  * the chapter list uses: { href, text, done, quiet }. A row that is a whole
@@ -68,51 +66,6 @@ export function mapStanding(row) {
   return read ? { href, text: 'Lesson read', done: !drill, quiet: false } : { href, text: 'Not started', done: false, quiet: true };
 }
 
-function mapRow(row) {
-  const st = mapStanding(row);
-  return h('a', { class: `cmap__row cmap__row--${row.relation}`, href: `#${st.href}` },
-    h('span', { class: 'cmap__text' },
-      h('span', { class: 'cmap__title' }, h('b', { class: 'cmap__rel' }, RELATION[row.relation]), ' ', row.title),
-      h('span', { class: 'cmap__change' }, row.change)),
-    // Little room: a row that is done shows the tick alone, and one not started yet shows nothing.
-    st.done ? done() : st.quiet ? h('span', { class: 'sr' }, st.text) : h('span', { class: 'crow__stat' }, st.text),
-    h('span', { class: 'menu__go', html: ICON.go }));
-}
-
-/**
- * The map: one question, its answers, and under each the base or the topic it
- * leads to. A base is a tile; what builds on it hangs from the tile on one
- * line (the trunk), so the two bases are seen to carry the rest.
- */
-export function courseMap() {
-  const kids = [];
-  let answer = null;
-  let base = null; // { id, tile, hung }: the base the next rows may hang from
-  const heading = (row) => {
-    if (row.answer === answer) return null;
-    answer = row.answer;
-    const a = MAP_ANSWERS.find((x) => x.id === row.answer);
-    return a ? h('p', { class: 'eyebrow cmap__answer' }, a.title) : null;
-  };
-  for (const row of MAP) {
-    const head = heading(row);
-    if (row.relation === 'base' && !row.under) {
-      base = { id: row.id, tile: h('div', { class: 'cmap__base' }, mapRow(row)), hung: h('div', { class: 'cmap__hung' }) };
-      kids.push(head, base.tile, base.hung);
-    } else if (base && row.under === base.id) {
-      // The other chapter of the same base joins its tile; anything else hangs from it.
-      (row.relation === 'base' ? base.tile : base.hung).append(...[head, mapRow(row)].filter(Boolean));
-    } else {
-      base = null;
-      kids.push(head, h('div', { class: 'cmap__alone' }, mapRow(row)));
-    }
-  }
-  return h('section', { class: 'cmap', 'aria-label': 'How the chapters fit together' },
-    h('h2', { class: 'h2 cmap__q' }, MAP_QUESTION),
-    kids,
-    basesDone() ? h('p', { class: 'cmap__ready' }, MAP_READY) : null);
-}
-
 /** One row of the chapter list: number, name, true standing. `blurb` adds the chapter's one-line summary. */
 export function chapterRow(chapter, { current = false, blurb = false } = {}) {
   const st = standing(chapter);
@@ -120,7 +73,7 @@ export function chapterRow(chapter, { current = false, blurb = false } = {}) {
     h('span', { class: 'menu__num' }, String(chapter.number)),
     h('span', { class: 'menu__text' },
       h('span', { class: 'menu__title' }, chapter.title),
-      blurb ? h('span', { class: 'menu__sub' }, chapter.blurb) : null,
+      blurb ? h('span', { class: 'menu__sub' }, typeof blurb === 'string' ? blurb : chapter.blurb) : null,
       // With the summary shown, the standing has a line of its own under it.
       blurb ? h('span', { class: `crow__stat crow__stat--line${st.quiet ? ' crow__stat--quiet' : ''}` }, st.text) : null),
     blurb ? null : h('span', { class: st.quiet ? 'crow__stat crow__stat--quiet' : 'crow__stat' }, st.text),
@@ -199,16 +152,17 @@ export const chapterPage = (chapter) => (root) => {
     after && !(state.complete && !due) ? h('a', { class: 'linkbtn', href: `#${after.route}` }, `Next chapter: ${after.title}`) : null);
 };
 
-/** The Chapters place: the map, every chapter with its standing, then practice that mixes them. */
+/** The Chapters place: one path in the book's order, the base first, then what builds on it. */
 export function chaptersPage(root) {
-  const main = shell(root, { title: 'Chapters' });
+  const main = shell(root, { title: 'Your path' });
   const current = currentChapter();
   fill(main,
-    courseMap(),
-    h('section', { class: 'block' },
-      h('h2', { class: 'h2' }, 'In the book’s order'),
-      h('p', { class: 'hint' }, 'Each chapter is a short path: a lesson at the table, then its drill.'),
-      h('nav', { class: 'menu', 'aria-label': 'Chapters' }, CHAPTERS.map((c) => chapterRow(c, { current: c === current, blurb: true })))),
+    PATH.map((stage) => h('section', { class: 'block' },
+      h('h2', { class: 'h2' }, stage.title),
+      h('p', { class: 'hint' }, stage.hint),
+      h('nav', { class: 'menu', 'aria-label': stage.title },
+        stage.chapters.map((id) => chapterOf(id)).map((c) => chapterRow(c, { current: c === current, blurb: CHAPTER_LINE[c.id] }))),
+      stage.done ? h('p', { class: basesDone() ? 'pathmark pathmark--done' : 'pathmark' }, basesDone() ? stage.done : 'When these four are done, you know enough to sit at a table.') : null)),
     group('Mixed practice', null, [
       row({ route: 'play', title: PLAY_TITLE, text: PLAY_TEXT }),
     ]));

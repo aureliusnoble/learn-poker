@@ -27,7 +27,7 @@ const suitSvg = (suit) =>
 // screen except inside a lesson or a drill round.
 const TABS = [
   { id: 'home', route: 'home', label: 'Practise', icon: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.500" y="6" width="11" height="15" rx="2" transform="rotate(-8 9 13.500)"/><rect x="10" y="4" width="11" height="15" rx="2" transform="rotate(8 15.500 11.500)"/></svg>' },
-  { id: 'chapters', route: 'chapters', label: 'Chapters', icon: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h1M9 6h11M4 12h1M9 12h11M4 18h1M9 18h11"/></svg>' },
+  { id: 'chapters', route: 'chapters', label: 'Path', icon: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h1M9 6h11M4 12h1M9 12h11M4 18h1M9 18h11"/></svg>' },
   { id: 'progress', route: 'progress', label: 'Progress', icon: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-6M12 20V5M19 20v-10"/></svg>' },
 ];
 

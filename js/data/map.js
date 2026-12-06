@@ -88,13 +88,32 @@ export const MAP_READY = 'You know enough to sit at a table. The rest sharpens i
 /** The chapters whose path drills make up the two bases. */
 export const BASE_CHAPTERS = ['table', 'open', 'threebet', 'coldcall'];
 
-/** Each chapter's one line from the map, shown at the top of its page. */
+/**
+ * The learning path, as the Chapters screen draws it: the book's order in two
+ * stages. `lines` is each chapter's one sentence there and at the top of its
+ * own page: for the base, the situation; after it, what the chapter builds on.
+ */
+export const PATH = [
+  {
+    title: 'The base',
+    hint: 'Learn these four first. They cover most hands you will play.',
+    chapters: ['table', 'open', 'threebet', 'coldcall'],
+    done: 'You know enough to sit at a table. The rest sharpens it.',
+  },
+  {
+    title: 'Building on the base',
+    hint: 'Each chapter starts from something you know and says what changes.',
+    chapters: ['limp', 'squeeze', 'blinds'],
+  },
+];
+
+/** Each chapter's one line, on the path and at the top of its page. */
 export const CHAPTER_LINE = {
-  table: 'Under both bases: the seats, the blinds and position.',
-  open: 'Base. Nobody is in the pot before you: open.',
-  threebet: 'Base, with chapter 4. Someone raised before you: 3-bet the top.',
-  coldcall: 'Base, with chapter 3. Someone raised before you: call the middle, fold the rest.',
-  limp: 'Instead of your opening chart: one list for every seat. The raise is your open plus 1bb per limper.',
-  squeeze: 'Plus: a squeeze is your 3-bet plus 3bb per caller. Instead of the calling charts: one over-calling list.',
-  blinds: 'Same: a steal is your open, a blind 3-bets the hands of chapter 3. Instead of the calling charts: one list per blind.',
+  table: 'The seats, the blinds and position. Everything else uses them.',
+  open: 'Nobody is in the pot before you: raise or fold, by your seat.',
+  threebet: 'Someone raised before you: re-raise your best hands.',
+  coldcall: 'Someone raised before you: call the middle hands, fold the rest.',
+  limp: 'Builds on opening. Someone limped: one list replaces your seat\'s chart, and the raise grows 1bb per limper.',
+  squeeze: 'Builds on 3-betting and calling. Someone called the raise: your 3-bet grows 3bb per caller, and one new list says when to call.',
+  blinds: 'Builds on all three. A steal is your open; a blind 3-bets the same hands as chapter 3, and calls from its own list.',
 };
