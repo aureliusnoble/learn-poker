@@ -1533,3 +1533,7 @@ a.linkbtn { padding: 4px 0; }
 
 /* ---- r3 logic */
 .sheet__opt:disabled { opacity: 0.45; cursor: default; }
+
+/* ---- r4 reach */
+/* Safety net: if the answers are ever taller than the room left, they scroll inside their own zone, never off the screen. */
+.round__foot { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
