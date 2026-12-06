@@ -248,9 +248,12 @@ export const isDue = (item, day = dayKey()) => !!item && ladder(item).due <= day
 
 /**
  * One answer to one practice item. `countsToday: false` is for marks that come
- * out of checking a painted chart rather than from a question.
+ * out of checking a painted chart rather than from a question. `fresh: false`
+ * is for an answer given outside today's practice and the chapter drills (the
+ * simulator): an item met for the first time there does not use up the day's
+ * allowance of new items.
  */
-export function record(topic, bucket, key, ok, { countsToday = true } = {}) {
+export function record(topic, bucket, key, ok, { countsToday = true, fresh = true } = {}) {
   const map = state[topic][bucket];
   const now = dayKey();
   const met = !!map[key];
@@ -280,7 +283,7 @@ export function record(topic, bucket, key, ok, { countsToday = true } = {}) {
     const day = state.days[now] || (state.days[now] = { n: 0, c: 0 });
     day.n += 1;
     if (ok) day.c += 1;
-    if (!met) day.f = (day.f || 0) + 1;
+    if (!met && fresh) day.f = (day.f || 0) + 1;
   }
   commit();
 }
@@ -351,7 +354,6 @@ export function resetProgress(topic) {
     state[topic] = blank()[topic];
     // The topic's exercises lose their history with it. The overall line is kept.
     for (const id of Object.keys(state.log)) if (id.startsWith(`${topic}/`)) delete state.log[id];
-    if (topic === 'sim') state.leaks = {};
   } else {
     state = blank();
   }

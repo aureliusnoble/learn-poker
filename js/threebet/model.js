@@ -8,13 +8,14 @@
 //   - an optional hand is a value 3-bet only when the read says the raiser opens many hands;
 //   - everything else is not a 3-bet.
 // Where the book leaves a hand open, whichThreeBet returns null and the hand is not asked.
-import { CHARTS as BOOK_CHARTS, VALUE_GROUPS, RAISERS, BLUFFS, BLUFF_TOKENS, MERGED, CALL_OR_FOLD, valueText, optionalText, optionalTokens, unbroken } from '../data/threebet.js';
+import { SPOTS, CHARTS as BOOK_CHARTS, VALUE_GROUPS, RAISERS, BLUFFS, BLUFF_TOKENS, MERGED, CALL_OR_FOLD, valueText, optionalText, optionalTokens, unbroken } from '../data/threebet.js';
 import { VALUE_BY_OPENER } from '../data/squeeze.js';
 import { makeChart } from '../charts.js';
 import { expand, describeHand } from '../ranges.js';
 import { stat } from '../store.js';
 import { weightedPick, pick } from '../dom.js';
 import { boxWeight, edgeWeight } from '../drill.js';
+import { readSpot } from '../table.js';
 
 export const TOPIC = 'threebet';
 
@@ -283,6 +284,33 @@ export function describeAgainst(seat, hand) {
 
   if (BLUFF.has(hand)) return 'A bluff 3-bet, and only against a raiser who folds to 3-bets.';
   return `Not a 3-bet against ${A_RAISE[seat]}.`;
+}
+
+// ---- When they re-raise you
+//
+// The book gives no chart for facing a 3-bet or a 4-bet: it gives a question
+// (strong hands only, or bluffs too?) and worked hands. So the rule is kept as
+// those hands. A table is answered by the written spot with the same hand, the
+// same number of raises, the same read on the player who re-raised, and the
+// same side of position. Anything else the book does not decide.
+
+const plainSpot = (s) => s.hero && s.hero.hand && s.options.every((o) => typeof o === 'string');
+/** The written spots where the hero has raised and been re-raised. */
+export const FACING_SPOTS = SPOTS.filter((s) => plainSpot(s) && (s.action || []).length >= 2 && !s.options.includes('pass'));
+
+/**
+ * The play when your raise has been re-raised: the written spot that matches
+ * this table, as { ...spot, key }, or null where the book has none.
+ */
+export function adviseFacing(spot, info = readSpot(spot)) {
+  if (info.level < 3 || !info.villain) return null;
+  const type = (spot.reads || {})[info.villain] || 'unknown';
+  const match = FACING_SPOTS.find((s) => {
+    if (s.hero.hand !== spot.hero.hand) return false;
+    const at = readSpot(s);
+    return at.level === info.level && ((s.reads || {})[at.villain] || 'unknown') === type && at.inPosition === info.inPosition;
+  });
+  return match ? { ...match, key: match.id } : null;
 }
 
 // ---- "Read the table": the written spots, grouped the way the lessons run

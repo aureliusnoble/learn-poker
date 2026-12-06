@@ -8,22 +8,31 @@
 // question, and the answers pinned at the bottom. Feedback takes the place of
 // the answers and never moves the stage.
 //
-//   const frame = drillFrame(root, { back: 'ch-open', guard: () => leaveText(round), onLeave: () => clearRound(key) });
+//   const frame = drillFrame(root, { back: 'ch-open' });
 //   frame.ask({ round, chip, banner, stage, facts, ask, notes, answers, onPick });
 //   frame.feedback({ round, chip, stage, facts, answers, picked, correct, ok,
-//                    verdict, why, chose, note, more, onNext, nextLabel });
+//                    verdict, why, chose, note, source, more, onNext, nextLabel });
 //   frame.draw({ round, chip, stage, tall, facts, body, foot });   // anything else (painting)
 //
 //   round     the round (for the progress row), or `progress: node`
-//   chip      { label, value, options: [{ value, label }], onChange } | null: the filter,
-//             chosen from a sheet, shown small in the top row
+//   chip      { label, value, options: [{ value, label, chip?, disabled?, note? }], onChange, hint? } | null:
+//             the filter, chosen from a sheet, shown small in the top row. `hint` is a line in
+//             the sheet; an option's `chip` is its shorter wording on the chip itself; a
+//             `disabled` option is listed but cannot be chosen (`note` says why)
 //   stage     a node: the table (tableView(...).el), a chart, or promptCard(...)
 //   facts     a node or a string: the one line under the stage
+//   notes     what is known about the players (readsList(spot)): part of the scene, so it is
+//             drawn above the question
 //   answers   [{ id, label }] in a fixed order (see orderAnswers); onPick(id)
 //   picked    the id chosen; correct: the right id or ids; ok: was it right
 //   verdict   verdictText({ ok, leak, play, size, answer })
-//   why       one sentence of reason;  chose: 'You chose fold.' (shown in grey on a miss)
-//   more      { label: 'Show chart', node } | null: one disclosure, opened on a miss when there is room
+//   facts     for a table: actionLine(spot, info) from table.js (the story in order)
+//   why       one sentence of reason, or a list of them (the play's reason, then the size rule);
+//             chose: 'You chose fold.' (shown in grey on a miss)
+//   source    { label: '3-betting: When they 3-bet you', route, params? } | null: the last line of
+//             the feedback, a link to the lesson that teaches this. The round is kept (see below).
+//   more      { label: 'Show chart', node } | null: one disclosure. It is always closed until it
+//             is tapped and always opens in the same place, over the stage (round 3, decision 13)
 //   onNext    what Next does;  nextLabel: 'Next' | 'See the round'
 //
 // THE ROUND.
@@ -31,6 +40,21 @@
 //   const { item, second } = nextItem(round, (round) => pickSomething());
 //   score(round, key, ok, ms, item)        // then saveRound(key, round, extra)
 //   if (roundOver(round)) roundSummary(frame.main, round, { missRow, again, back, next, leak })
+//
+// ROUND 3.
+//   TAPS. A tap on the answers or on Next within 400ms of the screen changing is ignored
+//   (a double tap used to skip the feedback). It is built into the frame: nothing to call.
+//   Scripts that tap faster than a person can set `window.__tapGuardMs = 0` before the app
+//   loads (e2e.cjs, shots.cjs and lesson.cjs do).
+//   DEALING. When the stage is a table that is still dealing the action out, frame.ask
+//   shows the line, the question and the answers only once it has finished (or is tapped).
+//   LEAVING. The close button and the phone's back button do the same thing: they leave,
+//   and a round that is saved (saveRound) is picked up again later. Nothing is asked and
+//   nothing is cleared: `guard` and `onLeave` are no longer used. A drill whose round is
+//   NOT saved passes `unsaved: () => leaveText(round)` to be asked first.
+//   SUMMARY. roundSummary(main, round, { kinds: [{ name, right, total, to?: { route, params?,
+//   label } }], ... }) shows the score with no pass mark, then one row a kind of hand
+//   ("Opening: 4 of 5"), names the weakest and gives one button to what teaches it.
 //
 // KEEPING A ROUND. saveRound(roundKey(filter), round, { extra }) after every
 // answer; loadRound(key) when the page opens (null when there is none, or it
@@ -326,9 +350,43 @@ export const leaveText = (round) => (round && round.i > 0 && !roundOver(round)
   ? { title: 'Leave this round?', text: `${Math.min(round.i, round.total)} of ${round.total} answered. Your answers so far are saved; the rest of the round is not.` }
   : null);
 
+// ---- Taps
+
+/** A tap this soon after the screen changed is not an answer: it is the second half of a double tap. */
+export const TAP_GUARD_MS = 400;
+
+/**
+ * Remembers when the screen last changed. `changed(sign)` is told what is now
+ * on screen (the same sign twice is the same screen); `blocked()` says whether
+ * a tap right now should be ignored.
+ */
+export function tapGuard(now = () => Date.now()) {
+  let sign = null;
+  let at = -Infinity;
+  const wait = () => {
+    const set = typeof window !== 'undefined' ? window.__tapGuardMs : undefined;
+    return typeof set === 'number' ? set : TAP_GUARD_MS;
+  };
+  return {
+    changed(next) {
+      if (next === sign) return;
+      sign = next;
+      at = now();
+    },
+    restart() { at = now(); },
+    blocked: () => now() - at < wait(),
+  };
+}
+// One guard for the whole app: a lesson draws each step in a new frame, and a
+// double tap on Next must not carry over into it.
+const taps = tapGuard(() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
+let frames = 0;
+
 // ---- The frame
 
-const wordy = (opts) => opts.some((o) => String(o.label).length > 14) || (opts.length >= 3 && opts.reduce((n, o) => n + String(o.label).length, 0) > 30);
+// Answers too long to sit side by side. Many short ones (ten hands, six seats) are not wordy: they go in a grid.
+const wordy = (opts) => opts.some((o) => String(o.label).length > 14)
+  || (opts.length >= 3 && opts.reduce((n, o) => n + String(o.label).length, 0) > 30 && !(opts.length > 4 && opts.every((o) => String(o.label).length <= 6)));
 
 /** A stage with words in it, for a question that has no table: a card of the stage's own size. */
 export function promptCard(...kids) {
@@ -342,7 +400,21 @@ export function promptCard(...kids) {
  *   guard()   returns { title, text } when leaving would lose something, else null
  *   onLeave() called when the learner confirms leaving
  */
-export function drillFrame(root, { back = 'home', guard = () => null, onLeave = () => {}, kind = 'drill' } = {}) {
+export function drillFrame(root, { back = 'home', unsaved = () => null, kind = 'drill' } = {}) {
+  const frameId = ++frames;
+  // Remembered for this drill (its address without the filter) for the session.
+  const compactKey = `lp.compact.${typeof location === 'undefined' ? '' : location.hash.replace(/^#/, '').split('/')[0]}`;
+  let isCompact = null;
+  const compact = () => {
+    if (isCompact == null) {
+      try { isCompact = sessionStorage.getItem(compactKey) === '1'; } catch { isCompact = false; }
+    }
+    return isCompact;
+  };
+  const setCompact = () => {
+    isCompact = true;
+    try { sessionStorage.setItem(compactKey, '1'); } catch { /* not kept: it is found out again */ }
+  };
   const top = h('header', { class: 'round__top' });
   const stage = h('section', { class: 'round__stage' });
   const facts = h('div', { class: 'round__facts' });
@@ -351,6 +423,13 @@ export function drillFrame(root, { back = 'home', guard = () => null, onLeave = 
   const main = h('main', { class: `page page--${kind} round__main` }, stage, facts, mid, foot);
   const host = h('div', { class: 'round__sheet', hidden: true });
   root.replaceChildren(h('div', { class: `frame round round--${kind}` }, top, main, host));
+  // The answers and Next sit where the last tap landed: for a moment after the
+  // screen changes they do not answer, so a double tap cannot skip what came up.
+  foot.addEventListener('click', (e) => {
+    if (!taps.blocked()) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
 
   /** A small sheet over the frame: a question with buttons, or a list of choices. */
   function sheet({ title, text = null, options = null, value = null, actions = [] }) {
@@ -360,12 +439,14 @@ export function drillFrame(root, { back = 'home', guard = () => null, onLeave = 
         h('p', { class: 'sheet__title' }, title),
         text ? h('p', { class: 'sheet__text' }, text) : null,
         options
-          ? h('div', { class: 'sheet__options' }, options.map((o) => h('button', {
+          // Short choices sit in a grid; names (chapters, kinds of hand) are a list, one to a row.
+          ? h('div', { class: options.some((o) => String(o.label).length > 12) ? 'sheet__options sheet__options--list' : 'sheet__options' }, options.map((o) => h('button', {
             type: 'button',
             class: o.value === value ? 'sheet__opt is-on' : 'sheet__opt',
             'aria-pressed': String(o.value === value),
+            disabled: o.disabled ? '' : null,
             onclick: () => { shut(); o.pick(); },
-          }, o.label)))
+          }, h('span', null, o.label), o.note || o.disabled ? h('span', { class: 'sheet__optnote' }, o.note || 'Not learned yet') : null)))
           : null,
         h('div', { class: 'actions' }, actions.map((a) => h('button', {
           type: 'button',
@@ -378,9 +459,12 @@ export function drillFrame(root, { back = 'home', guard = () => null, onLeave = 
     if (first) first.focus({ preventScroll: true });
   }
 
-  const leave = () => { onLeave(); go(back); };
+  // Leaving keeps the round: it is saved after every answer and picked up again
+  // on the way back in, whether you leave by the close button or the phone's back
+  // button. Only a drill whose round is not saved asks first.
+  const leave = () => go(back);
   function close(e) {
-    const ask = guard();
+    const ask = unsaved();
     if (!ask) return; // the link itself goes back
     e.preventDefault();
     sheet({ ...ask, actions: [{ label: 'Leave', run: leave }, { label: 'Keep going', primary: true }] });
@@ -390,7 +474,7 @@ export function drillFrame(root, { back = 'home', guard = () => null, onLeave = 
   function chipNode(chip) {
     if (!chip) return null;
     const now = (chip.options || []).find((o) => o.value === chip.value);
-    const label = now ? now.label : chip.text || '';
+    const label = now ? now.chip || now.label : chip.text || '';
     if (!chip.onChange || !chip.options || chip.options.length < 2) return h('span', { class: 'round__chip' }, label);
     return h('button', {
       type: 'button',
@@ -398,7 +482,7 @@ export function drillFrame(root, { back = 'home', guard = () => null, onLeave = 
       'aria-label': `${chip.label || 'Practise'}: ${label}. Change`,
       onclick: () => sheet({
         title: chip.label || 'Practise',
-        text: chip.started ? 'Choosing another starts a new round.' : null,
+        text: [chip.hint, chip.started ? 'Choosing another starts a new round.' : null].filter(Boolean).join(' ') || null,
         value: chip.value,
         options: chip.options.map((o) => ({ ...o, pick: () => { if (o.value !== chip.value) chip.onChange(o.value); } })),
         actions: [{ label: 'Cancel' }],
@@ -421,6 +505,19 @@ export function drillFrame(root, { back = 'home', guard = () => null, onLeave = 
     fill(mid, body);
     mid.scrollTop = 0;
     fill(foot, ft);
+    main.classList.remove('is-dealing');
+    // A table takes the free height. If the words under it then do not fit, this
+    // drill goes back to the smaller table, once, and stays there: better a table
+    // that moves once than words that scroll on every wordy hand.
+    const isTable = !!st && !!st.classList && st.classList.contains('ptable');
+    main.classList.toggle('round__main--table', isTable);
+    main.classList.toggle('round__main--compact', compact());
+    if (isTable && kind === 'drill' && !compact() && mid.scrollHeight > mid.clientHeight + 1) {
+      setCompact();
+      main.classList.add('round__main--compact');
+    }
+    // What is on screen now, as far as a tap is concerned: the buttons at the bottom.
+    taps.changed(`${frameId}|${summary ? 'summary|' : ''}${foot.textContent}`);
   }
 
   const choiceRow = (answers, onPick, layout) => {
@@ -435,20 +532,31 @@ export function drillFrame(root, { back = 'home', guard = () => null, onLeave = 
   function ask({ banner = null, ask: q, notes = null, answers, onPick, layout = null, ...zones }) {
     draw({
       ...zones,
+      // The scene first (what is known about the players), then the question.
       body: [
         banner ? h('p', { class: 'banner' }, banner) : null,
-        h('p', { class: 'ask' }, q),
         notes,
+        h('p', { class: 'ask' }, q),
       ],
       foot: choiceRow(answers, onPick, layout),
     });
+    // A table that is still dealing: the words and the answers wait for it to finish.
+    const st = zones.stage;
+    if (st && st.moving && st.settled) {
+      main.classList.add('is-dealing');
+      st.settled.then(() => {
+        if (stage.firstChild !== st || !main.classList.contains('is-dealing')) return;
+        main.classList.remove('is-dealing');
+        taps.restart();
+      });
+    }
   }
 
   /**
    * The answer, in the place the answers were: the buttons marked, the verdict,
    * one sentence of reason, and Next. The stage does not move.
    */
-  function feedback({ answers = [], picked = null, correct = [], ok, verdict: head, why = null, chose = null, note = null, more = null, onNext, nextLabel = 'Next', ...zones }) {
+  function feedback({ answers = [], picked = null, correct = [], ok, verdict: head, why = null, chose = null, note = null, source = null, more = null, onNext, nextLabel = 'Next', ...zones }) {
     const right = [].concat(correct);
     // Marked in place when they fit on one row; otherwise just the two that matter.
     const inRow = !wordy(answers) && (answers.length <= 4 || (answers.length <= 6 && answers.every((o) => String(o.label).length <= 4)));
@@ -467,10 +575,11 @@ export function drillFrame(root, { back = 'home', guard = () => null, onLeave = 
     const toggle = more ? h('button', { type: 'button', class: 'disclose', 'aria-expanded': 'false' }, more.label || 'Show chart') : null;
     const body = h('div', { class: 'feedback feedback--open', 'aria-live': 'polite' },
       verdict(ok, head),
-      why ? h('p', { class: 'feedback__rule' }, why) : null,
+      [].concat(why || []).filter(Boolean).map((line, i) => h('p', { class: i ? 'feedback__rule feedback__rule--also' : 'feedback__rule' }, line)),
       note ? h('p', { class: 'feedback__note' }, note) : null,
       !ok && chose ? h('p', { class: 'feedback__you' }, chose) : null,
-      toggle);
+      // Where this is taught, and the chart: the last line, always in the same place.
+      source || toggle ? h('div', { class: 'feedback__last' }, source ? sourceLink(source) : null, toggle) : null);
     draw({
       ...zones,
       body,
@@ -481,32 +590,29 @@ export function drillFrame(root, { back = 'home', guard = () => null, onLeave = 
       ],
     });
     if (!more) return;
+    // Closed until it is asked for, and always in the same place: over the stage,
+    // at one size. The action line, the verdict and the reason stay in view.
     const hideWord = (more.label || 'Show chart').replace(/^Show/, 'Hide');
-    let where = null; // null | 'inline' | 'stage'
+    let open = false;
     const set = (to) => {
-      if (where === 'inline') panel.remove();
-      if (where === 'stage') { panel.remove(); stage.classList.remove('is-covered'); }
-      where = to;
-      if (to === 'inline') body.append(panel);
-      if (to === 'stage') { stage.append(panel); stage.classList.add('is-covered'); }
+      open = to;
+      panel.remove();
+      stage.classList.toggle('is-covered', to && !stage.hidden);
+      if (to) (stage.hidden ? body : stage).append(panel);
       toggle.textContent = to ? hideWord : more.label || 'Show chart';
-      toggle.setAttribute('aria-expanded', String(!!to));
+      toggle.setAttribute('aria-expanded', String(to));
+      if (to && stage.hidden) panel.scrollIntoView({ block: 'nearest' });
     };
-    // Under the reason when there is room; otherwise it takes the table's place while it is open.
-    const fits = () => mid.scrollHeight <= mid.clientHeight + 1;
-    const open = (byHand) => {
-      // The chart is drawn as big as the room under the reason allows, within reason.
-      const room = mid.clientHeight - body.offsetHeight - 30;
-      panel.style.setProperty('--mini', `${Math.max(104, Math.min(176, room - 16))}px`);
-      set('inline');
-      if (fits()) return;
-      panel.style.removeProperty('--mini');
-      if (!byHand) set(null);
-      else if (!stage.hidden) set('stage');
-      else panel.scrollIntoView({ block: 'nearest' });
-    };
-    toggle.onclick = () => (where ? set(null) : open(true));
-    if (!ok && more.open !== false) open(false);
+    toggle.onclick = () => set(!open);
+  }
+
+  /** The lesson that teaches this, as a link. Leaving by it keeps the round. */
+  function sourceLink({ label, route, params = null }) {
+    return h('a', {
+      class: 'feedback__source',
+      href: `#${route}`,
+      onclick: params ? (e) => { e.preventDefault(); go(route, params); } : null,
+    }, h('span', { class: 'feedback__sourcelabel' }, label), h('span', { class: 'feedback__sourcego', html: ICON.go }));
   }
 
   const api = { main, top, stage, mid, foot, draw, ask, feedback, sheet, close: leave };
@@ -521,9 +627,31 @@ const leakLine = (round) => {
   if (!rows.length) return null;
   const [id, n] = rows[0];
   const all = rows.reduce((sum, r) => sum + r[1], 0);
+  // A leak is worth naming only when it is at least half of what went wrong.
+  if (n * 2 < all) return null;
   const name = LEAKS[id].name.toLowerCase();
   return all === 1 ? `One miss: ${name}.` : n === all ? `Every miss: ${name}.` : `Mostly ${name}: ${n} of ${all} misses.`;
 };
+
+const lowerFirst = (name) => (/^[A-Z][a-z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : name);
+
+/**
+ * The kind of hand that went worst: the most misses, then the lowest share
+ * right. Null when nothing was missed.
+ */
+export function weakestKind(kinds) {
+  const missed = kinds.filter((k) => k.total > k.right);
+  if (!missed.length) return null;
+  return missed.slice().sort((a, b) => (b.total - b.right) - (a.total - a.right) || a.right / a.total - b.right / b.total)[0];
+}
+
+/** The round by kind of hand, in the learner's words: "Opening  4 of 5". */
+function kindRows(kinds, weak) {
+  return h('ul', { class: 'kinds', 'aria-label': 'By kind of hand' }, kinds.filter((k) => k.total > 0).map((k) => h('li', { class: k === weak ? 'kinds__row is-weak' : 'kinds__row' },
+    h('span', { class: 'kinds__name' }, k.name),
+    h('span', { class: 'kinds__bar', 'aria-hidden': 'true' }, h('i', { style: `width:${(k.right / k.total) * 100}%` })),
+    h('span', { class: 'kinds__score' }, `${k.right} of ${k.total}`))));
+}
 
 /**
  * The end-of-round screen, on one screen: the score with the pass mark, one
@@ -537,10 +665,16 @@ const leakLine = (round) => {
  *   leak                 the one line naming the main leak (worked out from round.leaks when left out)
  *   note                 one more line, when there is something worth saying
  *   carried              false when "Again" does not start with the misses
+ *   kinds                [{ name, right, total, to?: { route, params?, label } }]: a mixed round's
+ *                        results by kind of hand. Given, the pass mark goes; the kind with the most
+ *                        misses is marked and its `to` (the drill or lesson that teaches it) is the
+ *                        one "what next" row.
  */
-export function roundSummary(main, round, { missRow, again, back, note = null, next = [], leak = undefined, carried = true }) {
+export function roundSummary(main, round, { missRow, again, back, note = null, next = [], leak = undefined, carried = true, kinds = null }) {
   const mark = passMark(round.total);
-  const passed = round.right >= mark;
+  // A mixed round (one with `kinds`) has no pass mark: it is not a test of one thing.
+  const passed = !kinds && round.right >= mark;
+  const weak = kinds ? weakestKind(kinds) : null;
   const missed = round.misses.length;
   const second = (m) => (m.fixed ? h('span', { class: 'pill pill--known' }, 'Right on the second try')
     : m.n > 1 ? h('span', { class: 'pill pill--missed' }, 'Missed twice') : null);
@@ -551,11 +685,16 @@ export function roundSummary(main, round, { missRow, again, back, note = null, n
     h('section', { class: 'result' },
       h('p', { class: 'eyebrow' }, 'Round complete'),
       h('p', { class: 'result__score' }, String(round.right), h('span', null, ` of ${round.total}`)),
-      h('p', { class: `result__line${passed ? ' result__line--pass' : ''}` },
+      kinds ? null : h('p', { class: `result__line${passed ? ' result__line--pass' : ''}` },
         passed ? h('span', { class: 'result__tick', html: ICON.check }) : null,
         passed ? `Passed. ${mark} passes.` : `${mark} passes.`),
       line ? h('p', { class: 'result__leak' }, line) : null,
       note ? h('p', { class: 'result__note' }, note) : null),
+    kinds && kinds.length ? kindRows(kinds, weak) : null,
+    weak && weak.to
+      ? h('nav', { class: 'menu menu--next', 'aria-label': 'What next' },
+        nextRow({ route: weak.to.route, params: weak.to.params || null, title: weak.to.label, text: `Your weakest this round: ${lowerFirst(weak.name)}.` }))
+      : null,
     missed
       ? h('details', { class: 'missed' },
         h('summary', null, missed === 1 ? '1 miss' : `${missed} misses`, h('span', { class: 'missed__hint' }, 'Show')),

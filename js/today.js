@@ -7,8 +7,8 @@
 // answer is recorded where its own drill records it, so a session moves the
 // chapter's ticks as well.
 //
-// SOURCES below says how to deal each drill's items here. A source either
-// holds a fixed list of spots (`list`) or makes spots at random (`gen`).
+// SOURCES (sources.js, the registry the simulator shares) says how to deal each
+// drill's items. A source either holds a fixed list of spots or makes them at random.
 // Only items a source can deal are ever counted as "to review", so the number
 // on the home page is always one this session can clear.
 import { h, shuffle } from './dom.js';
@@ -16,20 +16,9 @@ import { shell } from './components.js';
 import { stat, dueIn, isKnown, ladder, newToday, putOff, todayKey, filterLog, daysBetween, bucketOf } from './store.js';
 import { spotDrill } from './spotdrill.js';
 import { chapterOf, chapterState, currentChapter, stepLink } from './chapters.js';
-import { threeBetSize, fourBetSize } from './sizing.js';
-import { openSpotAt, seatSpotAt, factSpot, ALL_FACTS } from './play.js';
-import { SEATS_BY_COUNT } from './table.js';
-import * as open from './preflop/model.js';
-import * as threebet from './threebet/model.js';
-import * as threebetData from './data/threebet.js';
-import * as coldcall from './coldcall/model.js';
-import * as coldcallData from './data/coldcall.js';
-import * as limp from './limp/model.js';
-import * as limpData from './data/limpers.js';
-import * as squeeze from './squeeze/model.js';
-import * as squeezeData from './data/squeeze.js';
-import * as blinds from './blinds/model.js';
-import * as blindsData from './data/blinds.js';
+import { SOURCES, sourceFor } from './sources.js';
+
+export { sourceFor };
 
 /** Questions in a session. */
 export const SESSION = 12;
@@ -39,7 +28,6 @@ export const REVIEWS = 8;
 export const NEW_PER_DAY = 24;
 
 const keyOf = (s) => s.key || s.id;
-const scratch = () => ({ i: 0, total: SESSION, recent: [], deck: [], retry: [], misses: [] });
 const safely = (fn, otherwise = null) => {
   try {
     return fn();
@@ -47,230 +35,6 @@ const safely = (fn, otherwise = null) => {
     return otherwise;
   }
 };
-
-// ---- How each drill's items are dealt here
-
-/** A drill with a fixed list of spots. `within(spot, filter)` says which belong to a path step's filter. */
-function listSource({ route, topic, bucket, log, list, dress = (s) => s, within = () => true }) {
-  const all = () => safely(list, []) || [];
-  const make = (s) => {
-    const spot = s.make ? s.make() : dress(s);
-    return { ...spot, key: keyOf(s), topic, bucket };
-  };
-  return {
-    route, topic, bucket, log,
-    has: (key) => all().some((s) => keyOf(s) === key),
-    find: (key) => {
-      const s = all().find((x) => keyOf(x) === key);
-      return s ? safely(() => make(s)) : null;
-    },
-    // The first spot not met yet, in the order the chapter wrote them.
-    fresh: (filter, avoid) => {
-      const s = all().find((x) => !stat(topic, bucket, keyOf(x)) && !avoid.has(keyOf(x)) && (!filter || safely(() => within(x, filter), true)));
-      return s ? safely(() => make(s)) : null;
-    },
-    // How many of its spots have not been met yet.
-    left: (filter) => all().filter((x) => !stat(topic, bucket, keyOf(x)) && (!filter || safely(() => within(x, filter), true))).length,
-    label: (key) => {
-      const s = all().find((x) => keyOf(x) === key);
-      return s ? { hand: s.hero && s.hero.hand ? s.hero.hand : null, text: s.title || s.q || '' } : null;
-    },
-  };
-}
-
-const HAND = /^(?:[AKQJT2-9]{2}[so]?)$/;
-const SEATS = ['UTG', 'MP', 'CO', 'BTN', 'SB', 'BB'];
-
-/**
- * A drill that makes its spots at random. `gen(filter)` returns the drill's
- * own (round) => spot. `at(key)` rebuilds one item where the drill allows it;
- * without it, the item is found by dealing until it comes up.
- */
-function genSource({ route, topic, bucket, log, gen, at = null, tries = 2500, size = Infinity }) {
-  // Spots found by `prime`, by key.
-  let found = new Map();
-  const deal = (filter, round) => {
-    const spot = safely(() => gen(filter || 'ALL')(round));
-    return spot && keyOf(spot) ? { ...spot, topic: spot.topic || topic, bucket: spot.bucket || bucket } : null;
-  };
-  const mine = (spot) => spot && spot.topic === topic && spot.bucket === bucket;
-  /**
-   * Deals until the items named have all come up, or the tries run out. One
-   * pass serves a whole session. An item that never comes up is one the drill
-   * hardly ever deals: the session puts it off.
-   */
-  function prime(keys) {
-    found = new Map();
-    if (at) return;
-    const want = new Set(keys);
-    const round = scratch();
-    for (let i = 0; i < tries && found.size < want.size; i++) {
-      const spot = deal('ALL', round);
-      if (mine(spot) && want.has(keyOf(spot)) && !found.has(keyOf(spot))) found.set(keyOf(spot), spot);
-      round.recent = [];
-    }
-  }
-  return {
-    route, topic, bucket, log,
-    has: () => true,
-    find: (key) => {
-      if (at) {
-        const spot = safely(() => at(key));
-        return spot ? { ...spot, key, topic, bucket } : null;
-      }
-      if (!found.has(key)) prime([key]);
-      return found.get(key) || null;
-    },
-    prime: (keys) => prime(keys),
-    // A spot not met before, else one that is not known yet, else any.
-    fresh: (filter, avoid) => {
-      const round = scratch();
-      round.recent = [...avoid].slice(-6);
-      let learning = null;
-      let any = null;
-      for (let i = 0; i < 40; i++) {
-        const spot = deal(filter, round);
-        if (!mine(spot) || avoid.has(keyOf(spot))) continue;
-        const st = stat(topic, bucket, keyOf(spot));
-        if (!st) return spot;
-        if (!learning && !isKnown(st)) learning = spot;
-        any = any || spot;
-      }
-      return learning || any;
-    },
-    // New items still to meet. Most drills deal from hundreds; one with few says so with `size`.
-    left: () => Math.max(0, size - Object.keys(bucketOf(topic, bucket)).length),
-    label: (key) => {
-      const parts = String(key).split(':');
-      const hand = parts.find((x) => HAND.test(x)) || null;
-      const seat = parts.find((x) => SEATS.includes(x)) || null;
-      return { hand, text: seat || '' };
-    },
-  };
-}
-
-// A written spot whose one right answer is a raise also asks for its size, as its own drill does.
-const sized = (spot) => {
-  if (spot.size || !spot.hero || !spot.correct || spot.correct.length !== 1) return spot;
-  if (spot.correct[0] === '3bet') return { ...spot, size: threeBetSize(spot) };
-  if (spot.correct[0] === '4bet') return { ...spot, size: fourBetSize(spot) };
-  return spot;
-};
-
-const facts = (id) => listSource({
-  route: `facts-${id}`, topic: id, bucket: 'facts', log: `${id}/facts`,
-  list: () => ALL_FACTS.filter((f) => f.topic === id),
-  dress: factSpot,
-});
-
-const tbGroup = (filter) => (threebet.GROUPS || []).find((g) => g.value === filter);
-
-const SOURCES = [
-  genSource({
-    route: 'seats', topic: 'table', bucket: 'seats', log: 'table/seats', size: 15,
-    gen: () => () => {
-      const n = [6, 5, 4][Math.floor(Math.random() * 3)];
-      const seats = SEATS_BY_COUNT[n];
-      return seatSpotAt(n, seats[Math.floor(Math.random() * seats.length)]);
-    },
-    at: (key) => {
-      const [n, seat] = key.split(':');
-      return SEATS_BY_COUNT[n] && SEATS_BY_COUNT[n].includes(seat) ? seatSpotAt(Number(n), seat) : null;
-    },
-  }),
-  genSource({
-    route: 'open-drill', topic: 'open', bucket: 'hands', log: 'open/drill',
-    gen: (filter) => (round) => {
-      const { seat, hand } = open.pickHand(open.seatsFor(open.isSeatFilter(filter) ? filter : 'ALL'), round.recent);
-      return openSpotAt(seat, hand);
-    },
-    at: (key) => {
-      const [seat, hand] = key.split(':');
-      return open.fromKeys([key]).length ? openSpotAt(seat, hand) : null;
-    },
-  }),
-  genSource({
-    route: 'open-edges', topic: 'open', bucket: 'edges', log: 'open/edges', size: 60,
-    gen: (filter) => (round) => {
-      const it = open.pickRow(open.seatsFor(open.isSeatFilter(filter) ? filter : 'ALL'), round.recent);
-      return open.edgeSpot(it.seat, it.row);
-    },
-    at: (key) => {
-      const [seat, row] = key.split(':');
-      return open.edgeSpot(seat, row);
-    },
-  }),
-  facts('open'),
-  genSource({
-    route: 'tb-charts', topic: 'threebet', bucket: 'hands', log: 'threebet/charts',
-    gen: (filter) => threebet.nextWhichSpot(() => ((threebet.WHICH_FILTERS || []).some((f) => f.value === filter) ? filter : 'ALL')),
-    at: (key) => {
-      const [seat, read, hand] = key.split(':');
-      return threebet.whichSpot(seat, read, hand);
-    },
-  }),
-  listSource({
-    route: 'tb-spots', topic: 'threebet', bucket: 'spots', log: 'threebet/spots',
-    list: () => threebetData.SPOTS,
-    dress: sized,
-    within: (s, filter) => !tbGroup(filter) || !tbGroup(filter).lessons || tbGroup(filter).lessons.includes(s.lesson),
-  }),
-  facts('threebet'),
-  genSource({
-    route: 'call-drill', topic: 'coldcall', bucket: 'hands', log: 'coldcall/drill',
-    gen: (filter) => coldcall.nextCallSpot(() => filter),
-  }),
-  listSource({
-    route: 'call-spots', topic: 'coldcall', bucket: 'spots', log: 'coldcall/spots',
-    list: () => coldcall.READ_DECK,
-    dress: (s) => ({ ...s, criteria: coldcallData.CRITERIA }),
-  }),
-  listSource({
-    route: 'call-sets', topic: 'coldcall', bucket: 'sets', log: 'coldcall/sets',
-    list: () => [...coldcall.SET_HANDS, ...(coldcall.SUM_KINDS || [])],
-  }),
-  facts('coldcall'),
-  genSource({
-    route: 'limp-drill', topic: 'limp', bucket: 'hands', log: 'limp/drill',
-    gen: (filter) => (round) => limp.nextLimpSpot(round, (limp.THEMES || []).some((t) => t.value === filter) ? filter : 'ALL'),
-  }),
-  listSource({
-    route: 'limp-spots', topic: 'limp', bucket: 'spots', log: 'limp/spots',
-    list: () => limpData.SPOTS,
-    dress: (s) => limp.dressed(s),
-  }),
-  facts('limp'),
-  genSource({
-    route: 'sq-drill', topic: 'squeeze', bucket: 'hands', log: 'squeeze/drill',
-    gen: (filter) => (round) => squeeze.nextSqueezeSpot(round, (squeeze.FILTERS || []).some((f) => f.value === filter) ? filter : 'ALL'),
-  }),
-  listSource({
-    route: 'sq-spots', topic: 'squeeze', bucket: 'spots', log: 'squeeze/spots',
-    list: () => squeezeData.SPOTS,
-    dress: (s) => squeeze.dressed(s),
-  }),
-  facts('squeeze'),
-  genSource({
-    route: 'bl-steal', topic: 'blinds', bucket: 'steal', log: 'blinds/steal',
-    gen: () => (round) => blinds.nextStealSpot(round, 6),
-  }),
-  genSource({
-    route: 'bl-defend', topic: 'blinds', bucket: 'defend', log: 'blinds/defend',
-    gen: () => (round) => blinds.nextDefendSpot(round, 6),
-  }),
-  listSource({
-    route: 'bl-spots', topic: 'blinds', bucket: 'spots', log: 'blinds/spots',
-    list: () => blindsData.SPOTS,
-    dress: (s) => blinds.dressed(s),
-  }),
-  listSource({
-    route: 'bl-sums', topic: 'blinds', bucket: 'sums', log: 'blinds/sums',
-    list: () => blinds.SUM_KINDS,
-  }),
-  facts('blinds'),
-];
-
-export const sourceFor = (route) => SOURCES.find((s) => s.route === route) || null;
 
 // ---- What is due
 

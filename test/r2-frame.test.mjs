@@ -96,21 +96,22 @@ test('leaving asks only when a round is part-way', () => {
   assert.equal(leaveText(round), null);
 });
 
-test('the table has six fixed places, and the hero is at the bottom', () => {
+test('the hero is at the bottom and the others run clockwise', () => {
   assert.equal(placeOf('BTN', 'BTN'), 0);
   // Clockwise from the button: small blind, big blind, under the gun, middle position, cutoff.
   assert.deepEqual(['SB', 'BB', 'UTG', 'MP', 'CO'].map((s) => placeOf(s, 'BTN')), [1, 2, 3, 4, 5]);
-  // With four players the same seats sit in the same places: nobody re-spaces.
-  assert.equal(placeOf('BB', 'CO'), 3);
+  // Round 3: a four-handed table has its own four places, so nobody leaves a hole.
+  assert.equal(placeOf('BB', 'CO', 4), 3);
+  assert.equal(placeOf('BTN', 'CO', 4), 1);
   for (const name of Object.values(SEAT_NAMES)) assert.match(name, /^[A-Z][a-z ]+$/, `${name} is sentence case`);
 });
 
-test('raises are numbered in the order they were made', () => {
+test('a chip says what its seat did, in words (round 3: no order numbers)', () => {
   const info = readSpot({ hero: { seat: 'CO', hand: 'AKs' }, action: [['CO', 'raise', 3], ['BTN', 'raise', 10.5]] });
   const last = info.frames[info.frames.length - 1].seats;
-  assert.equal(last.CO.order, 1);
-  assert.equal(last.BTN.order, 2);
-  assert.equal(last.SB.order, undefined);
+  assert.equal(last.CO.chip, 'Raise 3bb');
+  assert.equal(last.BTN.chip, '3-bet 10.5bb');
+  assert.equal(last.SB.chip, 'SB 0.5');
 });
 
 test('painting by row fills from the top of the row down to the hand tapped', () => {

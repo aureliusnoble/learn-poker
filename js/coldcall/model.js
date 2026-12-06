@@ -6,7 +6,7 @@ import { makeChart, handsIn } from '../charts.js';
 import { stat } from '../store.js';
 import { weightedPick, pick } from '../dom.js';
 import { boxWeight, edgeWeight } from '../drill.js';
-import { bb, tablesWith } from '../table.js';
+import { bb, tablesWith, readSpot } from '../table.js';
 import { threeBetSize } from '../sizing.js';
 import { RANKS, expand, describeHand, rankPlural, rowOf, rowHands, rowNoun } from '../ranges.js';
 
@@ -138,6 +138,82 @@ function leaksFor(correct, sim) {
   return { fold: sim ? 'tight' : false, call: 'passive' };
 }
 
+/** The chart for the seat the raise comes from, or null when the book has none. */
+export const chartFor = (opener) => CHARTS.find((c) => c.id === opener) || null;
+
+/**
+ * The set-mining rule on a table where the stacks are given: a small pair the
+ * chart calls is a call only with 15 times the call in the smaller stack.
+ * Returns { enough, shape, short, need, call, correct, why, key }. `shape` says
+ * who is short ('raiser' or 'you'), or 'deep' when there is enough.
+ */
+export function adviseSetMine(spot, info = readSpot(spot)) {
+  const call = info.toCall;
+  const need = call * SET_MINING.ruleMultiple;
+  const yours = info.stackOf(spot.hero.seat);
+  const theirs = info.stackOf(info.villain);
+  const short = Math.min(yours, theirs);
+  const youShort = yours < theirs;
+  const enough = short >= need;
+  const whose = youShort ? 'your own' : "the raiser's";
+  return {
+    enough,
+    shape: enough ? 'deep' : youShort ? 'you' : 'raiser',
+    short,
+    need,
+    call,
+    correct: [enough ? 'call' : 'fold'],
+    key: `sum:enough:${enough ? 'deep' : youShort ? 'you' : 'raiser'}`,
+    why: enough
+      ? `A ${bb(call)} call needs ${bb(need)} to win. The smaller stack is ${whose} ${bb(short)}, so it is there. With no read on the raiser, call.`
+      : `A ${bb(call)} call needs ${bb(need)} to win. The most you can win is the smaller stack, ${whose} ${bb(short)}. Fold.`,
+  };
+}
+
+/**
+ * The play against one raise from UTG, MP or the cutoff, with nobody else in:
+ * the chart, and the set-mining rule where the stacks are given and the hand
+ * is a small pair the chart calls. Null where the book has no chart.
+ * Returns { options, correct, leaks, why, note, lens, key, bucket, math? }.
+ */
+export function adviseCall(spot, info = readSpot(spot), { sim = false } = {}) {
+  const chart = chartFor(info.villain);
+  const { seat, hand } = spot.hero;
+  if (!chart || !CALLER_SEATS[chart.id].includes(seat)) return null;
+  const stacked = !!(spot.stacks || spot.hero.stack);
+  const cat = chart.categoryOf(hand);
+  if (stacked && SMALL_PAIRS.includes(hand) && cat) {
+    const sum = adviseSetMine(spot, info);
+    return {
+      options: ['fold', 'call'],
+      correct: sum.correct,
+      leaks: { fold: false, call: false },
+      why: sum.why,
+      note: null,
+      lens: null,
+      math: { call: sum.call, effective: sum.short },
+      key: sum.key,
+      bucket: 'sets',
+      shape: sum.shape,
+    };
+  }
+  // A hand that calls to win a big pot needs the stacks for it. With short stacks the chart alone does not decide.
+  if (stacked && info.effective < 100 && cat === 'weaker') return null;
+  const verdict = explain(chart, hand);
+  const smallOffChart = SMALL_PAIRS.includes(hand) && !cat;
+  return {
+    options: ['fold', 'call', '3bet'],
+    correct: verdict.plays,
+    leaks: leaksFor(verdict.plays, sim),
+    why: verdict.why,
+    // The one place the chart and the set-mining rule seem to disagree.
+    note: smallOffChart ? SET_MINING.chartFirst : null,
+    lens: { chart, hand },
+    key: `${chart.id}:${hand}`,
+    bucket: 'hands',
+  };
+}
+
 /**
  * A raise in front of you and a hand: call, 3-bet or fold by the chart.
  * `getFilter` names the raiser (or 'ALL'). In the chapter's own drill the table
@@ -154,27 +230,28 @@ export function nextCallSpot(getFilter, { sim = false } = {}) {
     const fresh = pool.filter((hand) => !round.recent.includes(`${chart.id}:${hand}`));
     const hand = weightedPick(fresh.length ? fresh : pool,
       (x) => weigh(chart.dist.get(x)) * boxWeight(stat(TOPIC, 'hands', `${chart.id}:${x}`)));
-    const verdict = explain(chart, hand);
-    const smallOffChart = SMALL_PAIRS.includes(hand) && !chart.categoryOf(hand);
-    const spot = {
-      topic: TOPIC,
-      bucket: 'hands',
-      key: `${chart.id}:${hand}`,
-      title: `Against ${A_RAISE[chart.id]}`,
+    const table = {
       players: sim ? pick(tablesWith(chart.id)) : 6,
       hero: { seat: pick(CALLER_SEATS[chart.id]), hand },
       action: [[chart.id, 'raise', 3]],
-      options: ['fold', 'call', '3bet'],
-      correct: verdict.plays,
-      leaks: leaksFor(verdict.plays, sim),
-      why: verdict.why,
-      // The one place the chart and the set-mining rule seem to disagree.
-      note: smallOffChart ? SET_MINING.chartFirst : null,
-      lens: { chart, hand },
+    };
+    const advice = adviseCall(table, readSpot(table), { sim });
+    const spot = {
+      topic: TOPIC,
+      bucket: 'hands',
+      key: advice.key,
+      title: `Against ${A_RAISE[chart.id]}`,
+      ...table,
+      options: advice.options,
+      correct: advice.correct,
+      leaks: advice.leaks,
+      why: advice.why,
+      note: advice.note,
+      lens: advice.lens,
     };
     if (sim) {
       spot.quick = true;
-      if (verdict.plays.includes('3bet')) spot.size = threeBetSize(spot);
+      if (advice.correct.includes('3bet')) spot.size = threeBetSize(spot);
     }
     return spot;
   };
@@ -252,20 +329,17 @@ export function nextSetSum(kind = pick(['need', 'even', 'enough', 'enough', 'eno
   const youShort = shape === 'you' || (shape === 'deep' && Math.random() < 0.5);
   const yours = youShort ? short : other;
   const theirs = youShort ? other : short;
-  const whose = youShort ? 'your own' : "the raiser's";
-  const enough = short >= need;
+  // The verdict comes from the one rule (adviseSetMine), read off the table as dealt.
+  const table = { ...base, hero: { seat, hand, stack: yours }, stacks: { [chart.id]: theirs } };
+  const sum = adviseSetMine(table);
   return {
-    ...base,
+    ...table,
     key: `sum:enough:${shape}`,
     title: `A ${bb(call)} call, ${bb(short)} to win`,
-    hero: { seat, hand, stack: yours },
-    stacks: { [chart.id]: theirs },
     question: 'Call for a set, or fold?',
     options: ['fold', 'call'],
-    correct: [enough ? 'call' : 'fold'],
-    why: enough
-      ? `A ${bb(call)} call needs ${bb(need)} to win. The smaller stack is ${whose} ${bb(short)}, so it is there. With no read on the raiser, call.`
-      : `A ${bb(call)} call needs ${bb(need)} to win. The most you can win is the smaller stack, ${whose} ${bb(short)}. Fold.`,
+    correct: sum.correct,
+    why: sum.why,
     math: { call, effective: short },
     // Working out which stack counts is the question, so the answer is not printed under the table.
     hideDepth: true,

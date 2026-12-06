@@ -652,14 +652,24 @@ button { font: inherit; color: inherit; }
   background: radial-gradient(80% 70% at 50% 35%, var(--felt-hi), var(--felt) 78%);
   box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.06);
 }
-/* Six fixed places. Each seat is centred on its place; yours stands on the bottom edge. */
+/* Each table size has its own map of places (js/table.js). A seat is centred on
+   its place; yours stands on the bottom edge. The short position is --x / --y;
+   a table tall enough to give your chip a row of its own uses --xt / --yt. */
+.ptable { container: ptable / size; }
+.tseat, .tbet, .tpot { left: var(--x); top: var(--y); }
+@container ptable (min-height: 352px) {
+  .tseat, .tbet, .tpot { left: var(--xt); top: var(--yt); }
+  .tbet { --ax: var(--axt); }
+}
 .tseat {
   position: absolute;
   z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
-  transform: translate(-50%, -50%);
+  /* The place is the middle of the plaque's first row (12px of cards show above it),
+     so a read on a second row grows away from the chip, not into it. */
+  transform: translate(-50%, -25px);
 }
 .tseat--hero { transform: translate(-50%, -100%); }
 .tseat__plaque {
@@ -668,7 +678,7 @@ button { font: inherit; color: inherit; }
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
   min-width: 56px;
   min-height: 26px;
   justify-content: center;
@@ -680,28 +690,29 @@ button { font: inherit; color: inherit; }
   line-height: 1.05;
 }
 .tseat__pos { display: flex; gap: 5px; align-items: baseline; font: 700 0.875rem/1 var(--font-display); letter-spacing: 0.06em; white-space: nowrap; }
-.tseat__pos em { font-style: normal; font-weight: 600; opacity: 0.8; }
-.tseat__did { font: 600 0.6875rem/1 var(--font-display); letter-spacing: 0.07em; text-transform: uppercase; white-space: nowrap; opacity: 0.8; }
-.tseat__stack { font-size: 0.6875rem; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: 0.75; }
+.tseat__pos em { font-style: normal; font-weight: 600; opacity: 0.85; }
+.tseat__stack { font: 500 0.75rem/1 var(--font-body); letter-spacing: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tseat__stack:empty { display: none; }
-.tseat__type { padding: 1px 5px; border-radius: 4px; background: #dbe8fa; color: #111a2b; font: 600 0.6875rem/1.2 var(--font-display); letter-spacing: 0.05em; white-space: nowrap; }
-/* The dealer button sits on the corner of its seat that faces the table. */
+.tseat__type { padding: 1px 5px; border-radius: 4px; background: #dbe8fa; color: #111a2b; font: 600 0.75rem/1.2 var(--font-display); letter-spacing: 0.04em; white-space: nowrap; }
+/* The dealer button sits on the felt beside its seat, on the side that faces the table. */
 .tdealer {
   position: absolute;
-  top: -8px;
-  right: -8px;
+  top: 13px;
+  transform: translateY(-50%);
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 19px;
+  height: 19px;
   border: 1.5px solid #111a2b;
   border-radius: 50%;
   background: #ffffff;
   color: #111a2b;
-  font: 700 0.625rem/1 var(--font-body);
+  font: 700 0.6875rem/1 var(--font-body);
 }
-.tseat--at1 .tdealer, .tseat--at2 .tdealer { top: auto; bottom: -8px; right: auto; left: -8px; }
-.tseat--at4 .tdealer, .tseat--at5 .tdealer { top: auto; bottom: -8px; }
+.tseat--l .tdealer { right: -23px; }
+.tseat--r .tdealer { left: -23px; }
+.tseat--t .tdealer { top: 0; right: -10px; }
+.tseat--b .tdealer { left: -25px; }
 /* Face-down cards for everyone still in the hand */
 .tseat__backs { display: flex; gap: 2px; margin-bottom: -9px; }
 .tseat__backs i {
@@ -717,7 +728,6 @@ button { font: inherit; color: inherit; }
 .tseat[data-status="folded"] .tseat__type { background: transparent; color: inherit; padding: 0; }
 .tseat[data-status="raised"] .tseat__plaque { box-shadow: 0 0 0 2.5px var(--c-merged), 0 2px 5px rgb(4 12 28 / 0.35); }
 .tseat--hero .tseat__plaque { background: var(--you, #0b1220); color: #ffffff; min-width: 84px; box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.85); }
-.tseat--hero[data-status] .tseat__plaque { flex-direction: row; gap: 8px; align-items: baseline; }
 .tseat--hero .cards { padding: 0; margin-bottom: -8px; }
 .ptable .pcard { width: 44px; height: 58px; border-radius: 7px; gap: 0; }
 .ptable .pcard__rank { font-size: 1.625rem; }
@@ -727,44 +737,53 @@ button { font: inherit; color: inherit; }
 .ptable--anon .tseat:not(.tseat--hero) .tseat__pos { visibility: hidden; }
 .tseat--focus .tseat__plaque { box-shadow: 0 0 0 3px var(--felt), 0 0 0 6px #ffffff; }
 
-/* A chip sits in front of its own seat. Blue is a raise, with a number that
-   says which raise it was; green is a call; a blind is plain. */
+/* A chip sits on the felt in front of its own seat and says what the seat did:
+   "Raise 3bb", "3-bet 9bb", "Call", "Limp", "SB 0.5". Blue is a raise, green a
+   call or a limp, and a posted blind is plain. Its anchor (--ax) fixes the edge
+   nearest its owner, so a long label grows towards the middle of the table. */
 .tbet {
   position: absolute;
   z-index: 3;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
+  padding: 5px 8px;
   border-radius: 999px;
-  background: rgb(4 12 28 / 0.5);
+  background: rgb(4 12 28 / 0.55);
   color: var(--felt-ink);
-  transform: translate(-50%, -50%);
+  --ax: var(--axs, -50%);
+  transform: translate(var(--ax), -50%);
   font: 700 0.8125rem/1 var(--font-display);
   letter-spacing: 0.03em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.tbet__n { display: grid; place-items: center; width: 15px; height: 15px; margin: -1px 0 -1px -4px; border-radius: 50%; background: #ffffff; color: #1c5cab; font-size: 0.6875rem; letter-spacing: 0; }
-.tbet[data-status="raised"] { background: #2a78d6; color: #ffffff; box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.85); }
+.tbet[data-status="raised"] { background: #1f6dcc; color: #ffffff; box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.85); }
 .tbet[data-status="called"] { background: var(--c-call); color: #0b0b0b; }
-.tbet[data-status="folded"] { opacity: 0.6; }
+.tbet[data-status="folded"] { opacity: 0.65; }
 .ptable--plain .tseat__stack { display: none; }
 /* The pot is printed once, in the middle. */
 .tpot {
   position: absolute;
-  left: 50%;
-  top: 46%;
   z-index: 1;
-  display: grid;
-  justify-items: center;
-  gap: 2px;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
   transform: translate(-50%, -50%);
   color: var(--felt-ink);
   white-space: nowrap;
 }
-.tpot span { color: var(--felt-muted); font: 600 0.5625rem/1 var(--font-display); letter-spacing: 0.12em; text-transform: uppercase; }
+.tpot span { color: var(--felt-muted); font: 600 0.6875rem/1 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; }
 .tpot b { font: 700 1rem/1 var(--font-display); letter-spacing: 0.04em; }
+/* A tall table has room for bigger cards, names and chips. */
+@container ptable (min-height: 352px) {
+  .tpot { flex-direction: column; align-items: center; gap: 3px; }
+  .tpot b { font-size: 1.1875rem; }
+  .ptable .pcard { width: 52px; height: 68px; border-radius: 8px; }
+  .ptable .pcard__rank { font-size: 1.9375rem; }
+  .ptable .pcard__suit { width: 17px; height: 17px; }
+  .tseat__plaque { min-width: 60px; min-height: 28px; }
+  .tseat__pos { font-size: 0.9375rem; }
+  .tseat--hero .tseat__plaque { min-width: 96px; }
+  .tbet { padding: 6px 9px; font-size: 0.875rem; }
+}
 
 .spot__meta { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
 .spot__hand { color: var(--ink-2); }
@@ -1182,8 +1201,8 @@ a.linkbtn { padding: 4px 0; }
 /* One frame for every drill and lesson: close and progress, a stage of fixed
    size, one line of facts, the words, and the buttons pinned at the bottom.
    The frame is exactly one screen tall, so nothing can hide under a bar. */
-:root { --stage: clamp(236px, 35vh, 300px); --seat: #f6f8fb; --seat-ink: #111a2b; --seat-out: #37507c; --seat-out-ink: #c8d4e9; --you: #0b1220; }
-@supports (height: 1dvh) { :root { --stage: clamp(236px, 35dvh, 300px); } }
+:root { --stage: clamp(236px, 35vh, 300px); --stage-table: clamp(228px, 100vh - 430px, 400px); --seat: #f6f8fb; --seat-ink: #111a2b; --seat-out: #37507c; --seat-out-ink: #c8d4e9; --you: #0b1220; }
+@supports (height: 1dvh) { :root { --stage: clamp(236px, 35dvh, 300px); --stage-table: clamp(228px, 100dvh - 430px, 400px); } }
 .frame.round {
   position: relative;
   flex: none;
@@ -1220,8 +1239,16 @@ a.linkbtn { padding: 4px 0; }
 .round__caret { color: var(--muted); font-size: 0.75rem; }
 
 .round__main { flex: 1 1 0; min-height: 0; gap: 0; --stage-now: var(--stage); }
-.round__main--tall { --stage-now: min(100vw - 32px, 30rem, max(var(--stage), 100vh - 396px)); }
-@supports (height: 1dvh) { .round__main--tall { --stage-now: min(100vw - 32px, 30rem, max(var(--stage), 100dvh - 396px)); } }
+/* In a drill the table takes the free height (--stage-table). A lesson needs the room
+   for its words, so its table keeps the smaller size (--stage); so does a card with
+   no table on it, and a drill whose words turned out not to fit under the tall table
+   (round__main--compact, set by the frame for the rest of that drill). */
+.round--drill .round__main--table:not(.round__main--compact) { --stage-now: var(--stage-table); }
+/* The action line is often two lines where the facts were one: a lesson's table gives that line back. */
+.round--guide .round__main--table { --stage-now: clamp(236px, 35vh - 16px, 284px); }
+@supports (height: 1dvh) { .round--guide .round__main--table { --stage-now: clamp(236px, 35dvh - 16px, 284px); } }
+.round .round__main--tall { --stage-now: min(100vw - 32px, 30rem, max(var(--stage), 100vh - 396px)); }
+@supports (height: 1dvh) { .round .round__main--tall { --stage-now: min(100vw - 32px, 30rem, max(var(--stage), 100dvh - 396px)); } }
 .round__stage { position: relative; flex: none; height: var(--stage-now); }
 .round__stage .ptable { height: 100%; margin: 0; }
 .round__stage > .axes { width: min(100%, var(--stage-now) - 14px); margin: 0 auto; container-type: inline-size; }
@@ -1330,7 +1357,7 @@ a.linkbtn { padding: 4px 0; }
 .axes > .grid { grid-column: 2; grid-row: 2; }
 .mini { display: grid; grid-template-columns: minmax(0, var(--mini, 150px)) minmax(0, 1fr); gap: 12px; align-items: center; }
 .mini .axes, .mini .axes__top, .mini .axes__side { gap: 1px; }
-.round__stage > .round__more .mini { grid-template-columns: minmax(0, calc(var(--stage-now) - 12px)) minmax(0, 1fr); }
+.round__stage > .round__more .mini { grid-template-columns: minmax(0, calc(var(--stage-now) - 20px)) minmax(0, 1fr); }
 .mini__key { display: grid; gap: 6px; min-width: 0; }
 .mini__title { color: var(--ink-2); font-size: 0.8125rem; }
 .mini__hand { display: flex; align-items: center; gap: 6px; font: 600 1.0625rem/1 var(--font-display); letter-spacing: 0.02em; }
@@ -1421,3 +1448,88 @@ a.linkbtn { padding: 4px 0; }
 .crow__stat--line { text-align: left; margin-top: 2px; }
 /* A short screen: the marked answers and Next give a little height back to the reason. */
 @media (max-height: 680px) { .mark { min-height: 32px; } .round .actions--next .btn { min-height: 50px; } .round__mid { padding-top: 8px; gap: 6px; } .round .feedback { gap: 5px; } }
+
+/* ---- r3 Y */
+
+/* The action line: the story of the hand in order, under the table. Two lines at most. */
+.actionline { display: block; font-size: 0.875rem; line-height: 1.3; text-wrap: balance; }
+.actionline--long { font-size: 0.8125rem; letter-spacing: -0.005em; }
+.actionline__s--short { white-space: nowrap; }
+/* In a drill the line always keeps the room of two lines, so the question never moves from hand to hand. */
+.round--drill .actionline { min-height: 2.6em; }
+
+/* While the table deals the action out, the words and the answers wait (decision 11). */
+.round__main.is-dealing > .round__facts,
+.round__main.is-dealing > .round__mid,
+.round__main.is-dealing > .round__foot { visibility: hidden; }
+
+/* Feedback: a second reason (the size rule), then the last line: where this is taught, and the chart. */
+.round .feedback__rule--also { color: var(--ink-2); }
+.feedback__last { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-top: 2px; }
+.feedback__source {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 32px;
+  color: var(--accent);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-decoration: none;
+}
+.feedback__source::after { content: ""; position: absolute; inset: -6px 0; }
+.feedback__sourcelabel { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.feedback__sourcego { flex: none; display: grid; }
+.feedback__sourcego svg { width: 14px; height: 14px; }
+.feedback__last .disclose { margin: 0 0 0 auto; }
+
+/* The chart, when asked for: always over the stage, at one size, with its whole legend. */
+.round__stage > .round__more { padding: 2px 0; }
+.mini__note { color: var(--ink); font-size: 0.8125rem; font-weight: 600; line-height: 1.3; }
+.mini .legend { font-size: 0.8125rem; line-height: 1.25; }
+.round__stage { container: stage / size; }
+@container stage (min-height: 330px) {
+  /* A tall stage: the chart on top, its legend in a row beneath. */
+  .round__stage > .round__more .mini { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 8px; }
+  .round__stage > .round__more .mini > .axes { width: min(100%, var(--stage-now) - 104px); }
+  .round__stage > .round__more .mini__key { width: 100%; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 4px 12px; }
+  .round__stage > .round__more .mini__title { grid-column: 1 / -1; }
+  .round__stage > .round__more .mini .legend { flex-direction: row; flex-wrap: wrap; gap: 4px 12px; }
+  .round__stage > .round__more .mini__note { grid-column: 1 / -1; }
+}
+
+/* The end of a mixed round: results by kind of hand, the weakest marked. */
+.kinds { display: grid; gap: 2px; }
+.kinds__row { display: grid; grid-template-columns: minmax(0, 1fr) 72px auto; align-items: center; gap: 10px; min-height: 30px; font-size: 0.9375rem; }
+.kinds__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kinds__bar { height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.kinds__bar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.kinds__score { min-width: 3.6em; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kinds__row.is-weak .kinds__name { font-weight: 700; }
+.kinds__row.is-weak .kinds__bar i { background: var(--bad); }
+
+/* A short screen (360x640): the feedback gives a little everywhere so a two-sentence reason, the
+   choice made and the source link all fit under the table without scrolling. */
+@media (max-height: 680px) {
+  .round--drill .round__mid { padding: 6px 0 4px; }
+  .round--drill .feedback__rule { font-size: 0.875rem; line-height: 1.36; }
+  .round--drill .feedback__you { font-size: 0.8125rem; line-height: 1.35; }
+  .round--drill .verdict { font-size: 1.1875rem; }
+  .feedback__source, .feedback__last .disclose { min-height: 28px; }
+  .feedback__last { margin-top: 0; }
+  .round--drill .mark { min-height: 30px; }
+}
+
+/* A marked answer stays on one line ("Call 15.5bb" used to wrap at 360px and push Next down). */
+.marks--row .mark__label { white-space: nowrap; }
+@media (max-width: 380px) { .marks--row .mark { gap: 3px; padding-inline: 3px; font-size: 0.9375rem; letter-spacing: 0; } .marks--row .mark__icon svg { width: 14px; height: 14px; } }
+
+/* The focus sheet: names one to a row; what is not learned yet is listed, but quiet. */
+.sheet__options--list { grid-template-columns: minmax(0, 1fr); }
+.sheet__options--list .sheet__opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 4px 12px; text-align: left; letter-spacing: 0.01em; }
+.sheet__optnote { flex: none; color: var(--muted); font: 400 0.8125rem/1.2 var(--font-body); letter-spacing: 0; }
+
+/* ---- r3 logic */
+.sheet__opt:disabled { opacity: 0.45; cursor: default; }

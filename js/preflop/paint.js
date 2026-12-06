@@ -39,7 +39,7 @@ export const paintDrill = (mode) => (root, params = {}) => {
   const { title, log, steps } = MODES[mode];
   if (params.filter === 'ALL' || steps.some((s) => s.key === params.filter)) filters[mode] = params.filter;
   let round;
-  const frame = drillFrame(root, { back: 'ch-open', guard: () => (round && !roundOver(round) ? leaveText(round) : null) });
+  const frame = drillFrame(root, { back: 'ch-open', unsaved: () => (round && !roundOver(round) ? leaveText(round) : null) });
   const main = frame.main;
   const stroke = { ended: 0 }; // when the last touch on the chart lifted
   pressAfterStroke(main, stroke);

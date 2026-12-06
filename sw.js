@@ -1,6 +1,6 @@
 // Offline support. The network is tried first, so a new version shows up as
 // soon as it is published; the cache answers only when the network cannot.
-const CACHE = 'learn-poker-v11';
+const CACHE = 'learn-poker-v12';
 
 // Fetched at install so the app works offline from the first visit.
 // test/ranges.test.mjs fails if a file under js/ or css/ is missing here.
@@ -13,17 +13,21 @@ const SHELL = [
   'js/app.js',
   'js/chapter.js',
   'js/chapters.js',
+  'js/advise.js',
   'js/charts.js',
   'js/components.js',
+  'js/deal.js',
   'js/dom.js',
   'js/drill.js',
   'js/feedback.js',
   'js/home.js',
   'js/install.js',
   'js/nav.js',
+  'js/opponents.js',
   'js/play.js',
   'js/ranges.js',
   'js/sizing.js',
+  'js/sources.js',
   'js/spotdrill.js',
   'js/store.js',
   'js/table.js',

@@ -7,6 +7,8 @@ import { logOf } from './store.js';
 import { tick, asPct, TICK_ANSWERS, TICK_RIGHT, TICK_RULE } from './trend.js';
 import { CHAPTERS, chapterState, sideDrills, lessonDone, currentChapter } from './chapters.js';
 import { dueCount } from './today.js';
+import { KINDS } from './sources.js';
+import { PLAY_TITLE, PLAY_TEXT } from './play.js';
 
 export { lessonDone, chapterState };
 
@@ -103,7 +105,11 @@ export const chapterPage = (chapter) => (root) => {
         h('span', { class: 'duebar__text' }, 'to review from this chapter', h('span', null, 'They are in today’s practice')),
         h('span', { class: 'menu__go', html: ICON.go }))
       : null,
-    group('The path', `Work down the list. ${TICK_RULE}`, state.steps.map(step)),
+    group('The path', `Work down the list. ${TICK_RULE}`, [
+      ...state.steps.map(step),
+      // Where the path leads: the chapter's hands mixed with the others. It is not a step and ticks nothing.
+      KINDS.some((k) => k.chapter === chapter.id) ? row({ route: 'play', title: PLAY_TITLE, text: `After the path: ${PLAY_TEXT[0].toLowerCase()}${PLAY_TEXT.slice(1)}` }) : null,
+    ]),
     extras.length ? group('More practice', 'On the side. These do not count towards the chapter.', extras.map(side)) : null,
     chapter.sheet || chapter.tools
       ? group('Look it up', null, [
@@ -122,6 +128,6 @@ export function chaptersPage(root) {
     h('p', { class: 'lede' }, 'Each chapter is a short path: a lesson at the table, then its drill. They build on each other, so work from the top.'),
     h('nav', { class: 'menu', 'aria-label': 'Chapters' }, CHAPTERS.map((c) => chapterRow(c, { current: c === current, blurb: true }))),
     group('Mixed practice', null, [
-      row({ route: 'play', title: 'Pre-flop simulator', text: 'Whole hands from the chapters you have started, marked against the book' }),
+      row({ route: 'play', title: PLAY_TITLE, text: PLAY_TEXT }),
     ]));
 }

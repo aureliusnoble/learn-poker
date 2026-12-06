@@ -44,18 +44,33 @@ export function setMath({ call, effective }, { rule = 15, breakEven = 9 } = {}) 
 
 /**
  * The small chart for feedback: its categories coloured and one hand ringed.
- * The legend names two things at most: what this hand is, and what sits next to it.
+ * The legend is complete: every category on the chart, the hatch for optional
+ * hands when the chart has any, and the blank squares (fold).
+ *   note   a line for a spot where the chart is not the whole story ("An exception
+ *          here: see the reason."), so the chart never seems to argue with the verdict.
+ *          Better still, give no chart for such a spot.
  */
-export function rangeLens(chart, hand) {
+export function rangeLens(chart, hand, { note = null, rest = 'Fold' } = {}) {
   const own = chart.categories.find((c) => c.hands.has(hand)) || null;
-  const rest = chart.categories.filter((c) => c !== own);
-  const shown = own ? [own, rest[0]] : rest.slice(0, 2);
+  // The hand's own category first, then the others in the chart's order.
+  const cats = [own, ...chart.categories.filter((c) => c !== own)].filter((c) => c && c.hands.size);
+  // Two categories that look the same share one line of the legend.
+  const seen = new Map();
+  for (const c of cats) {
+    if (seen.has(c.cls)) seen.get(c.cls).label += ` / ${c.label}`; else seen.set(c.cls, { cls: c.cls, label: c.label });
+  }
+  const hatched = chart.optional.size > 0;
   return miniChart({
-    classOf: (cell) => chart.classOf(cell),
+    classOf: (cell) => `${chart.classOf(cell)}${chart.optional.has(cell) ? ' is-optional' : ''}`,
     focus: hand,
     title: chart.title || chart.name,
     label: chart.title || chart.name,
-    legend: shown.filter(Boolean).map((c) => ({ cls: c.cls, label: c.label })),
+    note,
+    legend: [
+      ...seen.values(),
+      hatched ? { cls: 'is-blank is-optional', label: 'Optional hands' } : null,
+      rest ? { cls: 'is-off', label: rest } : null,
+    ],
   });
 }
 

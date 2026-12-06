@@ -8,7 +8,10 @@ import { VALUE_BY_OPENER } from '../js/data/squeeze.js';
 import * as data from '../js/data/threebet.js';
 import lessons from '../js/data/lessons/threebet.js';
 import { CHAPTERS } from '../js/chapters.js';
-import { SITUATIONS } from '../js/play.js';
+import { dealHand } from '../js/deal.js';
+
+// The hands Play hands deals when your raise has been re-raised.
+const simHands = (n) => Array.from({ length: n }, () => dealHand({ i: 0, recent: [] }, ['threebet', 'fourbet'], () => true));
 import { pickSpots } from '../js/spotdrill.js';
 import {
   whichThreeBet, whichSpot, nextWhichSpot, WHICH_DECK, WHICH_FILTERS, READS, LATE, GROUPS, STUDY_CHARTS, SEAT_CHARTS, describeAgainst,
@@ -194,7 +197,7 @@ const walkText = lessons.flatMap((l) => [l.title, l.blurb, ...l.steps.flatMap((s
 const spotText = SPOTS.flatMap((s) => [s.title, s.question, s.why, s.note, ...Object.values(s.notes || {}), ...s.options.map((o) => (typeof o === 'string' ? null : o.label))]);
 const sheetText = [...[...CHEAT_FIRST, ...CHEAT].flatMap((b) => [b.title, ...b.rows.flat()]), ...TRICKS, ...FACTS.flatMap((f) => [f.q, f.a, f.why, ...f.wrong])];
 const reasoning = data.LESSONS.filter((l) => l.id !== 'words').flatMap((l) => [l.title, ...l.points.flat()]);
-const simText = () => SITUATIONS.filter((s) => s.chapter === 'threebet').flatMap((s) => Array.from({ length: 150 }, () => s.make({ recent: [] })))
+const simText = () => simHands(300)
   .flatMap((s) => [s.title, s.why, ...Object.values(s.notes || {})]);
 const deckText = WHICH_DECK.map((x) => whichSpot(x.seat, x.read, x.hand)).flatMap((s) => [s.title, s.why, ...s.options.map((o) => s.explain(o.id))]);
 
@@ -289,9 +292,7 @@ test('everyone sizes 3-bets and 4-bets by the taught rule', () => {
   assert.deepEqual(data.THREE_BET_SIZE, { inPosition: 3.5, outOfPosition: 3 });
   for (const s of SPOTS.filter((x) => x.hero)) assertSizes(s, s.id);
   for (const lesson of lessons) lesson.steps.forEach((step, i) => tablesOf(step).forEach((t) => assertSizes(t, `${lesson.id} step ${i + 1}`)));
-  for (const situation of SITUATIONS.filter((s) => s.chapter === 'threebet')) {
-    for (let i = 0; i < 200; i++) assertSizes(situation.make({ recent: [] }), situation.value);
-  }
+  for (const hand of simHands(400)) assertSizes(hand, `play hands ${hand.id}`);
   // The button's 3-bet over 3bb is 10.5bb, the blinds' 9bb.
   const threeBets = SPOTS.filter((s) => s.hero && readSpot(s).level === 3).map((s) => s.action[1]);
   assert.ok(threeBets.some(([seat, , to]) => seat === 'BTN' && to === 10.5) && threeBets.some(([seat, , to]) => seat === 'BB' && to === 9));

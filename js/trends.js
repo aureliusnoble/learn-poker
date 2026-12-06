@@ -1,12 +1,15 @@
 // Progress: one page. How each chapter is going, the kinds of mistake made
-// lately in any drill, and the hands missed most with one button to practise them.
+// lately in any drill, the hands missed most with one button to practise them,
+// and the latest hands at the mixed table (Play hands).
 import { h, fill } from './dom.js';
 import { shell, handTag, ICON } from './components.js';
 import { logOf, leakCounts, practiceSpan, dayStreak } from './store.js';
 import { LEAKS } from './drill.js';
 import { CHAPTERS, chapterState } from './chapters.js';
-import { momentum, trendWord, asPct, TICK_SHARE } from './trend.js';
+import { momentum, trendWord, asPct, recent, TICK_SHARE } from './trend.js';
 import { dueCount, missedMost } from './today.js';
+import { KINDS } from './sources.js';
+import { PLAY_TITLE, PLAY_TEXT } from './play.js';
 
 /** Answers, and days they were given on, before a trend is put into words. */
 export const TREND_ANSWERS = 50;
@@ -43,6 +46,21 @@ function chapterBar(chapter) {
         h('span', { class: 'cbar__mark', style: `left:${TICK_SHARE * 100}%` })),
       h('span', { class: 'cbar__sub' }, sub),
       h('span', { class: 'menu__go', html: ICON.go })));
+}
+
+/** Play hands on the Progress page: the latest hands by kind, and the way in. */
+function playBlock() {
+  const rows = KINDS.map((k) => ({ k, r: recent(logOf(`sim/${k.id}`)) })).filter((x) => x.r.n > 0);
+  return h('section', { class: 'block' },
+    h('h2', { class: 'h2' }, PLAY_TITLE),
+    h('p', { class: 'hint' }, rows.length ? 'Your latest hands at the mixed table, by kind of hand.' : `${PLAY_TEXT}.`),
+    rows.length
+      ? h('ul', { class: 'kinds', 'aria-label': 'By kind of hand' }, rows.map(({ k, r }) => h('li', { class: 'kinds__row' },
+        h('span', { class: 'kinds__name' }, k.name),
+        h('span', { class: 'kinds__bar', 'aria-hidden': 'true' }, h('i', { style: `width:${(r.right / r.n) * 100}%` })),
+        h('span', { class: 'kinds__score' }, `${Math.round(r.right)} of ${r.n}`))))
+      : null,
+    h('a', { class: 'btn btn--quiet btn--wide', href: '#play' }, PLAY_TITLE));
 }
 
 export function progressPage(root) {
@@ -86,6 +104,8 @@ export function progressPage(root) {
           h('a', { class: 'btn btn--primary btn--wide', href: '#today/misses' }, missed.length === 1 ? 'Practise this one' : 'Practise these'),
         ]
         : h('p', { class: 'hint' }, 'A hand you miss is listed here until you have it right on two separate days.')),
+
+    playBlock(),
 
     h('a', { class: 'linkbtn', href: '#about' }, 'About, install and reset'),
   );

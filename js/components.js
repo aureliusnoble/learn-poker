@@ -136,18 +136,20 @@ export function withAxes(gridEl) {
  * ringed, and a legend of at most two entries.
  * classOf(hand) -> class names; legend: [{ cls, label }]; label: for screen readers.
  */
-export function miniChart({ classOf, focus = null, legend: items = [], label = 'Chart', title = null }) {
+export function miniChart({ classOf, focus = null, legend: items = [], label = 'Chart', title = null, note = null }) {
   const grid = rangeGrid({ labels: false, variant: 'grid--mini' });
   grid.paint((hand) => `${classOf(hand) || ''} ${hand === focus ? 'is-focus' : ''}`);
   grid.el.setAttribute('role', 'img');
   grid.el.setAttribute('aria-label', focus ? `${label}, with ${focus} marked` : label);
-  const key = items.filter(Boolean).slice(0, 2);
+  // The legend is complete: every kind of square on the chart is named.
+  const key = items.filter(Boolean);
   return h('div', { class: 'mini' },
     withAxes(grid.el),
     h('div', { class: 'mini__key' },
       title ? h('p', { class: 'mini__title' }, title) : null,
       focus ? h('p', { class: 'mini__hand' }, h('span', { class: 'legend__swatch is-ring' }), focus) : null,
-      key.length ? legend(key) : null));
+      key.length ? legend(key) : null,
+      note ? h('p', { class: 'mini__note' }, note) : null));
 }
 
 /** A small chart of one seat's opening range with one hand ringed. */

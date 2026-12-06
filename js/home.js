@@ -1,5 +1,5 @@
-// Home: one screen with one main button, today's practice. Below it, the next
-// step of the chapter being learned, and the chapters with their true standing.
+// Home: one screen with one main button, today's practice. Below it, the mixed
+// table (Play hands), the next step of the chapter being learned, and the chapters with their true standing.
 import { h, fill } from './dom.js';
 import { shell, ICON } from './components.js';
 import { today, dayStreak, storageMode, resetProgress } from './store.js';
@@ -7,6 +7,8 @@ import { CHAPTERS, chapterState, currentChapter, pathOf } from './chapters.js';
 import { chapterRow } from './chapter.js';
 import { plan, planWords, nextDue } from './today.js';
 import { installCard } from './install.js';
+import { chaptersReady } from './deal.js';
+import { PLAY_TITLE, PLAY_TEXT } from './play.js';
 
 const STORAGE_NOTE = {
   account: 'Progress is saved to your account and follows you between devices.',
@@ -62,6 +64,16 @@ function continueRow(chapter) {
     h('span', { class: 'menu__go', html: ICON.go }));
 }
 
+/** The second action: the mixed table, once a lesson with hands is done. */
+function playRow() {
+  if (!chaptersReady().length) return null;
+  return h('a', { class: 'nextcard nextcard--play', href: '#play' },
+    h('span', { class: 'menu__text' },
+      h('span', { class: 'menu__title' }, PLAY_TITLE),
+      h('span', { class: 'menu__sub' }, PLAY_TEXT)),
+    h('span', { class: 'menu__go', html: ICON.go }));
+}
+
 export function home(root) {
   const main = shell(root, { title: 'Learn Poker' });
   main.classList.add('page--home');
@@ -77,6 +89,7 @@ export function home(root) {
   fill(main,
     h('p', { class: 'lede home__top' }, h('span', null, lede), h('a', { class: 'home__about', href: '#about' }, 'About')),
     todayCard(p),
+    playRow(),
     p.kind !== 'start' && current ? continueRow(current) : null,
     h('section', { class: 'block' },
       h('h2', { class: 'h2' }, 'Chapters'),

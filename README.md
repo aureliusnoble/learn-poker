@@ -5,7 +5,7 @@ book, each turned into charts, a table simulator and practice spots.
 
 ## What is in it
 
-**Home** has the pre-flop simulator, then seven chapters in the order they are
+**Home** has today's practice, Play hands, then seven chapters in the order they are
 best learned. Each chapter has its own page:
 
 - **Learn**: a walkthrough for each concept. It shows the hand developing at the
@@ -20,10 +20,13 @@ blinds (stealing and defending).
 
 Across chapters:
 
-- **Pre-flop simulator**: any situation the chapters cover, at a table of four
-  to six, marked against the book. A raise is sized as a second step and each
-  mistake is named (too loose, too passive, wrong size ...).
-- **Simulator report**: where you leave the book, by situation, seat and leak.
+- **Play hands** (`js/play.js`): the mixed table. It deals only what the
+  finished lessons teach and never says which kind of hand it is: working out
+  which rule applies is the exercise. What may be dealt is `js/deal.js`; every
+  hand comes from the one registry of sources (`js/sources.js`, shared with
+  today's practice) and is answered by the one answer function
+  (`js/advise.js`), which asks the chapter engines. Opponent types are defined
+  once, in `js/opponents.js`.
 - **Progress over time**: your score on every exercise, round by round, and
   whether the last 25 answers beat the 25 before.
 - **Size the raise** and **Quick facts**: short recall drills.

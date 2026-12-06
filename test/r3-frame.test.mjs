@@ -1,0 +1,123 @@
+// Round 3, workstream Y: the table's words (chips and the action line), the
+// seat maps for four, five and six players, and the frame's tap guard.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readSpot, actionText, actionStory, layoutOf, placeOf, SEATS_BY_COUNT } from '../js/table.js';
+import { tapGuard, TAP_GUARD_MS } from '../js/drill.js';
+
+const last = (spot) => {
+  const info = readSpot(spot);
+  return info.frames[info.frames.length - 1].seats;
+};
+
+test('every chip carries its action in words, and a seat shows only its latest', () => {
+  const s = last({ hero: { seat: 'BTN', hand: 'QQ' }, action: [['CO', 'raise', 3], ['BTN', 'raise', 10.5], ['CO', 'raise', 24]] });
+  assert.equal(s.CO.chip, '4-bet 24bb');
+  assert.equal(s.BTN.chip, '3-bet 10.5bb');
+  assert.equal(s.SB.chip, 'SB 0.5');
+  assert.equal(s.BB.chip, 'BB 1');
+  const t = last({ hero: { seat: 'BB', hand: '87s' }, action: [['UTG', 'limp'], ['CO', 'raise', 5], ['BTN', 'call']] });
+  assert.equal(t.UTG.chip, 'Limp');
+  assert.equal(t.CO.chip, 'Raise 5bb');
+  assert.equal(t.BTN.chip, 'Call');
+  // A raise of the whole stack is said as that.
+  assert.equal(last({ hero: { seat: 'BB', hand: '77' }, action: [['CO', 'raise', 22]], stacks: { CO: 22 } }).CO.chip, 'All-in 22bb');
+});
+
+test('the action line tells the story in order and ends with where you are', () => {
+  const line = (spot) => actionText(spot);
+  assert.equal(line({ hero: { seat: 'BB', hand: 'AJs' }, action: [['CO', 'raise', 3], ['BTN', 'call']] }),
+    'CO raises to 3bb. BTN calls. You are in the big blind, out of position against CO.');
+  assert.equal(line({ hero: { seat: 'CO', hand: 'AJs' }, action: [['CO', 'raise', 3], ['SB', 'raise', 10]] }),
+    'You raise to 3bb in the cutoff. SB 3-bets to 10bb. You are in position against SB.');
+  assert.equal(line({ hero: { seat: 'BTN', hand: '76s' }, action: [['UTG', 'limp'], ['MP', 'limp']] }),
+    'UTG and MP limp. You are on the button, in position against the limpers.');
+  assert.equal(line({ hero: { seat: 'BTN', hand: 'K9s' } }), 'Everyone folds to you on the button.');
+  assert.equal(line({ hero: { seat: 'UTG', hand: 'K9s' } }), 'You are under the gun, first to act.');
+  assert.equal(line({ hero: { seat: 'MP', hand: 'K9s' } }), 'UTG folds. You are in middle position.');
+  assert.equal(line({ players: 4, hero: { seat: 'CO', hand: 'K9s' } }), 'You are in the cutoff, first to act.');
+  assert.equal(line({ hero: { seat: 'CO', hand: 'K9s' }, dealt: true }), 'You are in the cutoff.');
+  // Seats are not named while the learner is finding their own.
+  assert.deepEqual(actionStory({ hero: { seat: 'CO', hand: 'K9s' } }, undefined, { hideSeat: true }), []);
+});
+
+test('stacks are said only when they are not 100bb, and whose they are', () => {
+  const base = { hero: { seat: 'BTN', hand: '55' }, action: [['MP', 'raise', 3]] };
+  assert.doesNotMatch(actionText(base), /has|Stacks|You have/);
+  assert.match(actionText({ ...base, stacks: { MP: 28 } }), /MP has 28bb\.$/);
+  assert.match(actionText({ ...base, hero: { ...base.hero, stack: 40 } }), /You have 40bb\.$/);
+  assert.match(actionText({ ...base, hero: { ...base.hero, stack: 40 }, stacks: { MP: 40 } }), /Stacks 40bb\.$/);
+  // Near enough to 100bb changes nothing, so it is not said.
+  assert.doesNotMatch(actionText({ ...base, stacks: { MP: 104 }, hero: { ...base.hero, stack: 104 } }), /104/);
+});
+
+test('the action line fits two lines on a small phone for every sequence the app deals', () => {
+  // About 52 characters fit a line at 360px in the smaller size the long lines use.
+  const seq = (order, hero) => {
+    const before = order.slice(0, order.indexOf(hero));
+    const after = order.slice(order.indexOf(hero) + 1);
+    const out = [[]];
+    for (const r of before) {
+      out.push([[r, 'raise', 3]], [[r, 'limp']]);
+      const mid = before.slice(before.indexOf(r) + 1);
+      out.push([[r, 'raise', 3], ...mid.map((s) => [s, 'call'])]);
+      out.push(before.slice(before.indexOf(r)).map((s) => [s, 'limp']));
+      out.push([[r, 'raise', 3], [hero, 'raise', 10.5], [r, 'raise', 24]]);
+      if (mid.length) out.push([[r, 'raise', 3], [mid[0], 'raise', 10.5]]);
+    }
+    for (const v of after) out.push([[hero, 'raise', 3], [v, 'raise', 10.5]]);
+    return out;
+  };
+  for (const n of [4, 5, 6]) {
+    for (const hero of SEATS_BY_COUNT[n]) {
+      for (const action of seq(SEATS_BY_COUNT[n], hero)) {
+        const text = actionText({ players: n, hero: { seat: hero, hand: 'AKs' }, action, stacks: action.length ? { [action[0][0]]: 40 } : {} });
+        assert.ok(text.length <= 112, `${text.length}: ${text}`);
+        assert.doesNotMatch(text, /undefined|NaN|  /, text);
+      }
+    }
+  }
+});
+
+test('four, five and six players each get their own evenly spaced places', () => {
+  for (const n of [4, 5, 6]) {
+    const map = layoutOf(n);
+    assert.equal(map.places.length, n, `${n} places for ${n} players`);
+    assert.equal(map.places[0].side, 'b', 'the hero is at the bottom');
+    // Mirror symmetry: the k-th seat from the left matches the k-th from the right.
+    for (let k = 1; k < n; k++) {
+      const a = map.places[k].seat;
+      const b = map.places[n - k].seat;
+      assert.ok(Math.abs(a[0] + b[0] - 100) < 0.01 && a[1] === b[1], `${n} players: place ${k} mirrors place ${n - k}`);
+    }
+    // Every seat present takes a different place, whoever the hero is.
+    for (const hero of SEATS_BY_COUNT[n]) {
+      const taken = new Set(SEATS_BY_COUNT[n].map((s) => placeOf(s, hero, n)));
+      assert.equal(taken.size, n);
+      assert.equal(placeOf(hero, hero, n), 0);
+    }
+    // A chip sits between its seat and the middle of the table.
+    for (const p of map.places.slice(1)) {
+      const [sx] = p.seat;
+      const [cx] = p.chip;
+      assert.ok(Math.abs(cx - 50) <= Math.abs(sx - 50), 'the chip is nearer the middle than its seat');
+    }
+  }
+});
+
+test('a tap just after the screen changes is ignored', () => {
+  let now = 1000;
+  const guard = tapGuard(() => now);
+  guard.changed('ask');
+  assert.equal(guard.blocked(), true, 'at once');
+  now += TAP_GUARD_MS - 1;
+  assert.equal(guard.blocked(), true, 'just inside the window');
+  now += 2;
+  assert.equal(guard.blocked(), false, 'after it');
+  // The same screen drawn again (a chart opened, a what-if switched) does not restart the clock.
+  guard.changed('ask');
+  assert.equal(guard.blocked(), false);
+  guard.changed('feedback');
+  assert.equal(guard.blocked(), true);
+  assert.equal(TAP_GUARD_MS, 400);
+});

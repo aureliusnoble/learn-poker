@@ -1,0 +1,434 @@
+// The one registry of hand sources. Today's practice and the simulator ("Play
+// hands") both deal from this list, so a hand is one practice item wherever it
+// is met, and there is no second list to drift from it.
+//
+// A source says how one drill's items are dealt, rebuilt from a key, and
+// labelled. It either holds a fixed list of spots (`list`) or makes spots at
+// random (`gen`). A source the simulator can deal from also has
+//   sim: { weight, ready(done), deal(round, done) }
+// where `done(lessonId)` says whether a lesson has been finished. `deal`
+// returns a table for the answer function (advise.js), which decides the play,
+// names the kind of hand and lists the lessons that must be done before it is
+// dealt. KINDS names the kinds of hand in the learner's words.
+import { shuffle, pick, weightedPick } from './dom.js';
+import { stat, isKnown, bucketOf } from './store.js';
+import { boxWeight } from './drill.js';
+import { threeBetSize, fourBetSize } from './sizing.js';
+import { SEATS_BY_COUNT, tablesWith } from './table.js';
+import { openSpotAt, OPEN_LESSON, WRITTEN } from './advise.js';
+import { FACTS as OPEN_FACTS } from './data/preflop-ranges.js';
+import { FACTS as THREEBET_FACTS } from './data/threebet.js';
+import { FACTS as CALL_FACTS } from './data/coldcall.js';
+import { FACTS as LIMP_FACTS } from './data/limpers.js';
+import { FACTS as SQUEEZE_FACTS } from './data/squeeze.js';
+import { FACTS as BLIND_FACTS } from './data/blinds.js';
+import * as open from './preflop/model.js';
+import * as threebet from './threebet/model.js';
+import * as threebetData from './data/threebet.js';
+import * as coldcall from './coldcall/model.js';
+import * as coldcallData from './data/coldcall.js';
+import * as limp from './limp/model.js';
+import * as limpData from './data/limpers.js';
+import * as squeeze from './squeeze/model.js';
+import * as squeezeData from './data/squeeze.js';
+import * as blinds from './blinds/model.js';
+import * as blindsData from './data/blinds.js';
+
+/** Questions in a session of today's practice: a scratch round is this long. */
+const SESSION = 12;
+
+// ---- Small question builders shared by the drills and today's practice
+
+const SEAT_CLUE = {
+  BTN: 'You have the dealer button.',
+  SB: 'You are the first seat after the button: the small blind.',
+  BB: 'You are two seats after the button: the big blind.',
+  CO: 'You are one seat before the button: the cutoff.',
+  MP: 'You are two seats before the button: middle position.',
+  UTG: 'You are three seats before the button and first to act: under the gun.',
+};
+
+/** "Which seat are you in?" for one seat at a table of `n`. */
+export function seatSpotAt(n, seat) {
+  const seats = SEATS_BY_COUNT[n];
+  return {
+    key: `${n}:${seat}`,
+    title: `${n} players`,
+    players: n,
+    hero: { seat },
+    dealt: true,
+    hideSeats: true,
+    question: 'Which seat are you in?',
+    options: seats.map((s) => ({ id: s, label: s })),
+    correct: [seat],
+    leaks: Object.fromEntries(seats.filter((s) => s !== seat).map((s) => [s, 'seat'])),
+    why: `${SEAT_CLUE[seat]} At a ${n}-handed table the seats are ${seats.join(', ')}.`,
+    quick: true,
+  };
+}
+
+export const FACT_SETS = [
+  { value: 'ALL', label: 'All' },
+  { value: 'open', label: 'Opening', facts: OPEN_FACTS },
+  { value: 'limp', label: 'Limpers', facts: LIMP_FACTS },
+  { value: 'coldcall', label: 'Calling', facts: CALL_FACTS },
+  { value: 'threebet', label: '3-bets', facts: THREEBET_FACTS },
+  { value: 'squeeze', label: 'Squeeze', facts: SQUEEZE_FACTS },
+  { value: 'blinds', label: 'Blinds', facts: BLIND_FACTS },
+];
+export const ALL_FACTS = FACT_SETS.filter((s) => s.facts)
+  .flatMap((s) => s.facts.map((f) => ({ ...f, topic: s.value, bucket: 'facts', key: f.id, title: f.q })));
+
+/** One fact as a question card. The answers come out in a new order each time, so the position is no clue. */
+export function factSpot(f) {
+  const options = shuffle([{ id: 'a', label: f.a }, ...f.wrong.map((label, i) => ({ id: `w${i}`, label }))]);
+  return { ...f, question: f.q, options, correct: ['a'], shuffle: false, quick: true };
+}
+
+// ---- How each drill's items are dealt
+
+const keyOf = (s) => s.key || s.id;
+const scratch = () => ({ i: 0, total: SESSION, recent: [], deck: [], retry: [], misses: [] });
+const safely = (fn, otherwise = null) => {
+  try {
+    return fn();
+  } catch {
+    return otherwise;
+  }
+};
+
+/** A drill with a fixed list of spots. `within(spot, filter)` says which belong to a path step's filter. */
+function listSource({ route, topic, bucket, log, list, dress = (s) => s, within = () => true, sim = null }) {
+  const all = () => safely(list, []) || [];
+  const make = (s) => {
+    const spot = s.make ? s.make() : dress(s);
+    return { ...spot, key: keyOf(s), topic, bucket };
+  };
+  return {
+    route, topic, bucket, log, sim,
+    has: (key) => all().some((s) => keyOf(s) === key),
+    find: (key) => {
+      const s = all().find((x) => keyOf(x) === key);
+      return s ? safely(() => make(s)) : null;
+    },
+    // The first spot not met yet, in the order the chapter wrote them.
+    fresh: (filter, avoid) => {
+      const s = all().find((x) => !stat(topic, bucket, keyOf(x)) && !avoid.has(keyOf(x)) && (!filter || safely(() => within(x, filter), true)));
+      return s ? safely(() => make(s)) : null;
+    },
+    // How many of its spots have not been met yet.
+    left: (filter) => all().filter((x) => !stat(topic, bucket, keyOf(x)) && (!filter || safely(() => within(x, filter), true))).length,
+    label: (key) => {
+      const s = all().find((x) => keyOf(x) === key);
+      return s ? { hand: s.hero && s.hero.hand ? s.hero.hand : null, text: s.title || s.q || '' } : null;
+    },
+  };
+}
+
+const HAND = /^(?:[AKQJT2-9]{2}[so]?)$/;
+const SEATS = ['UTG', 'MP', 'CO', 'BTN', 'SB', 'BB'];
+
+/**
+ * A drill that makes its spots at random. `gen(filter)` returns the drill's
+ * own (round) => spot. `at(key)` rebuilds one item where the drill allows it;
+ * without it, the item is found by dealing until it comes up.
+ */
+function genSource({ route, topic, bucket, log, gen, at = null, tries = 2500, size = Infinity, sim = null }) {
+  // Spots found by `prime`, by key.
+  let found = new Map();
+  const deal = (filter, round) => {
+    const spot = safely(() => gen(filter || 'ALL')(round));
+    return spot && keyOf(spot) ? { ...spot, topic: spot.topic || topic, bucket: spot.bucket || bucket } : null;
+  };
+  const mine = (spot) => spot && spot.topic === topic && spot.bucket === bucket;
+  /**
+   * Deals until the items named have all come up, or the tries run out. One
+   * pass serves a whole session. An item that never comes up is one the drill
+   * hardly ever deals: the session puts it off.
+   */
+  function prime(keys) {
+    found = new Map();
+    if (at) return;
+    const want = new Set(keys);
+    const round = scratch();
+    for (let i = 0; i < tries && found.size < want.size; i++) {
+      const spot = deal('ALL', round);
+      if (mine(spot) && want.has(keyOf(spot)) && !found.has(keyOf(spot))) found.set(keyOf(spot), spot);
+      round.recent = [];
+    }
+  }
+  return {
+    route, topic, bucket, log, sim,
+    has: () => true,
+    find: (key) => {
+      if (at) {
+        const spot = safely(() => at(key));
+        return spot ? { ...spot, key, topic, bucket } : null;
+      }
+      if (!found.has(key)) prime([key]);
+      return found.get(key) || null;
+    },
+    prime: (keys) => prime(keys),
+    // A spot not met before, else one that is not known yet, else any.
+    fresh: (filter, avoid) => {
+      const round = scratch();
+      round.recent = [...avoid].slice(-6);
+      let learning = null;
+      let any = null;
+      for (let i = 0; i < 40; i++) {
+        const spot = deal(filter, round);
+        if (!mine(spot) || avoid.has(keyOf(spot))) continue;
+        const st = stat(topic, bucket, keyOf(spot));
+        if (!st) return spot;
+        if (!learning && !isKnown(st)) learning = spot;
+        any = any || spot;
+      }
+      return learning || any;
+    },
+    // New items still to meet. Most drills deal from hundreds; one with few says so with `size`.
+    left: () => Math.max(0, size - Object.keys(bucketOf(topic, bucket)).length),
+    label: (key) => {
+      const parts = String(key).split(':');
+      const hand = parts.find((x) => HAND.test(x)) || null;
+      const seat = parts.find((x) => SEATS.includes(x)) || null;
+      return { hand, text: seat || '' };
+    },
+  };
+}
+
+// A written spot whose one right answer is a raise also asks for its size, as its own drill does.
+const sized = (spot) => {
+  if (spot.size || !spot.hero || !spot.correct || spot.correct.length !== 1) return spot;
+  if (spot.correct[0] === '3bet') return { ...spot, size: threeBetSize(spot) };
+  if (spot.correct[0] === '4bet') return { ...spot, size: fourBetSize(spot) };
+  return spot;
+};
+
+const facts = (id) => listSource({
+  route: `facts-${id}`, topic: id, bucket: 'facts', log: `${id}/facts`,
+  list: () => ALL_FACTS.filter((f) => f.topic === id),
+  dress: factSpot,
+});
+
+const tbGroup = (filter) => (threebet.GROUPS || []).find((g) => g.value === filter);
+
+export const SOURCES = [
+  genSource({
+    route: 'seats', topic: 'table', bucket: 'seats', log: 'table/seats', size: 15,
+    gen: () => () => {
+      const n = [6, 5, 4][Math.floor(Math.random() * 3)];
+      const seats = SEATS_BY_COUNT[n];
+      return seatSpotAt(n, seats[Math.floor(Math.random() * seats.length)]);
+    },
+    at: (key) => {
+      const [n, seat] = key.split(':');
+      return SEATS_BY_COUNT[n] && SEATS_BY_COUNT[n].includes(seat) ? seatSpotAt(Number(n), seat) : null;
+    },
+  }),
+  genSource({
+    route: 'open-drill', topic: 'open', bucket: 'hands', log: 'open/drill',
+    gen: (filter) => (round) => {
+      const { seat, hand } = open.pickHand(open.seatsFor(open.isSeatFilter(filter) ? filter : 'ALL'), round.recent);
+      return openSpotAt(seat, hand);
+    },
+    at: (key) => {
+      const [seat, hand] = key.split(':');
+      return open.fromKeys([key]).length ? openSpotAt(seat, hand) : null;
+    },
+  }),
+  genSource({
+    route: 'open-edges', topic: 'open', bucket: 'edges', log: 'open/edges', size: 60,
+    gen: (filter) => (round) => {
+      const it = open.pickRow(open.seatsFor(open.isSeatFilter(filter) ? filter : 'ALL'), round.recent);
+      return open.edgeSpot(it.seat, it.row);
+    },
+    at: (key) => {
+      const [seat, row] = key.split(':');
+      return open.edgeSpot(seat, row);
+    },
+  }),
+  facts('open'),
+  genSource({
+    route: 'tb-charts', topic: 'threebet', bucket: 'hands', log: 'threebet/charts',
+    gen: (filter) => threebet.nextWhichSpot(() => ((threebet.WHICH_FILTERS || []).some((f) => f.value === filter) ? filter : 'ALL')),
+    at: (key) => {
+      const [seat, read, hand] = key.split(':');
+      return threebet.whichSpot(seat, read, hand);
+    },
+  }),
+  listSource({
+    route: 'tb-spots', topic: 'threebet', bucket: 'spots', log: 'threebet/spots',
+    list: () => threebetData.SPOTS,
+    dress: sized,
+    within: (s, filter) => !tbGroup(filter) || !tbGroup(filter).lessons || tbGroup(filter).lessons.includes(s.lesson),
+  }),
+  facts('threebet'),
+  genSource({
+    route: 'call-drill', topic: 'coldcall', bucket: 'hands', log: 'coldcall/drill',
+    gen: (filter) => coldcall.nextCallSpot(() => filter),
+  }),
+  listSource({
+    route: 'call-spots', topic: 'coldcall', bucket: 'spots', log: 'coldcall/spots',
+    list: () => coldcall.READ_DECK,
+    dress: (s) => ({ ...s, criteria: coldcallData.CRITERIA }),
+  }),
+  listSource({
+    route: 'call-sets', topic: 'coldcall', bucket: 'sets', log: 'coldcall/sets',
+    list: () => [...coldcall.SET_HANDS, ...(coldcall.SUM_KINDS || [])],
+  }),
+  facts('coldcall'),
+  genSource({
+    route: 'limp-drill', topic: 'limp', bucket: 'hands', log: 'limp/drill',
+    gen: (filter) => (round) => limp.nextLimpSpot(round, (limp.THEMES || []).some((t) => t.value === filter) ? filter : 'ALL'),
+  }),
+  listSource({
+    route: 'limp-spots', topic: 'limp', bucket: 'spots', log: 'limp/spots',
+    list: () => limpData.SPOTS,
+    dress: (s) => limp.dressed(s),
+  }),
+  facts('limp'),
+  genSource({
+    route: 'sq-drill', topic: 'squeeze', bucket: 'hands', log: 'squeeze/drill',
+    gen: (filter) => (round) => squeeze.nextSqueezeSpot(round, (squeeze.FILTERS || []).some((f) => f.value === filter) ? filter : 'ALL'),
+  }),
+  listSource({
+    route: 'sq-spots', topic: 'squeeze', bucket: 'spots', log: 'squeeze/spots',
+    list: () => squeezeData.SPOTS,
+    dress: (s) => squeeze.dressed(s),
+  }),
+  facts('squeeze'),
+  genSource({
+    route: 'bl-steal', topic: 'blinds', bucket: 'steal', log: 'blinds/steal',
+    gen: () => (round) => blinds.nextStealSpot(round, 6),
+  }),
+  genSource({
+    route: 'bl-defend', topic: 'blinds', bucket: 'defend', log: 'blinds/defend',
+    gen: () => (round) => blinds.nextDefendSpot(round, 6),
+  }),
+  listSource({
+    route: 'bl-spots', topic: 'blinds', bucket: 'spots', log: 'blinds/spots',
+    list: () => blindsData.SPOTS,
+    dress: (s) => blinds.dressed(s),
+  }),
+  listSource({
+    route: 'bl-sums', topic: 'blinds', bucket: 'sums', log: 'blinds/sums',
+    list: () => blinds.SUM_KINDS,
+  }),
+  facts('blinds'),
+];
+
+export const sourceFor = (route) => SOURCES.find((s) => s.route === route) || null;
+
+
+// ---- What the simulator deals from each source
+//
+// `done(lessonId)` says whether a lesson is finished. `ready` is the least a
+// source needs before it deals anything; `deal` narrows itself to the lessons
+// done (seats, themes, filters), and the answer function's `needs` is checked
+// again on every hand dealt, so nothing untaught slips through.
+
+const all = (...ids) => (done) => ids.every((id) => done(id));
+// Short tables are met in chapter 1. Before that, every table has six seats.
+const sizeFor = (seat, done) => (done('table-seats') ? pick(tablesWith(seat).flatMap((n) => (n === 6 ? [6, 6, 6] : n === 5 ? [5, 5] : [4]))) : 6);
+const tableOf = ({ players, hero, action, reads, notes, stacks, stats, sizeBase, id }) => {
+  const t = { players: players || 6, hero, action: action || [] };
+  if (reads && Object.keys(reads).length) t.reads = reads;
+  if (notes && Object.keys(notes).length) t.notes = notes;
+  if (stacks) t.stacks = stacks;
+  if (stats) t.stats = stats;
+  if (sizeBase) t.sizeBase = sizeBase;
+  if (id) t.id = id;
+  return t;
+};
+
+/** A written hand from one deck, of those whose lessons are done: the least settled come up most. */
+const writtenFrom = (topic, bucket) => ({
+  weight: 0.35,
+  ready: (done) => [...WRITTEN.values()].some((w) => w.deck.topic === topic && w.deck.bucket === bucket && w.deck.needs(w.spot).every(done)),
+  deal: (round, done) => {
+    const pool = [...WRITTEN.values()].filter((w) => w.deck.topic === topic && w.deck.bucket === bucket && w.deck.needs(w.spot).every(done));
+    const fresh = pool.filter((w) => !(round.recent || []).includes(w.spot.id));
+    const w = weightedPick(fresh.length ? fresh : pool, (x) => boxWeight(stat(topic, bucket, x.spot.id)));
+    return tableOf({ ...w.spot, id: w.spot.id });
+  },
+});
+
+const SIM = {
+  'open-drill': {
+    weight: 1,
+    ready: (done) => Object.values(OPEN_LESSON).some(done),
+    deal: (round, done, { easy = false } = {}) => {
+      const seats = Object.keys(OPEN_LESSON).filter((seat) => done(OPEN_LESSON[seat]));
+      const { seat, hand } = open.pickHand(seats, round.recent || [], { easy });
+      return { players: sizeFor(seat, done), hero: { seat, hand }, action: [] };
+    },
+  },
+  'bl-steal': {
+    weight: 1,
+    ready: all('bl-who'),
+    deal: (round, done) => tableOf(blinds.nextStealSpot(round, done('table-seats') ? null : 6, done('bl-size') ? 'ALL' : 'who')),
+  },
+  'bl-defend': {
+    weight: 1,
+    ready: all('bl-defend', 'tb-threebet'),
+    deal: (round, done) => tableOf(blinds.nextDefendSpot(round, done('table-seats') ? null : 6)),
+  },
+  'limp-drill': {
+    weight: 1,
+    ready: all('limp-raise'),
+    deal: (round, done) => tableOf(limp.nextLimpSpot(round, done('limp-reads') ? 'ALL' : done('limp-behind') ? 'limp' : 'raise')),
+  },
+  'call-drill': {
+    weight: 1,
+    ready: all('call-gap', 'tb-threebet'),
+    deal: (round, done) => tableOf(coldcall.nextCallSpot(() => (done('call-later') ? 'ALL' : 'UTG'), { sim: true })(round)),
+  },
+  'call-sets': {
+    // A small pair and two stacks. Half the time the stacks change nothing.
+    weight: 0.4,
+    ready: all('call-gap', 'call-later', 'call-setmine', 'tb-threebet'),
+    deal: () => tableOf(coldcall.nextSetSum('enough')),
+  },
+  'sq-drill': {
+    weight: 1,
+    ready: all('sq-squeeze', 'sq-size'),
+    deal: (round, done) => tableOf(squeeze.nextSqueezeSpot(round, done('sq-overcall') ? 'ALL' : 'squeeze')),
+  },
+  'tb-spots': writtenFrom('threebet', 'spots'),
+  'call-spots': writtenFrom('coldcall', 'spots'),
+  'limp-spots': writtenFrom('limp', 'spots'),
+  'sq-spots': writtenFrom('squeeze', 'spots'),
+  'bl-spots': writtenFrom('blinds', 'spots'),
+};
+// The set-mining written hands are kept with the sums, under 'call-sets'.
+const setHands = writtenFrom('coldcall', 'sets');
+const sums = SIM['call-sets'];
+SIM['call-sets'] = {
+  weight: 0.5,
+  ready: (done) => sums.ready(done),
+  deal: (round, done) => (setHands.ready(done) && Math.random() < 0.3 ? setHands.deal(round, done) : sums.deal(round, done)),
+};
+// The worked hands of chapter 3 are the only source of "they 3-bet you", so they weigh as a drill does.
+SIM['tb-spots'].weight = 1;
+for (const source of SOURCES) source.sim = SIM[source.route] || null;
+
+/**
+ * The kinds of hand the simulator deals, in the learner's words. `weight` is
+ * a kind's fair share of a round before anything is known about the learner;
+ * `drill` is where the kind is practised on its own, `filter` the filter to
+ * open it on. advise() says which kind a table is.
+ */
+export const KINDS = [
+  { id: 'open', name: 'Opening', chapter: 'open', weight: 2.5, drill: 'open-drill' },
+  { id: 'steal', name: 'Stealing the blinds', chapter: 'blinds', weight: 2, drill: 'bl-steal' },
+  { id: 'limp', name: 'Limpers in front', chapter: 'limp', weight: 2.5, drill: 'limp-drill' },
+  { id: 'raised', name: 'A raise in front', chapter: 'coldcall', weight: 2.5, drill: 'call-drill' },
+  { id: 'squeeze', name: 'A raise and a caller', chapter: 'squeeze', weight: 2, drill: 'sq-drill' },
+  { id: 'defend', name: 'Defending your blind', chapter: 'blinds', weight: 2, drill: 'bl-defend' },
+  { id: 'threebet', name: 'They 3-bet you', chapter: 'threebet', weight: 1.2, drill: 'tb-spots', filter: 'face' },
+  { id: 'fourbet', name: 'They 4-bet you', chapter: 'threebet', weight: 0.6, drill: 'tb-spots', filter: 'four' },
+];
+export const kindOf = (id) => KINDS.find((k) => k.id === id) || null;
+
+/** The sources the simulator can deal from. */
+export const simSources = () => SOURCES.filter((s) => s.sim);

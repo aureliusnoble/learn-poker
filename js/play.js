@@ -1,326 +1,231 @@
-// The pre-flop simulator and the other game drills that cut across the
-// tutorials: finding your seat, sizing a raise, and quick-fire facts.
-import { h, fill, weightedPick, pick, shuffle } from './dom.js';
+// "Play hands": the mixed table, where the learner works out which rule
+// applies. Also the game drills that cut across the chapters: finding your
+// seat, sizing a raise, and quick-fire facts.
+//
+// Play hands owns no strategy and no list of hands. What may be dealt and in
+// what order is deal.js; every hand comes from the one registry (sources.js)
+// and is answered by the one answer function (advise.js), so the table always
+// agrees with the chapter drills. This file is the screen: one question and
+// one answer row for every hand, feedback that names the mistake and the
+// lesson that teaches the hand, and the round's results by kind of hand.
+import { h, fill, pick } from './dom.js';
 import { shell } from './components.js';
-import { explain, inRange } from './ranges.js';
-import { POSITIONS as OPEN_RANGES, FACTS as OPEN_FACTS } from './data/preflop-ranges.js';
-import { FACTS as THREEBET_FACTS, SPOTS as TB_SPOTS, FACING_4BET_DEFAULT } from './data/threebet.js';
-import { FACTS as CALL_FACTS, CALL_SPOTS, SET_SPOTS, CRITERIA, SET_CRITERIA, SET_MINING } from './data/coldcall.js';
-import { FACTS as LIMP_FACTS, SPOTS as LIMP_SPOTS } from './data/limpers.js';
-import { FACTS as SQUEEZE_FACTS, SPOTS as SQUEEZE_SPOTS } from './data/squeeze.js';
-import { FACTS as BLIND_FACTS, SPOTS as BLIND_SPOTS } from './data/blinds.js';
-import { makeChart } from './charts.js';
-import { pickHand } from './preflop/model.js';
-import { nextCallSpot } from './coldcall/model.js';
-import { nextLimpSpot } from './limp/model.js';
-import { nextSqueezeSpot } from './squeeze/model.js';
-import { nextStealSpot, nextDefendSpot, dressed as dressBlind } from './blinds/model.js';
-import { SEATS_BY_COUNT, tablesWith, hasPosition, bb } from './table.js';
+import { SEATS_BY_COUNT, bb } from './table.js';
 import { threeBetSize, fourBetSize, isoSize } from './sizing.js';
 import { spotDrill, deckOf } from './spotdrill.js';
-import { record, stat } from './store.js';
-import { boxWeight } from './drill.js';
-import { CHAPTERS, chapterStarted } from './chapters.js';
+import { CHAPTERS, chapterOf, lessonDone as lessonRead } from './chapters.js';
+import { advise, factOf, plainPlay, OPEN_CHARTS, openSpotAt } from './advise.js';
+import { KINDS, seatSpotAt, factSpot, ALL_FACTS, FACT_SETS } from './sources.js';
+import { lessonDone, kindsReady, chaptersReady, planRound, dealHand, oweAnother, missRates, followOf } from './deal.js';
 
+// Other pages take these from here, as they always have.
+export { OPEN_CHARTS, openSpotAt, seatSpotAt, factSpot, ALL_FACTS };
 
-// Each seat's opening range as a chart, so feedback can show it with the hand marked.
-const byId = Object.fromEntries(OPEN_RANGES.map((p) => [p.id, p]));
-export const OPEN_CHARTS = Object.fromEntries(OPEN_RANGES.map((p) => {
-  const src = p.sameAs ? byId[p.sameAs] : p;
-  return [p.id, makeChart({
-    id: p.id,
-    name: p.id,
-    title: `${p.name} opening range`,
-    categories: [{ id: 'value', label: 'Open', tokens: [...src.pairs, ...src.suited, ...src.offsuit] }],
-  })];
-}));
+// ---- Play hands
 
-// ---- The situations the simulator deals
+/** The name of the simulator, everywhere. */
+export const PLAY_TITLE = 'Play hands';
+export const PLAY_TEXT = 'A mixed table from what you have learned';
+const HANDS = 12;
 
-/** Everyone before you folds: open or fold. */
-function openSpot(round) {
-  const n = pick([6, 6, 5, 4]);
-  const { seat, hand } = pickHand(SEATS_BY_COUNT[n].filter((s) => s !== 'BB'), round.recent);
-  return openSpotAt(seat, hand, n);
-}
+// The chapters that have hands of their own to deal, for the Focus sheet.
+const FOCUS_CHAPTERS = CHAPTERS.filter((c) => KINDS.some((k) => k.chapter === c.id));
+let focus = 'ALL';
 
-/** The opening decision for one hand in one seat, at a table of `n`. */
-export function openSpotAt(seat, hand, n = 6) {
-  const info = explain(seat, hand);
-  return {
-    topic: 'open',
-    bucket: 'hands',
-    key: `${seat}:${hand}`,
-    // With no seat in front of you, nobody has folded.
-    title: SEATS_BY_COUNT[n][0] === seat ? 'First to act' : 'Folded to you',
-    players: n,
-    hero: { seat, hand },
-    options: ['fold', 'raise'],
-    correct: [info.inRange ? 'raise' : 'fold'],
-    leaks: info.inRange ? { fold: 'tight' } : { raise: 'loose' },
-    why: info.rule,
-    lens: { chart: OPEN_CHARTS[seat], hand },
-    quick: true,
-  };
-}
-
-const defaultVsRaise = nextCallSpot(() => 'ALL', { sim: true });
-
-/**
- * A raise in front of you. Now and then the raiser is short-stacked while you
- * hold a pair that calls only to flop a set, and the 15-times rule turns the
- * usual call into a fold.
- */
-function facingRaise(round) {
-  const spot = defaultVsRaise(round);
-  const hand = spot.hero.hand;
-  if (hand.length !== 2 || spot.lens.chart.categoryOf(hand) !== 'weaker' || Math.random() > 0.4) return spot;
-  const opener = spot.action[0][0];
-  const call = spot.action[0][2];
-  const effective = pick([15, 18, 22, 25, 28]);
-  return {
-    ...spot,
-    bucket: 'sets',
-    key: `short:${hand}`,
-    title: 'A short stack raises',
-    stacks: { [opener]: effective },
-    correct: ['fold'],
-    leaks: { call: 'loose', '3bet': 'loose' },
-    why: `This pair calls a raise only to flop a set, and the most you can win here is the raiser's ${bb(effective)}. A ${bb(call)} call needs ${SET_MINING.ruleMultiple} times the call to win: ${bb(call * SET_MINING.ruleMultiple)}. Fold.`,
-    math: { call, effective },
-    note: null,
-    lens: null,
-    size: null,
-  };
-}
-
-// Hands the book names as behind a strong 3-betting range.
-const BEHIND = ['QJs', 'KQs', 'KQo', 'AJs', 'AJo', 'KJs', 'ATs', 'QTs', 'JTs'];
-const VS_STRONG = [['AA', '4bet'], ['KK', '4bet'], ...BEHIND.map((hand) => [hand, 'fold'])];
-const VS_WIDE = [['AA', '4bet'], ['KK', '4bet'], ['QQ', '4bet'], ['JJ', '4bet'], ['KQs', 'call'], ['KQo', 'call'], ['AJs', 'call'], ['AJo', 'call']];
-const F3_LEAKS = {
-  fold: { call: 'loose', '4bet': 'loose' },
-  call: { fold: 'tight', '4bet': 'wild' },
-  '4bet': { fold: 'tight', call: 'passive' },
+const lessonOf = (id) => {
+  for (const chapter of CHAPTERS) {
+    const lesson = chapter.lessons.find((l) => l.id === id);
+    if (lesson) return { chapter, lesson };
+  }
+  return null;
 };
 
-/** You opened and were 3-bet, by a player whose 3-betting you have a read on. */
-function facingThreeBet(round) {
-  const strong = Math.random() < 0.5;
-  const seat = pick(['MP', 'CO', 'CO', 'BTN', 'BTN']);
-  const players = pick(tablesWith(seat));
-  const order = SEATS_BY_COUNT[players];
-  const villain = pick(order.slice(order.indexOf(seat) + 1));
-  const key = (hand) => `f3:${strong ? 'strong' : 'wide'}:${hand}`;
-  const pool = (strong ? VS_STRONG : VS_WIDE).filter(([hand]) => inRange(seat, hand));
-  const fresh = pool.filter(([hand]) => !round.recent.includes(key(hand)));
-  const [hand, play] = weightedPick(fresh.length ? fresh : pool, ([x]) => boxWeight(stat('threebet', 'spots', key(x))));
-  const kq = hand[0] === 'K' ? 'KQ' : 'AJ';
-  const why = strong
-    ? (play === '4bet'
-      ? `${hand} is ahead of QQ+ and AKs. Against strong hands only, a hand that is ahead 4-bets for value.`
-      : `${hand} is behind QQ+ and AKs. Against strong hands only, a hand that is behind folds.`)
-    : (play === 'call'
-      ? `Their 3-bets include bluffs, so ${kq} wins often enough against the hands they 3-bet and becomes a call.`
-      : hand === 'AA' || hand === 'KK'
-        ? 'KK+ always 4-bets for value.'
-        : `Against a player who 3-bets a lot, bluffs included, ${hand} is ahead of their range and becomes a value 4-bet.`);
-  const spot = {
-    topic: 'threebet',
-    bucket: 'spots',
-    key: key(hand),
-    title: strong ? 'A 3-bet from a nit' : 'A 3-bet from a player who 3-bets a lot',
-    players,
-    hero: { seat, hand },
-    reads: { [villain]: strong ? 'nit' : 'aggro3b' },
-    notes: { [villain]: strong ? '3-bets only QQ+ and AKs' : '3-bets a lot, bluffs included' },
-    // They size it by the rule the chapter teaches: 3.5 times with position on you, 3 times without.
-    action: [[seat, 'raise', 3], [villain, 'raise', hasPosition(villain, seat) ? 10.5 : 9]],
-    options: ['fold', 'call', '4bet'],
-    correct: [play],
-    leaks: F3_LEAKS[play],
-    why,
-    quick: true,
-  };
-  if (play === '4bet') spot.size = fourBetSize(spot);
-  return spot;
+/** Where a hand is taught, as the last line of its feedback: { label, route }. */
+export function sourceOf(hand, done = lessonDone) {
+  const ids = (hand.source && hand.source.lessons) || [];
+  const at = lessonOf(ids.find(done) || ids[0]);
+  return at ? { label: `${at.chapter.title}: ${at.lesson.title}`, route: at.lesson.route } : null;
 }
 
-/** You 3-bet with a big pair and they 4-bet. What their 4-bets look like decides it. */
-function facingFourBet(round) {
-  const tight = Math.random() < 0.5;
-  const players = pick([6, 5, 4]);
-  const seat = pick(['BTN', 'BTN', 'SB', 'BB']);
-  const key = (hand) => `f4:${tight ? 'tight' : 'light'}:${hand}`;
-  const pool = ['AA', 'KK', 'QQ', 'JJ'];
-  const fresh = pool.filter((hand) => !round.recent.includes(key(hand)));
-  const hand = weightedPick(fresh.length ? fresh : pool, (x) => boxWeight(stat('threebet', 'spots', key(x))));
-  const premium = hand === 'AA' || hand === 'KK';
-  const fold = tight && !premium;
-  const inPosition = seat === 'BTN';
-  // The book allows a call or an all-in. Which one is the app's own rule of thumb, and is said to be.
-  const here = `Here you are ${inPosition ? 'in' : 'out of'} position.`;
-  return {
-    topic: 'threebet',
-    bucket: 'spots',
-    key: key(hand),
-    title: tight ? 'A 4-bet from a nit' : 'A 4-bet from a player who bluffs',
-    players,
-    hero: { seat, hand },
-    reads: { CO: tight ? 'nit' : 'lag' },
-    notes: { CO: tight ? '4-bets only KK+' : '4-bets with bluffs too' },
-    // Everyone sizes by the rule the chapter teaches: you 3-bet 3.5 times in position and 3 times out,
-    // and their 4-bet is 2.5 times yours out of position and 2.2 times in position.
-    action: [['CO', 'raise', 3], [seat, 'raise', inPosition ? 10.5 : 9], ['CO', 'raise', inPosition ? 26 : 20]],
-    options: ['fold', 'call', 'jam'],
-    correct: fold ? ['fold'] : ['call', 'jam'],
-    leaks: fold ? { call: 'loose', jam: 'loose' } : { fold: 'tight' },
-    why: fold
-      ? `Against aces and kings, ${hand} is far behind. This is very common at the lowest stakes: fold JJ and QQ unless stacks are deep.`
-      : premium
-        ? `${hand} is far too strong to fold to a 4-bet. Rule of thumb for this app: call in position, go all-in out of position. ${here}`
-        : `Their 4-bets include bluffs, so ${hand} is too strong to fold. ${FACING_4BET_DEFAULT} ${here}`,
-    quick: true,
-  };
-}
-
-// The book's own practice hands, and the hands written from its rules, each
-// recorded under the tutorial it comes from.
-const plain = (s) => s.hero && s.hero.hand && s.options.every((o) => typeof o === 'string');
-export const BOOK_HANDS = [
-  ...CALL_SPOTS.map((s) => ({ ...s, topic: 'coldcall', bucket: 'spots', criteria: CRITERIA })),
-  ...SET_SPOTS.map((s) => ({ ...s, topic: 'coldcall', bucket: 'sets', criteria: SET_CRITERIA })),
-  ...LIMP_SPOTS.filter(plain).map((s) => ({ ...s, topic: 'limp', bucket: 'spots' })),
-  ...TB_SPOTS.filter(plain).map((s) => ({ ...s, topic: 'threebet', bucket: 'spots' })),
-  ...SQUEEZE_SPOTS.filter(plain).map((s) => ({ ...s, topic: 'squeeze', bucket: 'spots' })),
-  ...BLIND_SPOTS.filter(plain).map((s) => ({ ...dressBlind(s), topic: 'blinds', bucket: 'spots' })),
-];
-const SIZERS = { '3bet': threeBetSize, '4bet': fourBetSize, iso: isoSize };
-// The book's hands from the chapters started so far (see simMix).
-let bookPool = BOOK_HANDS;
-
-function bookHand(round) {
-  const spot = deckOf(bookPool, 'coldcall', 'spots')(round);
-  // A hand whose one right answer is a raise also asks for its size.
-  const sizer = !spot.size && spot.correct.length === 1 ? SIZERS[spot.correct[0]] : null;
-  return sizer ? { ...spot, size: sizer(spot) } : spot;
-}
-
-// `chapter` is the chapter that teaches the situation. The book's hands draw on all of them.
-export const SITUATIONS = [
-  { value: 'open', label: 'Open', name: 'Folded to you', make: openSpot, weight: 2.5, chapter: 'open' },
-  { value: 'steal', label: 'Steal', name: 'Stealing the blinds', make: nextStealSpot, weight: 2, chapter: 'blinds' },
-  { value: 'limped', label: 'Limp', name: 'Limpers in front', make: nextLimpSpot, weight: 2.5, chapter: 'limp' },
-  { value: 'raised', label: 'Raise', name: 'A raise in front', make: facingRaise, weight: 2.5, chapter: 'coldcall' },
-  { value: 'squeeze', label: 'Squeeze', name: 'A raise and a caller', make: nextSqueezeSpot, weight: 2, chapter: 'squeeze' },
-  { value: 'blinds', label: 'Blinds', name: 'Defending your blind', make: nextDefendSpot, weight: 2, chapter: 'blinds' },
-  { value: 'threebet', label: '3-bet', name: 'They 3-bet you', make: facingThreeBet, weight: 1.5, chapter: 'threebet' },
-  { value: 'fourbet', label: '4-bet', name: 'They 4-bet you', make: facingFourBet, weight: 0.8, chapter: 'threebet' },
-  { value: 'book', label: 'Book', name: 'Hands from the book', make: bookHand, weight: 2.2, chapter: null },
-];
-let simFilter = 'ALL';
+const DID = { fold: 'folded', check: 'checked', call: 'called', limp: 'limped', raise: 'raised', allin: 'went all-in with' };
+const DOING = { check: 'Checking', call: 'Calling', limp: 'Limping' };
 
 /**
- * What the simulator may deal: only situations from chapters the learner has
- * started (a lesson read to the end, or a drill played). The book's hands are
- * cut to those chapters too. `started` is passed in by the tests.
- * Returns { list, chapters: the started chapters that have hands to deal, all }.
+ * The mistake in one sentence. It differs by the error: folding a hand that
+ * plays, playing a hand that folds, calling where the book raises, raising
+ * where it calls.
  */
-export function simMix(started = chapterStarted) {
-  const taught = CHAPTERS.filter((c) => c.id !== 'table');
-  const have = taught.filter(started);
-  const ids = have.map((c) => c.id);
-  const book = BOOK_HANDS.filter((s) => ids.includes(s.topic));
-  const list = SITUATIONS.filter((s) => (s.chapter ? ids.includes(s.chapter) : book.length > 0));
-  return { list, chapters: have, book, all: have.length === taught.length };
-}
-
-/**
- * The pre-flop simulator: the situations of every chapter started so far,
- * dealt at a table of four to six, and marked against the book.
- */
-export function simulator(root) {
-  const mix = simMix();
-  if (!mix.list.length) {
-    // Nothing to deal yet: say so, and point at where to start.
-    const first = CHAPTERS[0];
-    const begun = chapterStarted(first);
-    const to = begun ? CHAPTERS[1] : first;
-    const main = shell(root, { title: 'Pre-flop simulator', back: 'chapters', bar: true });
-    fill(main,
-      h('p', { class: 'lede' }, 'The simulator deals whole hands from the chapters you have started.'),
-      h('section', { class: 'note' },
-        h('p', null, begun
-          ? `Chapter 1 has no hands to play yet. Start chapter 2, ${to.title}, and its hands are dealt here.`
-          : 'You have not started a chapter yet. Start with chapter 1.')),
-      h('div', { class: 'actions' }, h('a', { class: 'btn btn--primary btn--wide', href: `#${to.route}` }, `Open chapter ${to.number}: ${to.title}`)));
-    return null;
+export function mistakeLine(hand, picked) {
+  const mine = plainPlay(picked);
+  const right = hand.correct.map(plainPlay);
+  const want = right[0];
+  const passive = (p) => p === 'check' || p === 'call' || p === 'limp';
+  if (mine === 'fold') {
+    if (right.length > 1) return 'You folded a hand that is too strong to fold here.';
+    if (want === 'check') return 'A check is free here. Never fold when you can check.';
+    if (want === 'call') return 'You folded a hand that is good enough to call here.';
+    if (want === 'limp') return 'You folded a hand that is good enough to limp behind here.';
+    return 'You folded a hand that is strong enough to raise here.';
   }
-  bookPool = mix.book;
-  if (!mix.list.some((s) => s.value === simFilter)) simFilter = 'ALL';
+  if (right.every((p) => p === 'fold')) {
+    return mine === 'raise' ? 'You raised a hand that folds here.' : mine === 'allin' ? 'You went all-in with a hand that folds here.' : `You ${DID[mine]} with a hand that folds here.`;
+  }
+  if (passive(mine)) return `${DOING[mine]} is too passive here: the book raises this hand.`;
+  if (want === 'check') return 'You raised a hand that only checks here.';
+  if (want === 'limp') return 'You raised a hand that only limps behind here.';
+  if (want === 'call') return 'You raised a hand that only calls here.';
+  return '';
+}
+
+const sameAnswer = (a, b) => a && b && a.plays.join() === b.plays.join() && (a.sizeBb || '') === (b.sizeBb || '');
+
+/**
+ * One clause for a detail on the table that did not change the play: a read on
+ * a seat that had folded, reads or stacks the rule does not turn on. The
+ * answer function is asked again without the detail; only when its answer is
+ * the same is the clause given.
+ */
+export function asideOf(hand) {
+  if (hand.idle) return `The read on ${hand.idle} did not matter: ${hand.idle} had folded.`;
+  if (hand.id) return null;
+  const { reads, notes, stats, stacks, hero } = hand;
+  const table = { players: hand.players, hero, action: hand.action, reads, notes, stats, stacks, sizeBase: hand.sizeBase };
+  const now = advise(table);
+  if (!now) return null;
+  // A reason that turns on the stacks has already said what they did.
+  if ((stacks || hero.stack) && !/\d+bb or less|stack/i.test(hand.fact || '')) {
+    const { stack, ...seat } = hero;
+    if (sameAnswer(now, advise({ ...table, hero: seat, stacks: undefined }))) return 'The stacks did not change the play.';
+  }
+  if ((reads && Object.keys(reads).length) || stats) {
+    const several = Object.keys(reads || {}).length + Object.keys(stats || {}).length > 1;
+    if (sameAnswer(now, advise({ ...table, reads: undefined, notes: undefined, stats: undefined }))) return several ? 'The reads did not change the play.' : 'The read did not change the play.';
+  }
+  return null;
+}
+
+/**
+ * The feedback of one hand: the mistake made, the fact that decides it, and
+ * where it is taught. It is kept to what fits under the table on a small
+ * phone: the clause about a detail that did not matter joins the reason, and a
+ * chapter's own side note is shown only when there is room for it.
+ */
+function tell({ spot, result, said }) {
+  const source = sourceOf(spot);
+  const side = (room) => (said.note && said.note.length <= room ? said.note : null);
+  // A wrong size is its own mistake: the size rule explains it, in its first sentence.
+  if (result.sizeId && !result.sizeOk) return { why: factOf(spot.size.why) || said.why, note: null, source };
+  const aside = asideOf(spot);
+  // After a long reason the clause is left out: the reason must stay readable on a small phone.
+  const join = (text, room = 190) => (aside && text.length <= room ? `${text} ${aside}` : text);
+  if (result.ok) {
+    const fact = factOf(spot.why, { room: true }) || spot.fact || said.why;
+    return { why: join(fact), note: aside || fact.length > 120 ? null : side(110), source };
+  }
+  const fact = spot.fact || said.why;
+  const line = mistakeLine(spot, result.id);
+  return { why: line ? [line, join(fact, 110)] : join(fact), chose: null, note: aside || fact.length > 90 ? null : side(90), source };
+}
+
+/** Where a kind of hand is practised on its own: the row under the weakest kind. */
+function drillOf(kind) {
+  const chapter = chapterOf(kind.chapter);
+  const drill = chapter && chapter.drills.find((d) => d.route === kind.drill);
+  if (!drill) return null;
+  return { route: kind.drill, params: kind.filter ? { filter: kind.filter } : null, label: `Practise: ${drill.title}` };
+}
+
+/** The round by kind of hand, in the order the kinds are met in the book. */
+export function kindResults(round) {
+  const by = round.byKind || {};
+  return KINDS.filter((k) => by[k.id] && by[k.id].total > 0).map((k) => ({ name: k.name, right: by[k.id].right, total: by[k.id].total, to: drillOf(k) }));
+}
+
+/** The kinds of hand the last round missed, most missed first. */
+const missedKinds = (round) => {
+  const by = (round && round.byKind) || {};
+  return Object.keys(by).filter((id) => by[id].total > by[id].right).sort((a, b) => (by[b].total - by[b].right) - (by[a].total - by[a].right));
+};
+
+function nothingYet(root) {
+  // Nothing to deal yet: say so in one sentence, and offer the next lesson.
+  const next = CHAPTERS.flatMap((c) => c.lessons).find((l) => !lessonRead(l));
+  const main = shell(root, { title: PLAY_TITLE, back: 'home', bar: true });
+  fill(main,
+    h('p', { class: 'lede' }, 'Play hands deals only what you have learned, and no lesson with hands is done yet.'),
+    next ? h('div', { class: 'actions' }, h('a', { class: 'btn btn--primary btn--wide', href: `#${next.route}` }, `Lesson: ${next.title}`)) : null);
+  return null;
+}
+
+/**
+ * Play hands: every kind of hand the finished lessons teach, mixed, at one
+ * table. Nothing on screen says which kind a hand is. `params.filter` (from
+ * the address) is the chapter in focus.
+ */
+export function simulator(root, params = {}) {
+  const ready = chaptersReady();
+  if (!ready.length) return nothingYet(root);
+  const can = (id) => id === 'ALL' || ready.some((c) => c.id === id);
+  focus = params.filter && can(params.filter) ? params.filter : 'ALL';
+  const ids = () => kindsReady(lessonDone, can(focus) ? focus : 'ALL').map((k) => k.id);
   return spotDrill(root, {
-    title: 'Pre-flop simulator',
-    log: (spot) => ['sim/all', `sim/${spot.situation}`],
+    title: PLAY_TITLE,
+    // Its own history only: a chapter's ticks are moved by the chapter's drills.
+    log: (spot) => ['sim/all', `sim/${spot.kind}`],
     steps: () => [],
-    back: 'chapters',
+    back: 'home',
     topic: 'open',
     bucket: 'hands',
-    total: 12,
+    total: HANDS,
     depth: true,
-    // The mix holds only what has been started, and says so.
-    banner: mix.all ? null : `Dealing from the ${mix.chapters.length === 1 ? 'chapter' : 'chapters'} you have started: ${mix.chapters.map((c) => c.title).join(', ')}.`,
-    filter: mix.list.length > 1 ? {
-      label: 'Situation',
-      options: [{ value: 'ALL', label: 'All' }, ...mix.list.map(({ value, label }) => ({ value, label }))],
-      get: () => simFilter,
-      set: (v) => { simFilter = v; },
-    } : null,
-    next: (round) => {
-      const situation = mix.list.find((s) => s.value === simFilter) || weightedPick(mix.list, (s) => s.weight);
-      return { ...situation.make(round), situation: situation.value };
+    // No second tries: a miss is followed by another hand of its kind.
+    retry: false,
+    // A hand met here first does not use up the day's new items.
+    fresh: false,
+    filter: {
+      label: 'Focus',
+      hint: 'Focusing on one chapter tells you the kind of hand.',
+      options: [
+        { value: 'ALL', label: 'Everything you have learned', chip: 'Focus' },
+        ...FOCUS_CHAPTERS.map((c) => ({ value: c.id, label: c.title, disabled: !can(c.id) })),
+      ],
+      get: () => focus,
+      set: (v) => { focus = can(v) ? v : 'ALL'; },
     },
-    onAnswer: (spot, result) => {
-      const quiet = { countsToday: false };
-      record('sim', 'situations', spot.situation, result.ok, quiet);
-      record('sim', 'seats', spot.hero.seat, result.ok, quiet);
+    seed: (round, last) => {
+      const kinds = ids();
+      round.plan = planRound(round.total, kinds, { rates: missRates(kinds), first: missedKinds(last) });
+      round.seen = [];
+      round.seats = {};
+      round.byKind = {};
     },
+    next: (round) => dealHand(round, ids()),
+    follow: (spot, result, round) => {
+      const next = followOf(spot);
+      if (next) round.chain = true;
+      return next;
+    },
+    onAnswer: (spot, result, round) => {
+      // A hand that goes on is counted once, when it ends.
+      if (round.chain) { round.chain = false; return; }
+      const by = round.byKind || (round.byKind = {});
+      const row = by[spot.kind] || (by[spot.kind] = { right: 0, total: 0 });
+      row.total += 1;
+      if (result.ok) row.right += 1;
+      else if (!spot.chained) oweAnother(round, spot);
+    },
+    tell,
+    summary: (round) => ({ kinds: kindResults(round) }),
   });
 }
 
 // ---- Find your seat
 
-const SEAT_CLUE = {
-  BTN: 'You have the dealer button.',
-  SB: 'You are the first seat after the button: the small blind.',
-  BB: 'You are two seats after the button: the big blind.',
-  CO: 'You are one seat before the button: the cutoff.',
-  MP: 'You are two seats before the button: middle position.',
-  UTG: 'You are three seats before the button and first to act: under the gun.',
-};
 let seatPlayers = 0; // 0 means any table size
 
 function seatSpot() {
   const n = seatPlayers || pick([6, 5, 4]);
   return seatSpotAt(n, pick(SEATS_BY_COUNT[n]));
-}
-
-/** "Which seat are you in?" for one seat at a table of `n`. */
-export function seatSpotAt(n, seat) {
-  const seats = SEATS_BY_COUNT[n];
-  return {
-    key: `${n}:${seat}`,
-    title: `${n} players`,
-    players: n,
-    hero: { seat },
-    dealt: true,
-    hideSeats: true,
-    question: 'Which seat are you in?',
-    options: seats.map((s) => ({ id: s, label: s })),
-    correct: [seat],
-    leaks: Object.fromEntries(seats.filter((s) => s !== seat).map((s) => [s, 'seat'])),
-    why: `${SEAT_CLUE[seat]} At a ${n}-handed table the seats are ${seats.join(', ')}.`,
-    quick: true,
-  };
 }
 
 export function seatDrill(root) {
@@ -402,17 +307,6 @@ export const sizeDrill = ({ kinds = SIZE_KINDS, back = 'chapters', log = null } 
 
 // ---- Quick facts
 
-const FACT_SETS = [
-  { value: 'ALL', label: 'All' },
-  { value: 'open', label: 'Opening', facts: OPEN_FACTS },
-  { value: 'limp', label: 'Limpers', facts: LIMP_FACTS },
-  { value: 'coldcall', label: 'Calling', facts: CALL_FACTS },
-  { value: 'threebet', label: '3-bets', facts: THREEBET_FACTS },
-  { value: 'squeeze', label: 'Squeeze', facts: SQUEEZE_FACTS },
-  { value: 'blinds', label: 'Blinds', facts: BLIND_FACTS },
-];
-export const ALL_FACTS = FACT_SETS.filter((s) => s.facts)
-  .flatMap((s) => s.facts.map((f) => ({ ...f, topic: s.value, bucket: 'facts', key: f.id, title: f.q })));
 let factSet = 'ALL';
 
 /** `set` fixes the drill to one chapter's facts and sends "back" to that chapter. */
@@ -436,9 +330,3 @@ export const factsDrill = ({ set = null, back = 'chapters' } = {}) => (root) => 
     next: (round) => factSpot(deckOf(pool(), 'open', 'facts')(round)),
   });
 };
-
-/** One fact as a question card. The answers come out in a new order each time, so the position is no clue. */
-export function factSpot(f) {
-  const options = shuffle([{ id: 'a', label: f.a }, ...f.wrong.map((label, i) => ({ id: `w${i}`, label }))]);
-  return { ...f, question: f.q, options, correct: ['a'], shuffle: false, quick: true };
-}

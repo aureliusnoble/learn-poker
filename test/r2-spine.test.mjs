@@ -19,7 +19,7 @@ const store = await import('../js/store.js');
 const { tick, TICK_RULE, TICK_ANSWERS, TICK_RIGHT } = await import('../js/trend.js');
 const { CHAPTERS, pathOf, sideDrills, nextSteps, afterLesson, chapterState, currentChapter, drillHref } = await import('../js/chapters.js');
 const today = await import('../js/today.js');
-const { simMix } = await import('../js/play.js');
+const { kindsReady, chaptersReady } = await import('../js/deal.js');
 const { address, parseAddress } = await import('../js/nav.js');
 
 let now = new Date(2026, 0, 12, 10);
@@ -202,13 +202,13 @@ test('every source can deal a new spot, and rebuild one by its key', () => {
 });
 
 test('the simulator deals only from chapters that have been started', () => {
-  assert.equal(simMix(() => false).list.length, 0);
-  const one = simMix((c) => c.id === 'open');
-  assert.deepEqual(one.list.map((s) => s.value), ['open']);
-  const two = simMix((c) => c.id === 'open' || c.id === 'limp');
-  assert.ok(two.list.every((s) => !s.chapter || ['open', 'limp'].includes(s.chapter)));
-  assert.ok(two.book.length > 0 && two.book.every((s) => s.topic === 'limp'));
-  assert.equal(simMix(() => true).all, true);
+  // Since round 3 the unit is the lesson: see test/r3-logic.test.mjs for the hands themselves.
+  assert.equal(kindsReady(() => false).length, 0);
+  assert.deepEqual(kindsReady((id) => id === 'open-first').map((k) => k.id), ['open']);
+  const two = kindsReady((id) => id === 'open-first' || id === 'limp-raise');
+  assert.deepEqual(two.map((k) => k.id), ['open', 'limp']);
+  assert.deepEqual(chaptersReady((id) => id === 'limp-raise').map((c) => c.id), ['limp']);
+  assert.equal(kindsReady(() => true).length, 8);
 });
 
 test('the chapter being learned is the one worked on last', () => {

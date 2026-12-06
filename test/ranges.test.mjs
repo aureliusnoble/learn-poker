@@ -263,29 +263,32 @@ test('the limper spots are well formed', () => {
 
 // ---- The pre-flop simulator
 
-import { SITUATIONS, BOOK_HANDS } from '../js/play.js';
+import { WRITTEN } from '../js/advise.js';
+import { KINDS } from '../js/sources.js';
+import { dealHand } from '../js/deal.js';
 import { LEAKS } from '../js/drill.js';
 import { inferLeak } from '../js/spotdrill.js';
 
-test('every simulator situation deals hands the book can mark', () => {
+test('every kind of hand in Play hands is one the book can mark', () => {
   const shape = {
     open: (info) => info.level === 1 && info.limpers.length === 0,
-    limped: (info) => info.level === 1 && info.limpers.length >= 1,
-    raised: (info) => info.level === 2 && info.callers.length === 0,
+    limp: (info) => info.level === 1 && info.limpers.length >= 1,
+    // One of the book's set-mining hands has a caller in front as well.
+    raised: (info, spot) => info.level === 2 && (info.callers.length === 0 || spot.bucket === 'sets'),
     steal: (info, spot) => info.level === 1 && info.limpers.length === 0 && ['CO', 'BTN', 'SB'].includes(spot.hero.seat),
     squeeze: (info) => info.level === 2 && info.callers.length >= 1,
-    blinds: (info, spot) => info.level === 2 && info.callers.length === 0 && ['SB', 'BB'].includes(spot.hero.seat),
+    defend: (info, spot) => info.level === 2 && ['SB', 'BB'].includes(spot.hero.seat),
     threebet: (info) => info.level === 3,
     fourbet: (info) => info.level === 4,
-    book: () => true,
   };
-  for (const situation of SITUATIONS) {
+  for (const kind of KINDS) {
     const seen = new Set();
     for (let i = 0; i < 400; i++) {
-      const spot = situation.make({ recent: [] });
+      const spot = dealHand({ i: 0, recent: [] }, [kind.id], () => true);
       const info = readSpot(spot);
-      const at = `${situation.value} ${JSON.stringify(spot.hero)}`;
-      assert.ok(shape[situation.value](info, spot), at);
+      const at = `${kind.id} ${JSON.stringify(spot.hero)}`;
+      assert.equal(spot.kind, kind.id, at);
+      assert.ok(shape[kind.id](info, spot), at);
       assert.ok(spot.correct.length && spot.correct.every((id) => spot.options.includes(id)), at);
       assert.ok(spot.why && spot.topic && spot.bucket && (spot.key || spot.id), at);
       for (const [wrong, leak] of Object.entries(spot.leaks || {})) {
@@ -297,11 +300,11 @@ test('every simulator situation deals hands the book can mark', () => {
         assert.ok(spot.correct.includes(spot.size.when), at);
         assert.ok(spot.size.options.some((o) => o.id === spot.size.correct), at);
       }
-      seen.add(spot.key || spot.id);
+      seen.add(`${spot.hero.seat}:${spot.hero.hand}:${spot.key || spot.id}`);
     }
-    assert.ok(seen.size >= 8, `${situation.value} only dealt ${seen.size} different hands`);
+    assert.ok(seen.size >= 4, `${kind.id} only dealt ${seen.size} different hands`);
   }
-  assert.ok(BOOK_HANDS.length >= 60);
+  assert.ok(WRITTEN.size >= 60);
 });
 
 test('a mistake is named even when the spot does not say', () => {

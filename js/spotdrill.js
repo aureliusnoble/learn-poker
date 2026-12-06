@@ -24,6 +24,10 @@
 //   hideSeats  true to leave seat names off the table until answered
 //   hideDepth  true to keep the effective stack off the readout until answered
 //   quick      true for a snap decision: its thinking time is recorded
+//   labels     { answerId: 'Raise' }: the wording on a button, where it must not
+//              be the chapter's own (the simulator's one answer row)          (optional)
+//   easy       true for an obvious hand: it is recorded only if it is on the review
+//              schedule already; a miss still counts as a leak               (optional)
 import { h, shuffle } from './dom.js';
 import { dealSuits, handTag } from './components.js';
 import { record, recordTime, recordLeak, stat, batch, logAnswer, logOf } from './store.js';
@@ -99,12 +103,20 @@ export const pickSpots = (spots, only) => {
  * cfg: { title, back, topic, bucket, total (a number, or a function of nothing; 12 when left out),
  *        next(round), criteria?,
  *        log?: the exercise id for the history, or (spot) => ids,
- *        filter?: { options, get(), set(v), label }: chosen from the chip at the top; a
- *                 new choice is a new round,
+ *        filter?: { options, get(), set(v), label, hint? }: chosen from the chip at the top; a
+ *                 new choice is a new round. An option may be `disabled`, and may give the
+ *                 chip a shorter wording than the sheet (`chip`),
  *        key?: the name the round is kept under when the address and filter are not enough
  *              (a round of chosen spots, say),
  *        depth?, onAnswer?(spot, result),
- *        banner?: a line above the first question, steps?: where to go after the round }
+ *        banner?: a line above the first question, steps?: where to go after the round,
+ *        retry?: false for a round with no second tries and no misses carried over
+ *                (the simulator follows a miss with another hand of the same kind instead),
+ *        seed?(round, lastRound): called on every new round, to plan it,
+ *        fresh?: false when a first meeting here must not use up the day's new items,
+ *        tell?({ spot, info, result }): parts of the feedback to replace ({ why, note, source, chose }),
+ *        follow?(spot, result, round): the next decision of the same hand, when it goes on,
+ *        summary?(round): more for the end-of-round screen ({ kinds, note, leak, carried }) }
  */
 export function spotDrill(root, cfg) {
   let round;
@@ -118,6 +130,8 @@ export function spotDrill(root, cfg) {
   let second; // true while a missed spot is having its second try
   let carried; // true for a miss brought over from the last round
   let resumed = false; // true for the first question of a round picked back up
+  let follow = null; // the next decision of the hand on the table, when the action comes back
+  let chained = false; // true while that next decision is being asked
   let t0;
 
   const filter = cfg.filter || null;
@@ -145,13 +159,17 @@ export function spotDrill(root, cfg) {
   };
   const total = () => cfg.total ?? ROUND;
 
-  function start(carry = []) {
+  function start(carry = [], last = null) {
     round = newRound(total(), { carry });
     round.leaks = {};
     round.rules = new Set();
     resumed = false;
+    follow = null;
+    if (cfg.seed) cfg.seed(round, last);
     ask();
   }
+
+  const labelled = (s, at) => s.options.map((o) => (typeof o === 'string' ? { id: o, label: (s.labels || {})[o] || optionLabel(o, at) } : o));
 
   /** Opens the drill: the round left unfinished under this filter, or a new one. */
   function begin() {
@@ -164,11 +182,13 @@ export function spotDrill(root, cfg) {
     spot = x.spot;
     second = !!x.second;
     carried = !!x.carried;
+    follow = x.follow || null;
+    chained = !!x.chained;
     result = x.result || null;
     phase = x.phase === 'done' && result ? 'done' : x.phase === 'size' && result && spot.size ? 'size' : 'ask';
     resumed = phase === 'ask' && round.i > 0;
     seat(false);
-    const all = spot.options.map((o) => (typeof o === 'string' ? { id: o, label: optionLabel(o, info) } : o));
+    const all = labelled(spot, info);
     choices = x.order.map((id) => all.find((o) => o.id === id)).filter(Boolean);
     if (choices.length !== all.length) choices = all;
     if (phase !== 'ask' && view) {
@@ -179,16 +199,17 @@ export function spotDrill(root, cfg) {
   }
 
   /** Puts the spot on the table. */
-  function seat(animate) {
+  function seat(animate, sameCards = false) {
     info = spot.hero ? readSpot(spot) : null;
-    suits = spot.hero && spot.hero.hand ? dealSuits(spot.hero.hand) : null;
+    // A hand that goes on keeps the cards it was dealt.
+    if (!sameCards || !suits) suits = spot.hero && spot.hero.hand ? dealSuits(spot.hero.hand) : null;
     // Stacks are drawn only when the spot gives one: at 100bb all round they are noise.
     view = spot.hero ? tableView(spot, info, { suits, animate, hideSeats: !!spot.hideSeats, plain: !spot.stacks && !spot.hero.stack }) : null;
     t0 = performance.now();
   }
 
   const keep = () => saveRound(key(), round, {
-    spot, second, carried, phase, result, order: choices.map((o) => o.id),
+    spot, second, carried, phase, result, follow, chained, order: choices.map((o) => o.id),
   });
 
   function ask() {
@@ -201,8 +222,14 @@ export function spotDrill(root, cfg) {
       const rest = round.deck.filter((s) => (typeof s === 'string' ? s : keyOf(s)) !== keyOf(spot));
       round.deck.splice(0, round.deck.length, ...rest);
     }
-    seat(true);
-    choices = spot.options.map((o) => (typeof o === 'string' ? { id: o, label: optionLabel(o, info) } : o));
+    chained = false;
+    put(false);
+  }
+
+  /** Seats the spot and asks it. `sameHand` is the next decision of the hand already on the table. */
+  function put(sameHand) {
+    seat(true, sameHand);
+    choices = labelled(spot, info);
     // One fixed order: fold, call, raise; seats in table order; sizes ascending.
     // Written answers have no such order, so they come out shuffled and the position is no clue.
     const fixed = spot.shuffle === false ? choices : orderAnswers(choices);
@@ -247,11 +274,17 @@ export function spotDrill(root, cfg) {
     }
     const topic = spot.topic || cfg.topic;
     const bucket = spot.bucket || cfg.bucket;
+    // When the hand goes on (your raise is re-raised), this was its first decision, not its last.
+    follow = !second && res.ok && cfg.follow ? cfg.follow(spot, res, round) || null : null;
+    // An obvious hand is not an item of its chapter's drill: it joins the review schedule only
+    // if it is on it already. A mistake on one still counts as a leak and in the history.
+    const skip = spot.easy && !stat(topic, bucket, keyOf(spot));
     batch(() => {
       // The hand is marked on the play. A wrong size is kept against the size, not the hand.
-      record(topic, bucket, keyOf(spot), res.playOk);
+      if (!skip) record(topic, bucket, keyOf(spot), res.playOk, cfg.fresh === false ? { fresh: false } : {});
       if (spot.quick && !second) recordTime(topic, bucket, ms);
-      if (cfg.log && !second) logAnswer(logIds(), res.ok ? 1 : 0, round.t);
+      // A hand is one answer in the history, however many decisions it has.
+      if (cfg.log && !second && !follow) logAnswer(logIds(), res.ok ? 1 : 0, round.t);
     });
     if (res.leak && !second) {
       recordLeak(res.leak);
@@ -259,8 +292,11 @@ export function spotDrill(root, cfg) {
       const rule = res.leak === 'size' ? (spot.size || spot).rule : null;
       if (rule) round.rules.add(rule);
     }
-    if (cfg.onAnswer) cfg.onAnswer(spot, res);
-    score(round, keyOf(spot), res.ok, spot.quick ? ms : null, spot, { slip: res.playOk && !res.ok });
+    if (cfg.onAnswer) cfg.onAnswer(spot, res, round);
+    // A hand that goes on is scored once, on its last decision.
+    if (!follow) score(round, keyOf(spot), res.ok, spot.quick ? ms : null, spot, { slip: res.playOk && !res.ok });
+    // With no second tries, a miss is followed by another hand of its kind (see cfg.seed and cfg.next).
+    if (cfg.retry === false) round.retry = [];
     keep();
     // Nothing moves on by itself: the feedback stays until Next is tapped.
     draw();
@@ -269,6 +305,15 @@ export function spotDrill(root, cfg) {
   const logIds = () => (typeof cfg.log === 'function' ? cfg.log(spot) : [cfg.log]);
 
   function advance() {
+    if (follow) {
+      // The action comes back: the same hand, the same table, the next decision.
+      spot = follow;
+      follow = null;
+      second = false;
+      carried = false;
+      chained = true;
+      return put(true);
+    }
     if (!roundOver(round)) return ask();
     result = null;
     phase = 'summary';
@@ -278,9 +323,11 @@ export function spotDrill(root, cfg) {
     roundSummary(main, round, {
       back: cfg.back,
       // The next round opens with what this one missed.
-      again: () => start(missesOf(last)),
+      again: () => start(cfg.retry === false ? [] : missesOf(last), last),
+      ...(cfg.retry === false ? { carried: false } : {}),
       note: log ? roundNote(logOf(log), round.i, round.right) : null,
       next: cfg.steps ? cfg.steps(round) : nextSteps(log, { missed: round.misses.length > 0 }),
+      ...(cfg.summary ? cfg.summary(round) : {}),
       missRow: (s, miss) => {
         const at = s.hero ? readSpot(s) : { toCall: 0, level: 2, callers: [], limpers: [] };
         const play = s.correct.map((id) => playIn(s, at, id)).join(' or ');
@@ -330,7 +377,7 @@ export function spotDrill(root, cfg) {
       spot.math ? setMath(spot.math) : null,
       spot.factors && criteria ? factorList(spot.factors, criteria) : null,
     ].filter(Boolean);
-    return {
+    const said = {
       verdict: head,
       why: sizeMiss ? spot.size.why : spot.why,
       chose: chose || null,
@@ -339,6 +386,8 @@ export function spotDrill(root, cfg) {
         ? { label: spot.lens && spot.lens.chart ? 'Show chart' : spot.math ? 'Show the sum' : 'Show the reasons', node: tools }
         : null,
     };
+    // A drill may word the reason by the mistake made, and say where it is taught.
+    return cfg.tell ? { ...said, ...cfg.tell({ spot, info, result, said }) } : said;
   }
 
   function draw() {
@@ -355,11 +404,12 @@ export function spotDrill(root, cfg) {
     const banner = second ? 'You missed this one earlier. Try it again.'
       : resumed ? 'Carrying on where you left off.'
         : carried ? 'From your last round.'
-          : spot.banner || (round.i === 0 ? cfg.banner : null);
+          : spot.banner || (round.i === 0 && !chained ? (typeof cfg.banner === 'function' ? cfg.banner(round) : cfg.banner) : null);
     const zones = {
       round,
       chip: filter ? {
         label: filter.label,
+        hint: filter.hint || null,
         value: filter.get(),
         options: filter.options,
         started: round.i > 0,
@@ -382,7 +432,7 @@ export function spotDrill(root, cfg) {
         ok: result.ok,
         ...told(),
         onNext: advance,
-        nextLabel: roundOver(round) ? 'See the round' : 'Next',
+        nextLabel: follow ? 'Play on' : roundOver(round) ? 'See the round' : 'Next',
       });
     } else {
       frame.ask({

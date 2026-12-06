@@ -17,6 +17,7 @@ import { threeBetSize, stealSize } from '../sizing.js';
 import { stat } from '../store.js';
 import { weightedPick, pick } from '../dom.js';
 import { boxWeight, edgeWeight } from '../drill.js';
+import { againstSteal } from '../opponents.js';
 
 export const TOPIC = 'blinds';
 
@@ -77,8 +78,8 @@ const STEAL_CHART = Object.fromEntries(STEAL_CHARTS.map((c) => [c.id, c]));
 // The kinds of blinds a steal can meet, and how often the drill deals each.
 const MOODS = { unknown: 3, tight: 3, sticky: 2.5, aggro: 1.5 };
 export const STEAL_MOODS = Object.keys(MOODS);
-// Reads that mean "folds a lot".
-const FOLDS = new Set(['nit', 'weaktight']);
+// Reads that mean "folds a lot", from the one opponent model (opponents.js).
+const FOLDS = { has: (type) => againstSteal(type) === 'folds' };
 const TIGHT_NOTE = 'Folds a lot: 80% of steals';
 
 const blindsLeft = (spot, info) => info.order.filter((s) => (s === 'SB' || s === 'BB') && s !== spot.hero.seat);
@@ -87,8 +88,8 @@ const blindsLeft = (spot, info) => info.order.filter((s) => (s === 'SB' || s ===
 function moodOf(spot, info) {
   const reads = spot.reads || {};
   const blinds = blindsLeft(spot, info);
-  if (blinds.some((s) => reads[s] === 'station')) return 'sticky';
-  if (blinds.some((s) => reads[s] === 'aggro3b')) return 'aggro';
+  if (blinds.some((s) => againstSteal(reads[s]) === 'calls')) return 'sticky';
+  if (blinds.some((s) => againstSteal(reads[s]) === '3bets')) return 'aggro';
   if (blinds.every((s) => FOLDS.has(reads[s]))) return 'tight';
   return 'unknown';
 }
@@ -150,8 +151,8 @@ export function adviseSteal(spot, info = readSpot(spot)) {
           : `Only the big blind has to fold, and it folds four times in five. ${extra}, and against a blind that folds this much they come in.`,
       };
     }
-    const station = blinds.find((s) => reads[s] === 'station');
-    const bettor = blinds.find((s) => reads[s] === 'aggro3b');
+    const station = blinds.find((s) => againstSteal(reads[s]) === 'calls');
+    const bettor = blinds.find((s) => againstSteal(reads[s]) === '3bets');
     const oneTight = two && blinds.some((s) => FOLDS.has(reads[s]));
     return {
       ...out,
@@ -390,6 +391,11 @@ export function nextDefendSpot(round, players = null) {
   if (advice.correct.includes('3bet')) full.size = threeBetSize(spot);
   return full;
 }
+
+/** The size question for a steal, for any table the steal rule gives a raise at. */
+export const stealSizeFor = (spot, advice = adviseSteal(spot)) => stealSized(spot, advice);
+export const stealChart = (seat) => STEAL_CHART[seat] || null;
+export const defendChart = (seat) => DEFEND_CHART[seat] || null;
 
 /** A written spot as it is played: with its chart, and the size question where its one answer is a raise. */
 export function dressed(spot) {

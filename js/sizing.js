@@ -177,3 +177,21 @@ export function stealSize(spot, small, why) {
         : 'A bigger raise risks more to win the same 1.5bb, so it needs more folds.'),
   };
 }
+
+/**
+ * The size question for a plain open-raise: 3bb from every seat, whatever the
+ * cards. It offers the same sizes as a steal's question, so the buttons say
+ * nothing about which kind of hand this is.
+ */
+export function openSize(spot) {
+  const std = bb(OPEN_SIZE_BB);
+  const size = stealSize(spot, false, `An opening raise is ${std}, from every seat and with every hand you open.`);
+  return {
+    ...size,
+    when: 'raise',
+    key: 'open:std',
+    rule: `Opening: ${std} from every seat. The size never depends on your cards.`,
+    explain: (id) => (id === 'small' ? `An opening raise is ${std}. Nothing here calls for a smaller one.`
+      : 'A bigger raise risks more to win the same 1.5bb.'),
+  };
+}

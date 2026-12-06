@@ -18,6 +18,7 @@ import { isoSize } from '../sizing.js';
 import { stat } from '../store.js';
 import { weightedPick } from '../dom.js';
 import { boxWeight, edgeWeight } from '../drill.js';
+import { limperType, behindThreat, LIMPER_TIGHT_TO, LIMPER_LOOSE_FROM } from '../opponents.js';
 
 export const TOPIC = 'limp';
 
@@ -93,16 +94,13 @@ export const STUDY_CHARTS = [
 ];
 
 // A limper who plays this share of hands or less is tight; this share or more, loose.
-const TIGHT_TO = 20;
-const LOOSE_FROM = 35;
+// The numbers live in the one opponent model (opponents.js).
+export const TIGHT_TO = LIMPER_TIGHT_TO;
+export const LOOSE_FROM = LIMPER_LOOSE_FROM;
 
 /** The kind of limper in a seat: from the tag on the seat, or from the numbers given for it. */
 export function limperKind(spot, seat) {
-  const read = (spot.reads || {})[seat];
-  if (read === 'weaktight' || read === 'station') return read;
-  const stats = (spot.stats || {})[seat];
-  if (!stats) return null;
-  return stats[0] <= TIGHT_TO ? 'weaktight' : stats[0] >= LOOSE_FROM ? 'station' : null;
+  return limperType((spot.reads || {})[seat], (spot.stats || {})[seat] || null);
 }
 
 /** 'K9 suited' or 'pocket sixes', as it reads in the middle of a sentence. */
@@ -141,7 +139,7 @@ export function adviseLimped(spot, info = readSpot(spot)) {
   const many = ['no', 'one', 'two', 'three', 'four'][n] || String(n);
   const crowd = n >= 2;
   const oop = !info.inPosition;
-  const raiserBehind = !inBlind && info.order.some((s) => reads[s] === 'isoraiser' && seats[s].status === 'toact');
+  const raiserBehind = !inBlind && info.order.some((s) => behindThreat(reads[s]) === 'raises-limpers' && seats[s].status === 'toact');
   const kinds = info.limpers.map((s) => limperKind(spot, s));
   const station = kinds.includes('station');
   const tight = n === 1 && kinds[0] === 'weaktight';

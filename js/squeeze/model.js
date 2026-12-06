@@ -10,6 +10,7 @@ import { threeBetSize } from '../sizing.js';
 import { stat } from '../store.js';
 import { weightedPick, pick } from '../dom.js';
 import { boxWeight, edgeWeight } from '../drill.js';
+import { typesWhere, behindThreat } from '../opponents.js';
 
 export const TOPIC = 'squeeze';
 
@@ -28,10 +29,11 @@ const VALUE = Object.fromEntries(VALUE_BY_OPENER.map((v) => [v.id, {
 }]));
 
 // What a read says about a raiser, and about a caller.
-const LOOSE_RAISER = new Set(['lag', 'rec', 'maniac']);
-const TIGHT_RAISER = new Set(['tag', 'nit']);
-const WEAK_CALLER = new Set(['passive', 'rec', 'station']);
-const STRONG_CALLER = new Set(['weaktight']);
+// Read from the one opponent model (opponents.js).
+const LOOSE_RAISER = typesWhere((t) => t.opens === 'many');
+const TIGHT_RAISER = typesWhere((t) => t.opens === 'few');
+const WEAK_CALLER = typesWhere((t) => t.calls);
+const STRONG_CALLER = typesWhere((t) => t.tightCaller);
 
 // A raise by the seat it comes from, as it reads in a sentence.
 const RAISE = { UTG: 'a UTG raise', MP: 'an MP raise', CO: 'a cutoff raise', BTN: 'a button raise' };
@@ -154,7 +156,7 @@ export function adviseSqueeze(spot, info = readSpot(spot)) {
   const value = VALUE[opener];
   const reads = spot.reads || {};
   const seats = info.frames[info.frames.length - 1].seats;
-  const behind = info.order.find((s) => reads[s] === 'aggro3b' && seats[s].status === 'toact');
+  const behind = info.order.find((s) => behindThreat(reads[s]) === '3bets' && seats[s].status === 'toact');
   const vs = `against ${RAISE[opener]}`;
   const out = { options: PLAYS };
 
@@ -389,6 +391,27 @@ export function nextSqueezeSpot(round, filter = 'ALL') {
   if (advice.correct.includes('3bet') && !dealt.noSize) full.size = threeBetSize(spot);
   return full;
 }
+
+/**
+ * The key a table's answer is kept under, worked out from the table alone: the
+ * same key nextSqueezeSpot gives the spots it deals.
+ */
+export function squeezeKey(spot, info = readSpot(spot)) {
+  const hand = spot.hero.hand;
+  const opener = info.villain;
+  const reads = spot.reads || {};
+  const value = VALUE[opener];
+  const seats = info.frames[info.frames.length - 1].seats;
+  const behind = info.order.some((s) => behindThreat(reads[s]) === '3bets' && seats[s].status === 'toact');
+  let suffix = '';
+  if (value.optional.has(hand) && !NEVER.has(hand)) {
+    if (LOOSE_RAISER.has(reads[opener]) && info.callers.every((s) => WEAK_CALLER.has(reads[s]))) suffix = ':w';
+  } else if (behind && !value.default.has(hand)) suffix = ':3b';
+  return `${opener}:${hand}${suffix}`;
+}
+
+/** The chart for the seat the raise comes from. */
+export const chartFor = (opener) => CHART[opener] || null;
 
 /** A written spot, with the size question added where its one answer is a squeeze. */
 export function dressed(spot) {
