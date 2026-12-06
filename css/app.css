@@ -1584,6 +1584,17 @@ a.linkbtn { padding: 4px 0; }
 .tboard { position: absolute; left: var(--x); top: var(--y); display: flex; gap: 5px; transform: translate(-50%, -50%); }
 @container ptable (min-height: 352px) { .tboard { left: var(--xt); top: var(--yt); } }
 .ptable .tboard .pcard, .ptable .tboard .pcard + .pcard { margin: 0; transform: none; box-shadow: 0 3px 8px rgb(4 12 28 / 0.35); }
+/* After the flop the suit is the question, so clubs are darker here: hearts and clubs then differ in
+   lightness, not only in hue (they look alike to a red-green colour-blind reader). */
+.ptable--board { --suit-c: #0a6630; }
+/* His bet, and any call in front of you, side by side on one row under him: as large as the pot figure. */
+.tbets { position: absolute; z-index: 3; left: var(--x); top: var(--y); display: flex; gap: 8px; transform: translate(-50%, -50%); }
+@container ptable (min-height: 352px) { .tbets { left: var(--xt); top: var(--yt); } }
+.tbets .tbet { position: static; transform: none; }
+.tbets .tbet { font-size: 1.125rem; padding: 3px 9px; }
+/* Your two cards lie flat and clear of the plaque: after the flop their suits are the question. */
+.ptable--board .tseat--hero .cards { margin-bottom: -6px; gap: 3px; }
+.ptable--board .tseat--hero .pcard, .ptable--board .tseat--hero .pcard + .pcard { margin: 0; transform: none; }
 .ptable--board .tpot { flex-direction: row; align-items: baseline; gap: 6px; }
 .ptable--board .tpot b { font-size: 1.125rem; }
 .ptable--nocards .tpot { flex-direction: column; align-items: center; gap: 4px; }

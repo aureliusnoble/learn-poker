@@ -675,15 +675,20 @@ function boardStory(spot, info) {
 }
 
 // Where things sit: [left %, top %] on a short table, then on a tall one.
+// With cards out, he sits on the rim with no card backs (nothing of his is to be read), and his
+// bet has a row of its own under him. A call in front of you is a second chip on that row: a
+// seat beside the board would cover its first card.
 const BOARD_AT = {
   him: [[50, 11.5], [50, 8.5]],
+  himRim: [[50, 12], [50, 11]],
   bet: [[50, 25.5, 'c'], [50, 22.5, 'c']],
-  board: [[50, 43.5], [50, 41.5]],
-  pot: [[50, 61.5], [50, 59]],
+  betRow: [[50, 20], [50, 20.5]],
+  board: [[50, 40.5], [50, 40.5]],
+  pot: [[50, 59.5], [50, 58]],
   // With no cards out the pot has the middle to itself.
   potAlone: [[50, 46], [50, 44]],
   caller: [[12.5, 44], [12.5, 42]],
-  call: [[26, 56, 'l'], [25, 53, 'l']],
+  call: [[24, 67, 'l'], [25, 53, 'l']],
 };
 
 function boardView(spot, info) {
@@ -703,11 +708,18 @@ function boardView(spot, info) {
   if (board.length) {
     put(cardRow(board, { cls: 'tboard', label: `The ${info.street}: ${cardWords(board)}` }), BOARD_AT.board);
   }
-  put(seat('t', HIM), BOARD_AT.him);
-  if (info.bet) put(chip(`${info.allIn ? 'All-in' : 'Bet'} ${info.bet}`, 'raised'), BOARD_AT.bet);
-  if (info.inFront) {
-    put(seat('l', info.inFront === 1 ? 'Caller' : `${info.inFront} callers`), BOARD_AT.caller);
-    put(chip(`Call ${info.bet}`, 'called'), BOARD_AT.call);
+  const bet = info.bet ? chip(`${info.allIn ? 'All-in' : 'Bet'} ${info.bet}`, 'raised') : null;
+  const calls = info.inFront ? chip(`${info.inFront > 1 ? `${info.inFront} call` : 'Call'} ${info.bet}`, 'called') : null;
+  if (board.length) {
+    put(seat('t', HIM, { backs: false }), BOARD_AT.himRim);
+    if (bet) put(h('div', { class: 'tbets' }, bet, calls), BOARD_AT.betRow);
+  } else {
+    put(seat('t', HIM), BOARD_AT.him);
+    if (bet) put(bet, BOARD_AT.bet);
+    if (calls) {
+      put(seat('l', info.inFront === 1 ? 'Caller' : `${info.inFront} callers`), BOARD_AT.caller);
+      put(calls, BOARD_AT.call);
+    }
   }
   put(seat('b', 'You', { you: true, backs: false, cards: mine.length ? cardRow(mine, { cls: 'cards', label: `You hold ${cardWords(mine)}` }) : null }), [HERO.seat, HERO.seat]);
 
