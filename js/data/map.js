@@ -105,6 +105,11 @@ export const PATH = [
     hint: 'Each chapter starts from something you know and says what changes.',
     chapters: ['limp', 'squeeze', 'blinds'],
   },
+  {
+    title: 'The maths',
+    hint: 'Three numbers and one comparison. Everything after the flop uses them.',
+    chapters: ['maths'],
+  },
 ];
 
 /** Each chapter's one line, on the path and at the top of its page. */
@@ -116,4 +121,5 @@ export const CHAPTER_LINE = {
   limp: 'Builds on opening. Someone limped: one list replaces your seat\'s chart, and the raise grows 1bb per limper.',
   squeeze: 'Builds on 3-betting and calling. Someone called the raise: your 3-bet grows 3bb per caller, and one new list says when to call.',
   blinds: 'Builds on all three. A steal is your open; a blind 3-bets the same hands as chapter 3, and calls from its own list.',
+  maths: 'After the flop. He bets and your hand is not made yet: the price, your chance, and which is greater.',
 };

@@ -182,6 +182,34 @@ const DEFS = [
     ],
     progress: 'bl-progress',
   },
+  {
+    id: 'maths',
+    title: 'Poker maths',
+    blurb: 'The sums for one decision after the flop: call or fold when you still need a card.',
+    sheet: { route: 'm-learn', text: 'The three steps, four prices, four draws, the rule of 2 and 4, the book\'s chart' },
+    path: [
+      { lesson: 'm-price' },
+      { drill: 'm-price' },
+      { lesson: 'm-outs' },
+      { drill: 'm-outs', filter: 'clean', title: 'Count the outs: clean draws' },
+      { lesson: 'm-rule' },
+      { drill: 'm-chance' },
+      { lesson: 'm-call' },
+      { drill: 'm-call', filter: 'price', title: 'Call or fold: on the price alone' },
+      { lesson: 'm-dirty' },
+      { drill: 'm-outs', filter: 'dirty', title: 'Count the outs: dirty outs' },
+      { lesson: 'm-implied' },
+      { drill: 'm-call', filter: 'implied', title: 'Call or fold: implied odds' },
+      { drill: 'm-call', filter: 'ALL', title: 'Call or fold: everything' },
+    ],
+    drills: [
+      { route: 'm-price', log: 'maths/price', title: 'Name the price', text: 'The pot and his bet: what does your call cost?' },
+      { route: 'm-outs', log: 'maths/outs', title: 'Count the outs', text: 'Your two cards and the flop: how many cards make your hand?' },
+      { route: 'm-chance', log: 'maths/chance', title: 'Your chance', text: 'A draw, the street, all-in or not: outs times 2 or 4' },
+      { route: 'm-call', log: 'maths/call', title: 'Call or fold', text: 'Price, chance, compare: the whole decision' },
+    ],
+    progress: 'm-progress',
+  },
 ];
 
 

@@ -20,6 +20,7 @@ import { walkthrough } from './walkthrough.js';
 import { learnLimp, limpDrill, limpSpots, progressLimp } from './limp/pages.js';
 import { learnSqueeze, squeezeDrill, squeezeSpots, squeezeTool, progressSqueeze } from './squeeze/pages.js';
 import { learnBlinds, stealDrill, defendDrill, blindSums, blindSpots, progressBlinds } from './blinds/pages.js';
+import { learnMaths, priceDrill, outsDrill, chanceDrill, callOrFoldDrill, progressMaths } from './maths/pages.js';
 
 const ROUTES = {
   home,
@@ -66,6 +67,12 @@ const ROUTES = {
   'bl-sums': blindSums,
   'bl-spots': blindSpots,
   'bl-progress': progressBlinds,
+  'm-learn': learnMaths,
+  'm-price': priceDrill,
+  'm-outs': outsDrill,
+  'm-chance': chanceDrill,
+  'm-call': callOrFoldDrill,
+  'm-progress': progressMaths,
 };
 
 // Each chapter has a page of its own, each of its lessons a walkthrough, and

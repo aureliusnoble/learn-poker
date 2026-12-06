@@ -22,7 +22,7 @@ const threebet = await import('../js/threebet/model.js');
 const squeeze = await import('../js/squeeze/model.js');
 const blinds = await import('../js/blinds/model.js');
 const limp = await import('../js/limp/model.js');
-const lessonFiles = await Promise.all(['open', 'threebet', 'coldcall', 'limp', 'squeeze', 'blinds'].map((f) => import(`../js/data/lessons/${f}.js`)));
+const lessonFiles = await Promise.all(['open', 'threebet', 'coldcall', 'limp', 'squeeze', 'blinds', 'maths'].map((f) => import(`../js/data/lessons/${f}.js`)));
 const LESSONS = lessonFiles.flatMap((m) => m.default);
 const lesson = (id) => LESSONS.find((l) => l.id === id);
 

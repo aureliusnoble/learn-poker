@@ -14,7 +14,8 @@ import coldcall from './lessons/coldcall.js';
 import limp from './lessons/limp.js';
 import squeeze from './lessons/squeeze.js';
 import blinds from './lessons/blinds.js';
+import maths from './lessons/maths.js';
 
-export const LESSONS = [...table, ...open, ...threebet, ...coldcall, ...limp, ...squeeze, ...blinds];
+export const LESSONS = [...table, ...open, ...threebet, ...coldcall, ...limp, ...squeeze, ...blinds, ...maths];
 
 export const lessonsFor = (chapter) => LESSONS.filter((l) => l.chapter === chapter);

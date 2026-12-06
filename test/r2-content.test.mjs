@@ -21,8 +21,9 @@ import call from '../js/data/lessons/coldcall.js';
 import limp from '../js/data/lessons/limp.js';
 import squeeze from '../js/data/lessons/squeeze.js';
 import blinds from '../js/data/lessons/blinds.js';
+import maths from '../js/data/lessons/maths.js';
 
-const LESSONS = [...table, ...open, ...tb, ...call, ...limp, ...squeeze, ...blinds];
+const LESSONS = [...table, ...open, ...tb, ...call, ...limp, ...squeeze, ...blinds, ...maths];
 const words = (text) => String(text).replace(/\*\*/g, '').split(/\s+/).filter(Boolean).length;
 const source = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 const strings = (x) => (x == null ? [] : typeof x === 'string' ? [x] : Array.isArray(x) ? x.flatMap(strings) : typeof x === 'object' ? Object.entries(x).filter(([k]) => !['id', 'lesson', 'kind', 'key'].includes(k)).flatMap(([, v]) => strings(v)) : []);

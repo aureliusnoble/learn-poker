@@ -5,7 +5,7 @@ book, each turned into charts, a table simulator and practice spots.
 
 ## What is in it
 
-**Home** has today's practice, Play hands, then seven chapters in the order they are
+**Home** has today's practice, Play hands, then eight chapters in the order they are
 best learned. Each chapter has its own page:
 
 - **Learn**: a walkthrough for each concept. It shows the hand developing at the
@@ -15,8 +15,9 @@ best learned. Each chapter has its own page:
 - **Look it up**: a cheat sheet, and a page of the hands you miss most.
 
 The chapters: the table, opening ranges, 3-betting, calling a raise (and set
-mining), limpers, a raise and a caller (squeezing and over-calling), and the
-blinds (stealing and defending).
+mining), limpers, a raise and a caller (squeezing and over-calling), the
+blinds (stealing and defending), and poker maths (the price of a call, outs,
+the rule of 2 and 4, and calling with a draw after the flop).
 
 Across chapters:
 
@@ -72,6 +73,10 @@ Everything taught lives in `js/data/`, written the way the notes read (`66+`,
   practice hands.
 - `blinds.js`: the wider stealing ranges, steal maths, the pot-odds table and
   the two blind-defence charts.
+- `maths.js`: the four prices and four draws to know by heart, the rule of 2
+  and 4, the outs chart as printed, and the book's example hands. The sums and
+  the spot generators are in `js/maths.js`; the post-flop table picture is
+  part of `js/table.js`.
 
 Bet sizes are constants in those files. 3-bets are 3 times the raise in
 position and 3.5 times out of position, as the book prints them
