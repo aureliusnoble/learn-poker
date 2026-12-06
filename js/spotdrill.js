@@ -349,11 +349,11 @@ export function spotDrill(root, cfg) {
         return [
           [
             s.hero && s.hero.hand ? handTag(s.hero.hand) : null,
-            s.hero && !s.hideSeats ? h('span', { class: 'tag' }, s.hero.seat) : null,
+            s.hero && s.hero.seat && !s.hideSeats ? h('span', { class: 'tag' }, s.hero.seat) : null,
             s.title ? h('span', { class: 'misses__title' }, s.title) : null,
             h('span', { class: 'misses__play' }, said),
           ],
-          miss && miss.slip && s.size ? `Right play, wrong size. ${s.size.why}` : s.why,
+          miss && miss.slip && s.size ? `Right play, wrong size. ${s.size.why}` : [].concat(s.why || []).join(' '),
         ];
       },
     });

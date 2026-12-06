@@ -1578,3 +1578,17 @@ a.linkbtn { padding: 4px 0; }
 .pathmark--done { border-style: solid; border-color: var(--accent); color: var(--ink); font-weight: 600; }
 .sheet .actions:has(> .btn:nth-child(3)) { flex-direction: column-reverse; }
 .sheet .actions:has(> .btn:nth-child(3)) .btn { width: 100%; }
+
+/* ---- After the flop (js/table.js boardView): the shared cards in the middle, flat and
+   side by side so each suit can be read; the pot under them. */
+.tboard { position: absolute; left: var(--x); top: var(--y); display: flex; gap: 5px; transform: translate(-50%, -50%); }
+@container ptable (min-height: 352px) { .tboard { left: var(--xt); top: var(--yt); } }
+.ptable .tboard .pcard, .ptable .tboard .pcard + .pcard { margin: 0; transform: none; box-shadow: 0 3px 8px rgb(4 12 28 / 0.35); }
+.ptable--board .tpot { flex-direction: row; align-items: baseline; gap: 6px; }
+.ptable--board .tpot b { font-size: 1.125rem; }
+.ptable--nocards .tpot { flex-direction: column; align-items: center; gap: 4px; }
+.ptable--nocards .tpot b { font-size: 1.75rem; }
+/* The book's chart of chances, on the cheat sheet. */
+.pricetab--chart td { width: auto; font-size: 0.9375rem; }
+.pricetab--chart th, .pricetab--chart td { padding: 6px 3px; }
+.pricetab--chart thead th:not(:first-child) { font-size: 0.75rem; }

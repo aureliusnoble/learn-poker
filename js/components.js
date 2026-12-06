@@ -267,6 +267,15 @@ export function handCards(hand, suits) {
     card(hand[0], suits[0]), card(hand[1], suits[1]));
 }
 
+/**
+ * Named cards in a row: ['5c', 'Kc', '8h'] (rank, then suit). `cls` is the
+ * row's class ('cards' for a hand held, 'tboard' for the shared cards);
+ * `label` is what a screen reader says.
+ */
+export function cardRow(list, { cls = 'cards', label = '' } = {}) {
+  return h('div', { class: cls, role: 'img', 'aria-label': label }, list.map((c) => card(c[0], c[1])));
+}
+
 /** The cut-off question as cards: the known top card, then a mystery kicker. */
 export function rowCards(rowKey, suits) {
   if (rowKey === 'pairs') {

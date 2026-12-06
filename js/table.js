@@ -25,6 +25,20 @@
 // "Fold" on the felt until the next action. storySoFar(spot, info, at) is the action line
 // as far as frame `at`: the clauses told so far, then whose turn it is.
 //
+// AFTER THE FLOP (the maths chapter, and every post-flop chapter after it). A spot that
+// gives a `board` is drawn with the shared cards in the middle, the pot under them, his
+// bet in front of him and your two cards where they always are:
+//   board:   ['5c', 'Kc', '8h']               the shared cards, rank then suit ([] for none)
+//   hero:    { cards: ['Ac', 'Tc'] }          your two cards (left out: no cards are shown)
+//   pot:     50                               what is in the middle before he bets (chips)
+//   bet:     10                               his bet;  allIn: true when it is all he has
+//   callers: 1                                players who called the bet in front of you
+//   lines:   ['He has a pair of kings.']      sentences added to the line under the table
+//   story:   [...]                            the whole line, when the usual one will not do
+//   read:    { text, tag? }                   what is known about him, listed as a read
+// readSpot, tableView, actionLine and readsList all take such a spot; nothing is played
+// out, so the picture is there at once. Amounts are plain chip counts.
+//
 // A spot:
 //   players: 4 | 5 | 6                        seats at the table (default 6)
 //   hero:    { seat, hand, stack? }           stacks default to 100bb
@@ -35,7 +49,7 @@
 //   dealt:   true when the cards are out and nobody has acted yet
 // Seats that are not listed and sit between two actions have folded.
 import { h } from './dom.js';
-import { handCards } from './components.js';
+import { handCards, cardRow } from './components.js';
 import { describeHand, OPEN_SIZE_BB } from './ranges.js';
 import { OPPONENTS } from './opponents.js';
 
@@ -76,6 +90,7 @@ const RAISE_NAME = ['', '', 'Raise', '3-bet', '4-bet', '5-bet'];
  * plus what the hero now faces.
  */
 export function readSpot(spot) {
+  if (isBoardSpot(spot)) return readBoard(spot);
   const order = seatsAt(spot);
   const n = order.length;
   const hero = spot.hero.seat;
@@ -302,6 +317,7 @@ const place = (el, at, tall = at) => {
  * the element as `el.settled`, so the frame can hold the question back until then.
  */
 export function tableView(spot, info, { suits, animate = true, hideSeats = false, startAt = 0, focus = [], plain = false, playout = false } = {}) {
+  if (isBoardSpot(spot)) return boardView(spot, info);
   const hero = spot.hero.seat;
   const order = info.order;
   const n = order.length;
@@ -498,6 +514,7 @@ function tell(action, hero, info, seatWithAct) {
  *   hideSeat   the seats are not named yet (a "find your seat" question): no line
  */
 export function actionStory(spot, info = readSpot(spot), { hideSeat = false, seatWithAct = true } = {}) {
+  if (isBoardSpot(spot)) return boardStory(spot, info);
   if (hideSeat) return [];
   const hero = spot.hero.seat;
   const { out, acted } = tell(spot.action || [], hero, info, seatWithAct);
@@ -536,7 +553,7 @@ const LINE_MAX = 92;
  */
 export function storySoFar(spot, info = readSpot(spot), at = info.frames.length - 1) {
   const full = actionStory(spot, info);
-  if (at >= info.frames.length - 1) return full;
+  if (at >= info.frames.length - 1 || isBoardSpot(spot)) return full;
   const hero = spot.hero.seat;
   // The actions the spot lists that have happened by this frame (the folds between them are not told).
   const done = info.frames.slice(1, at + 1).filter((f) => !f.step.auto).length;
@@ -574,6 +591,13 @@ export const spotLine = (spot, info, opts = {}) => actionLine(spot, info, opts);
  * A note written for the spot takes the place of the general description.
  */
 export function readsList(spot) {
+  if (isBoardSpot(spot)) {
+    const read = spot.read;
+    if (!read || !read.text) return null;
+    return h('ul', { class: 'reads' }, h('li', null,
+      h('span', { class: 'tag' }, HIM),
+      h('span', null, read.text.replace(/\.$/, ''), read.tag ? h('span', { class: 'reads__type' }, ` (${read.tag})`) : null, '.')));
+  }
   const rows = [];
   for (const seat of seatsAt(spot)) {
     const type = PLAYER_TYPES[(spot.reads || {})[seat]];
@@ -586,4 +610,115 @@ export function readsList(spot) {
       h('span', null, (note || type.text).replace(/\.$/, ''), tag ? h('span', { class: 'reads__type' }, ` (${tag})`) : null, '.')));
   }
   return rows.length ? h('ul', { class: 'reads' }, rows) : null;
+}
+
+// ---- After the flop
+//
+// The shared cards in the middle, the pot under them, his bet in front of him,
+// your cards where they always are. One opponent sits opposite you; a player
+// who called in front of you sits on the left. Nothing is played out: the
+// picture is the decision.
+
+/** True for a spot after the flop: one that gives a board (see the top of this file). */
+export const isBoardSpot = (spot) => !!spot && Array.isArray(spot.board);
+
+const HIM = 'Him';
+const STREETS = { 3: 'flop', 4: 'turn', 5: 'river' };
+const SUIT_WORD = { s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs' };
+const cardWords = (cards) => cards.map((c) => `${c[0]} of ${SUIT_WORD[c[1]]}`).join(', ');
+
+/** Which street a board is: 'flop' | 'turn' | 'river', or null with no cards out. */
+export const streetOf = (spot) => STREETS[(spot.board || []).length] || null;
+
+/**
+ * What you face after the flop: { pot, bet, toCall, inFront, total, price, street, allIn }.
+ * `total` is the pot after you call: the pot, his bet, the calls in front and
+ * your own call. `price` is your call as a share of it (0 to 1).
+ */
+function readBoard(spot) {
+  const bet = spot.bet || 0;
+  const inFront = spot.callers || 0;
+  const pot = spot.pot == null ? null : spot.pot;
+  const total = pot == null ? null : pot + bet * (inFront + 2);
+  return {
+    postflop: true,
+    street: streetOf(spot),
+    order: [],
+    frames: [{ step: null, pot: pot || 0, seats: {} }],
+    pot,
+    bet,
+    allIn: !!spot.allIn,
+    inFront,
+    toCall: bet,
+    total,
+    price: bet && total ? bet / total : null,
+    level: 0,
+    villain: null,
+    limpers: [],
+    callers: [],
+    inPosition: null,
+    behind: 0,
+    stackOf: () => 100,
+    effective: 100,
+  };
+}
+
+/** The line under a post-flop table: the street, the pot, his bet, then anything the spot adds. */
+function boardStory(spot, info) {
+  if (Array.isArray(spot.story)) return spot.story;
+  const out = [];
+  if (info.street) out.push(`The ${info.street}.`);
+  if (info.pot != null) out.push(`Pot ${info.pot}.`);
+  if (info.bet) out.push(info.allIn ? `He goes all-in for ${info.bet}.` : `He bets ${info.bet}.`);
+  if (info.inFront) out.push(info.inFront === 1 ? 'Another player calls.' : `${COUNT[info.inFront]} more players call.`);
+  return [...out, ...(spot.lines || [])];
+}
+
+// Where things sit: [left %, top %] on a short table, then on a tall one.
+const BOARD_AT = {
+  him: [[50, 11.5], [50, 8.5]],
+  bet: [[50, 25.5, 'c'], [50, 22.5, 'c']],
+  board: [[50, 43.5], [50, 41.5]],
+  pot: [[50, 61.5], [50, 59]],
+  // With no cards out the pot has the middle to itself.
+  potAlone: [[50, 46], [50, 44]],
+  caller: [[12.5, 44], [12.5, 42]],
+  call: [[26, 56, 'l'], [25, 53, 'l']],
+};
+
+function boardView(spot, info) {
+  const mine = (spot.hero && spot.hero.cards) || [];
+  const board = spot.board || [];
+  const el = h('div', { class: `ptable ptable--board ptable--plain${board.length ? '' : ' ptable--nocards'}` },
+    h('div', { class: 'ptable__felt', 'aria-hidden': 'true' }));
+  const put = (node, [at, tall]) => { place(node, at, tall); el.append(node); return node; };
+  const seat = (side, name, { cards = null, backs = true, you = false } = {}) => h('div', { class: `tseat tseat--${side}${you ? ' tseat--hero' : ''}`, dataset: { status: you ? 'hero' : 'waiting' } },
+    cards || (backs ? h('span', { class: 'tseat__backs', 'aria-hidden': 'true' }, h('i'), h('i')) : null),
+    h('div', { class: 'tseat__plaque' }, h('span', { class: 'tseat__pos' }, you ? h('em', null, name) : h('b', null, name))));
+  const chip = (text, status) => h('div', { class: 'tbet', dataset: { status } }, text);
+
+  if (info.pot != null) {
+    put(h('p', { class: 'tpot' }, h('span', null, 'Pot'), h('b', null, String(info.pot))), board.length ? BOARD_AT.pot : BOARD_AT.potAlone);
+  }
+  if (board.length) {
+    put(cardRow(board, { cls: 'tboard', label: `The ${info.street}: ${cardWords(board)}` }), BOARD_AT.board);
+  }
+  put(seat('t', HIM), BOARD_AT.him);
+  if (info.bet) put(chip(`${info.allIn ? 'All-in' : 'Bet'} ${info.bet}`, 'raised'), BOARD_AT.bet);
+  if (info.inFront) {
+    put(seat('l', info.inFront === 1 ? 'Caller' : `${info.inFront} callers`), BOARD_AT.caller);
+    put(chip(`Call ${info.bet}`, 'called'), BOARD_AT.call);
+  }
+  put(seat('b', 'You', { you: true, backs: false, cards: mine.length ? cardRow(mine, { cls: 'cards', label: `You hold ${cardWords(mine)}` }) : null }), [HERO.seat, HERO.seat]);
+
+  el.setAttribute('role', 'img');
+  el.setAttribute('aria-label', [
+    board.length ? `The ${info.street}: ${cardWords(board)}.` : null,
+    mine.length ? `You hold ${cardWords(mine)}.` : null,
+    boardStory(spot, info).join(' '),
+  ].filter(Boolean).join(' '));
+  const settled = Promise.resolve();
+  el.settled = settled;
+  el.moving = false;
+  return { el, finish() {}, reveal() {}, settled };
 }
