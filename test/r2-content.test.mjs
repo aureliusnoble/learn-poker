@@ -8,7 +8,7 @@ import { CHAPTERS } from '../js/chapters.js';
 import { POS, expand } from '../js/ranges.js';
 import { PLAYER_TYPES } from '../js/table.js';
 import { SEAT_CODES } from '../js/data/preflop-ranges.js';
-import { LADDER_CARD, SIZES_CARD, SIZE_DEPARTURE } from '../js/data/cards.js';
+import { LADDER_CARD, SIZES_CARD, POSITION_RULE } from '../js/data/cards.js';
 import { VALUE_BY_OPENER, CHEAT as SQUEEZE_CHEAT, SQUEEZE_PER_CALLER } from '../js/data/squeeze.js';
 import * as threebet from '../js/data/threebet.js';
 import { CHEAT as CALL_CHEAT, CALL_CHARTS } from '../js/data/coldcall.js';
@@ -124,7 +124,7 @@ test('one term: optional hands', () => {
   }
   for (const file of ['js/threebet/model.js', 'js/coldcall/model.js', 'js/coldcall/pages.js', 'js/limp/model.js', 'js/squeeze/model.js', 'js/blinds/model.js', 'js/blinds/pages.js', 'js/data/blinds.js', 'js/data/limpers.js', 'js/data/squeeze.js', 'js/data/coldcall.js']) {
     const labels = [...source(file).matchAll(/label: [`'"]([^`'"]+)[`'"]/g)].map((m) => m[1]);
-    for (const label of labels) assert.doesNotMatch(label, /maybe|merged|dotted|^extra|Optional (squeeze|raise|3-bet)|Optional: /i, `${file}: ${label}`);
+    for (const label of labels) assert.doesNotMatch(label, /maybe|merged|dotted|^extra|Optional: /i, `${file}: ${label}`);
     assert.doesNotMatch(source(file), /extra hands|calling station(?!\))|weak-tight(?!\))|weak-loose(?!,)/, file);
   }
   // Chapter 3's optional hands are one list for each raiser, built from the book's own columns.
@@ -190,8 +190,8 @@ test('the ladder and the sizes are one card each, shown under one name wherever 
   assert.equal(row('Raise over limpers'), `${ISO_SIZE.base}bb, + ${ISO_SIZE.perLimper}bb for each limper, + ${ISO_SIZE.outOfPosition}bb out of position`);
   assert.equal(row('Squeeze'), `Your 3-bet, + ${SQUEEZE_PER_CALLER}bb for each caller`);
   assert.equal(row('Open into blinds'), `${SMALL_STEAL.at(-1)}bb`);
-  // Where the app's sizes are not the book's, the card says so, and chapter 3 says so once at first use.
-  assert.ok(SIZES_CARD.rows.some(([k]) => k === 'Not as the book prints it'));
-  const said = tb.flatMap((l) => l.steps).filter((s) => JSON.stringify(s).includes(SIZE_DEPARTURE));
-  assert.equal(said.length, 1);
+  // Round 4: the sizes are the book's, and the position rule is said the same way everywhere.
+  assert.ok(!SIZES_CARD.rows.some(([k]) => k === 'Not as the book prints it'));
+  assert.ok(SIZES_CARD.rows.some(([k]) => `${k}.` === POSITION_RULE));
+  assert.ok(tb.flatMap((l) => l.steps).some((s) => JSON.stringify(s).includes(POSITION_RULE.slice(0, -1))));
 });

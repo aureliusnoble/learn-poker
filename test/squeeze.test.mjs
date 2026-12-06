@@ -18,7 +18,7 @@ import {
 
 const {
   VALUE_BY_OPENER, OVER_CALL, OVER_CALL_OR_3BET, OFFSUIT_OVER_CALLS, NEVER_OVER_CALL, SQUEEZE_PER_CALLER, SQUEEZE_MULTIPLE,
-  MIN_RAISE, VALUE_ROWS, OVER_CALL_ROWS, FLOOR, CHEAT, TRICKS, FACTS, SPOTS, SIZE_NOTE, rangeText, rangeOf,
+  MIN_RAISE, VALUE_ROWS, OVER_CALL_ROWS, FLOOR, CHEAT, TRICKS, FACTS, SPOTS, rangeText, rangeOf,
 } = data;
 const setOf = (tokens) => new Set(tokens.flatMap(expand));
 const chapter = CHAPTERS.find((c) => c.id === 'squeeze');
@@ -42,22 +42,21 @@ function strings(value, out = []) {
   return out;
 }
 
-test('a squeeze is 3.5 times in position, 3 times out, plus 3bb a caller', () => {
+test('a squeeze is 3 times in position, 3.5 times out, plus 3bb a caller', () => {
   assert.deepEqual(SQUEEZE_MULTIPLE, THREE_BET_SIZE);
-  assert.deepEqual([SQUEEZE_MULTIPLE.inPosition, SQUEEZE_MULTIPLE.outOfPosition, SQUEEZE_PER_CALLER], [3.5, 3, 3]);
+  assert.deepEqual([SQUEEZE_MULTIPLE.inPosition, SQUEEZE_MULTIPLE.outOfPosition, SQUEEZE_PER_CALLER], [3, 3.5, 3]);
   const utg = [['UTG', 'raise', 3], ['MP', 'call']];
-  assert.equal(sizeLabel({ hero: { seat: 'BTN', hand: 'AA' }, action: utg }), '13.5bb');
-  assert.equal(sizeLabel({ hero: { seat: 'BB', hand: 'AA' }, action: utg }), '12bb');
-  assert.equal(sizeLabel({ hero: { seat: 'BTN', hand: 'AA' }, action: [...utg, ['CO', 'call']] }), '16.5bb');
-  assert.equal(sizeLabel({ hero: { seat: 'BB', hand: 'AA' }, action: [...utg, ['CO', 'call']] }), '15bb');
-  // The book's two practice hands that end in a squeeze: the app's rule gives 12bb for both.
-  for (const id of ['sq-book-1', 'sq-book-2']) assert.equal(sizeLabel(SPOTS.find((s) => s.id === id)), '12bb', id);
-  assert.ok(SIZE_NOTE.includes('13.5bb') && SIZE_NOTE.includes('12bb'));
+  assert.equal(sizeLabel({ hero: { seat: 'BTN', hand: 'AA' }, action: utg }), '12bb');
+  assert.equal(sizeLabel({ hero: { seat: 'BB', hand: 'AA' }, action: utg }), '13.5bb');
+  assert.equal(sizeLabel({ hero: { seat: 'BTN', hand: 'AA' }, action: [...utg, ['CO', 'call']] }), '15bb');
+  assert.equal(sizeLabel({ hero: { seat: 'BB', hand: 'AA' }, action: [...utg, ['CO', 'call']] }), '16.5bb');
+  // The book's two practice hands that end in a squeeze: both are from a blind, so 13.5bb.
+  for (const id of ['sq-book-1', 'sq-book-2']) assert.equal(sizeLabel(SPOTS.find((s) => s.id === id)), '13.5bb', id);
 });
 
 test('a min-raise is sized from 3bb, and the slip of sizing it from 2bb is offered and named', () => {
   assert.deepEqual(MIN_RAISE, { size: 2, sizeAs: 3 });
-  for (const [seat, right, slip] of [['BB', '12bb', '9bb'], ['BTN', '13.5bb', '10bb']]) {
+  for (const [seat, right, slip] of [['BB', '13.5bb', '10bb'], ['BTN', '12bb', '9bb']]) {
     const spot = { hero: { seat, hand: 'KK' }, sizeBase: MIN_RAISE.sizeAs, action: [['UTG', 'raise', MIN_RAISE.size], ['MP', 'call']] };
     for (let i = 0; i < 20; i++) {
       const size = threeBetSize(spot);
@@ -191,7 +190,7 @@ test('the drill varies the callers, the raise and the seat, inside what the book
     assert.equal(!!spot.size, spot.correct.includes('3bet'), at);
     assert.equal(spot.sizeBase, to === MIN_RAISE.size ? MIN_RAISE.sizeAs : undefined, at);
     if (spot.size) {
-      const mult = info.inPosition ? 3.5 : 3;
+      const mult = info.inPosition ? 3 : 3.5;
       const from = to === MIN_RAISE.size ? MIN_RAISE.sizeAs : to;
       const want = half(mult * from + SQUEEZE_PER_CALLER * info.callers.length);
       assert.equal(spot.size.options.find((o) => o.id === spot.size.correct).label, `${want}bb`, at);
@@ -289,9 +288,9 @@ test('the written hands agree with the engine, and each exception says why', () 
     assert.equal(!!size, s.correct[0] === '3bet', s.id);
   }
   const sizeOf = (id) => sizeLabel(SPOTS.find((s) => s.id === id));
-  assert.equal(sizeOf('sq-derived-jj-co'), '12bb');
-  assert.equal(sizeOf('sq-derived-two-callers'), '16.5bb');
-  assert.equal(sizeOf('sq-derived-optional'), '13.5bb');
+  assert.equal(sizeOf('sq-derived-jj-co'), '13.5bb');
+  assert.equal(sizeOf('sq-derived-two-callers'), '15bb');
+  assert.equal(sizeOf('sq-derived-optional'), '12bb');
   // The same hand, the opposite answer, decided by the read.
   assert.deepEqual(['sq-derived-optional', 'sq-derived-optional-tight'].map((id) => SPOTS.find((s) => s.id === id).correct[0]), ['3bet', 'call']);
   // "Your misses" can ask for just the spots missed.
@@ -333,8 +332,8 @@ test('the cheat sheet is built from the same tables', () => {
     ['UTG raises', 'KK+, AKs', 'QQ, AKo'], ['MP raises', 'QQ+, AKs', 'JJ, AKo, AQs'], ['CO or BTN raises', 'JJ+, AQ+, AJs', 'AJo, ATs, KQs'],
   ]);
   for (const r of VALUE_ROWS) assert.equal(rows[r.label], r.hands);
-  assert.equal(rows['3bb raise, one caller'], '13.5bb in position · 12bb out');
-  assert.equal(rows['3bb raise, two callers'], '16.5bb in position · 15bb out');
+  assert.equal(rows['3bb raise, one caller'], '12bb in position · 13.5bb out');
+  assert.equal(rows['3bb raise, two callers'], '15bb in position · 16.5bb out');
   assert.match(rows['A min-raise (2bb)'], /3bb/);
   assert.equal(rows['Pairs below 55'], 'Fold');
   // The four lines of the over-calling range cover the chart exactly.
@@ -375,7 +374,7 @@ test('a chart legend lists only the hands its colour holds', () => {
   assert.equal(late.category('value3bet').shorthand, 'JJ+, AQs+, AQo+, AJs');
   assert.equal(late.category('gap').shorthand, OVER_CALL.join(', '));
   assert.match(late.figure[1], /always squeeze/);
-  assert.match(describePlay(CHARTS[0], 'QQ'), /^An optional hand against a UTG raise/);
+  assert.match(describePlay(CHARTS[0], 'QQ'), /^An optional squeeze against a UTG raise/);
   assert.equal(describePlay(CHARTS[2], '44'), 'Fold against a cutoff raise and a caller.');
 });
 
@@ -465,7 +464,7 @@ test('every play in a lesson is an action, and its numbers are the table\'s', ()
   // The ranges a lesson lines up are the shared ones.
   const ranges = lessons[0].steps.find((s) => s.head === 'The hands that always squeeze');
   assert.deepEqual(ranges.rows, VALUE_ROWS.map((r) => [r.label, r.hands]));
-  const optionalRows = lessons[0].steps.find((s) => s.head === 'The optional hands');
+  const optionalRows = lessons[0].steps.find((s) => s.head === 'The optional squeezes');
   assert.deepEqual(optionalRows.rows, VALUE_ROWS.map((r) => [r.label, r.optional]));
   assert.deepEqual(lessons[2].steps.find((s) => s.head === 'The over-calling range').rows, OVER_CALL_ROWS);
 });
@@ -477,7 +476,7 @@ test('no term is used before it is defined, and nothing is drilled before it is 
   assert.deepEqual(first.steps[0].rows.map((r) => r[0]), ['Fold', 'Over-call', 'Squeeze']);
   // The min-raise, the optional hands and the pairs below fives each have a step of their own.
   const minRaise = sizing.steps.findIndex((s) => s.ask && /min-raise/.test(s.ask.why));
-  const optional = first.steps.findIndex((s) => s.head === 'The optional hands' && /\*\*optional hands\*\*/.test(s.text));
+  const optional = first.steps.findIndex((s) => s.head === 'The optional squeezes' && /\*\*optional squeezes\*\*/.test(s.text));
   assert.ok(minRaise > 0 && optional > 0);
   for (const step of first.steps) assert.doesNotMatch(textOf(step), /min-raise/);
   for (const [i, step] of sizing.steps.entries()) if (i < minRaise) assert.doesNotMatch(textOf(step), /min-raise/, `step ${i + 1}`);
@@ -517,7 +516,7 @@ test('no two pages of the chapter share a title, and the words are the house\'s'
       reasons.push(adviseSqueeze(facing(v.id, hand, { reads: { [v.id]: 'lag', CO: 'passive', SB: 'rec' } })).why);
     }
   }
-  const words = strings([lessons, CHEAT, TRICKS, FACTS, SPOTS, SIZE_NOTE, chapter.blurb, chapter.drills, chapter.sheet, chapter.tools, FILTERS, reasons]);
+  const words = strings([lessons, CHEAT, TRICKS, FACTS, SPOTS, chapter.blurb, chapter.drills, chapter.sheet, chapter.tools, FILTERS, reasons]);
   for (const text of words) {
     assert.doesNotMatch(text, /[—–!]| -- /, text);
     // Words the review found used without being taught, and the stakes named two ways.

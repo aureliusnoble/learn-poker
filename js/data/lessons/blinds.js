@@ -10,6 +10,7 @@
 // asked before it is told.
 import { MODERATE_ADDS, PREFER_CALL, DEFENCE, BREAK_EVEN, whole } from '../blinds.js';
 import { POSITIONS } from '../preflop-ranges.js';
+import { POSITION_RULE } from '../cards.js';
 import { rankWord } from '../../ranges.js';
 
 const raise = (seat, to = 3) => [seat, 'raise', to];
@@ -62,7 +63,7 @@ export default [
       {
         spot: btn('K7s'),
         head: 'Folded to you on the button',
-        text: 'Everyone before you has folded. Only the two blinds are left to act, and their 1.5bb is sitting in the middle.',
+        text: 'Same: with no read, a steal is your opening raise. Plus: a read on the blinds can add hands and change the size. Everyone has folded, and only the two blinds are left.',
         callout: { kind: 'term', title: 'Steal', text: 'A raise from the cutoff, the button or the small blind when everyone before you has folded. You hope the blinds fold.' },
       },
       {
@@ -88,8 +89,8 @@ export default [
       },
       {
         chart: { lit: rangeOf('BTN'), also: MODERATE_ADDS.BTN, focus: 'T8o' },
-        head: 'The optional hands',
-        text: `The strong colour is your normal button range. The pale squares are ${MODERATE_ADDS.BTN.length} more hands just below it: the **optional hands**. Ten-eight offsuit (ringed) is one of them.`,
+        head: 'The optional steals',
+        text: `The strong colour is your normal button range. The pale squares are ${MODERATE_ADDS.BTN.length} more hands just below it: the **optional steals**. Ten-eight offsuit (ringed) is one of them.`,
       },
       {
         spot: btn('T8o', BOTH_FOLD),
@@ -102,7 +103,7 @@ export default [
             std: 'Raising is right. But against blinds that fold this much, a smaller raise wins the same 1.5bb and risks less.',
           }),
           correct: 'small',
-          why: 'Against blinds that fold this much a small raise pays for itself, so the optional hands come in, at 2.5bb.',
+          why: 'Against blinds that fold this much a small raise pays for itself, so the optional steals come in, at 2.5bb.',
         },
         after: btn('T8o', { ...BOTH_FOLD, action: [raise('BTN', 2.5)] }),
         play: 'Raise to 2.5bb',
@@ -111,7 +112,7 @@ export default [
       {
         head: 'A smaller raise',
         text: 'It wins the same 1.5bb and risks less. The book gives the small raise as 2bb to 2.5bb. This app always uses 2.5bb, so there is one number to learn.',
-        callout: { kind: 'rule', title: 'Both blinds fold a lot', text: 'Add the optional hands, and raise to 2.5bb.' },
+        callout: { kind: 'rule', title: 'Both blinds fold a lot', text: 'Add the optional steals, and raise to 2.5bb.' },
       },
       {
         spot: btn('T8o', ONE_FOLDS),
@@ -119,8 +120,8 @@ export default [
         ask: {
           q: 'Now only the small blind folds a lot, and you have no read on the big blind. What do you do with ten-eight offsuit?',
           options: steals({
-            std: 'Ten-eight offsuit is an optional hand. It needs both blinds to fold a lot, and you have a read on one.',
-            small: 'The optional hands and the small raise both need a read on both blinds. You have a read on one.',
+            std: 'Ten-eight offsuit is an optional steal. It needs both blinds to fold a lot, and you have a read on one.',
+            small: 'The optional steals and the small raise both need a read on both blinds. You have a read on one.',
           }),
           correct: 'fold',
           why: 'Both blinds have to fold, so a read on one of them is no read: back to your normal range.',
@@ -146,11 +147,12 @@ export default [
       {
         table: false,
         head: 'Stealing, in short',
+        text: 'Same: with no read, a steal is your opening raise.',
         rows: [
           ['No read', 'Normal range, 3bb'],
-          ['Both blinds fold a lot', 'Add the optional hands, 2.5bb'],
+          ['Both blinds fold a lot', 'Add the optional steals, 2.5bb'],
           ['Only one folds a lot', 'That is no read: normal range, 3bb'],
-          ['A blind calls a lot', 'Normal range, 3bb'],
+          ['A blind calls a lot', 'No optional steals, 3bb. Your weakest opens may fold'],
         ],
       },
       {
@@ -163,7 +165,7 @@ export default [
             std: 'Raising is right. But these blinds fold a lot, so the raise is the small one.',
           }),
           correct: 'small',
-          why: 'You raise your normal range against anyone, and against blinds that fold a lot the raise is 2.5bb.',
+          why: 'Your normal range still raises against blinds that fold a lot, and the raise is 2.5bb.',
         },
         after: btn('K7s', { ...BOTH_FOLD, action: [raise('BTN', 2.5)] }),
         expect: { by: 'steal', play: 'open' },
@@ -181,7 +183,7 @@ export default [
         spot: btn('TT', BB_3BETS),
         focus: ['BB'],
         head: 'A blind who 3-bets a lot',
-        text: 'This big blind re-raises steals often. A weak hand has to fold to that 3-bet, so the optional hands stay out.',
+        text: 'Plus: your open, with one change of size. Against some blinds it is 2.5bb. This big blind re-raises steals often, so the optional steals stay out.',
       },
       {
         head: 'What a 3-bet costs you',
@@ -221,7 +223,7 @@ export default [
       {
         table: false,
         head: 'Hands that want a call',
-        text: 'They are roughly the hands you would open under the gun. Raise them whoever is in the blinds.',
+        text: 'They are close to the hands you open in middle position. Raise them whoever is in the blinds.',
         rows: [['Wants a call', PREFER_CALL.join(', ')], ['The rest of your range', 'Hopes they fold']],
       },
       {
@@ -255,8 +257,8 @@ export default [
       },
       {
         chart: { lit: rangeOf('CO'), also: MODERATE_ADDS.CO, focus: '65s' },
-        head: 'Each seat has its own optional hands',
-        text: `This is the cutoff. Its normal range is smaller than the button's, and it has only ${MODERATE_ADDS.CO.length} optional hands: ${listed(MODERATE_ADDS.CO)}.`,
+        head: 'Each seat has its own optional steals',
+        text: `This is the cutoff. Its normal range is smaller than the button's, and it has only ${MODERATE_ADDS.CO.length} optional steals: ${listed(MODERATE_ADDS.CO)}.`,
       },
       {
         spot: sb('JTo', BB_FOLDS),
@@ -265,11 +267,11 @@ export default [
         ask: {
           q: 'Jack-ten offsuit, and the big blind folds to 80% of steals. What do you do?',
           options: steals({
-            fold: 'Jack-ten offsuit is an optional hand, and this big blind folds four times in five. That is when they come in.',
+            fold: 'Jack-ten offsuit is an optional steal, and this big blind folds four times in five. That is when they come in.',
             std: 'Raising is right. But against a blind that folds a lot, the raise is the small one.',
           }),
           correct: 'small',
-          why: 'Only the big blind has to fold, and it folds four times in five, so the optional hands come in at 2.5bb.',
+          why: 'Only the big blind has to fold, and it folds four times in five, so the optional steals come in at 2.5bb.',
         },
         after: sb('JTo', { ...BB_FOLDS, action: [raise('SB', 2.5)] }),
         play: 'Raise to 2.5bb',
@@ -278,9 +280,10 @@ export default [
       {
         table: false,
         head: 'The whole steal, in short',
+        text: 'Plus: your open, at 2.5bb against blinds who fold a lot or 3-bet a lot.',
         rows: [
           ['Hands that want a call', 'Raise against anyone'],
-          ['Optional hands', 'Only when the blinds left to act fold a lot'],
+          ['Optional steals', 'Only when every blind left to act folds a lot'],
           ['The size', 'Goes by the blinds: 2.5bb if they fold a lot or 3-bet a lot'],
           ['Small blind', 'Steals with the cutoff\'s hands'],
         ],
@@ -291,11 +294,11 @@ export default [
         ask: {
           q: 'Everyone has folded to you in the cutoff. You have no read on the blinds. What do you do with six-five suited?',
           options: steals({
-            std: 'An optional hand needs a read that both blinds fold a lot. You have none.',
+            std: 'An optional steal needs a read that both blinds fold a lot. You have none.',
             small: 'The small raise needs that read as well.',
           }),
           correct: 'fold',
-          why: 'An optional hand with no read: fold.',
+          why: 'An optional steal with no read: fold.',
         },
         play: 'Fold',
         expect: { by: 'steal', play: 'fold' },
@@ -304,7 +307,7 @@ export default [
           {
             label: 'Both blinds fold a lot',
             spot: co('65s', BOTH_FOLD),
-            text: 'Now the optional hands come in, at the small size.',
+            text: 'Now the optional steals come in, at the small size.',
             play: 'Raise to 2.5bb',
             expect: { by: 'steal', play: 'open' },
           },
@@ -322,7 +325,7 @@ export default [
       {
         spot: bb('22', { action: [raise('BTN')] }),
         head: 'The button raises, you are in the big blind',
-        text: 'Now you are the one being stolen from. The small blind folds. You have pocket twos, and 1bb of yours is already in the pot.',
+        text: 'Same: a blind 3-bets the hands of chapter 3. Instead of the calling charts: a list for each blind. The button raises, and you hold twos.',
         callout: { kind: 'rule', title: 'The aim', text: 'You post a blind before you see your cards, so these two seats lose a little. Aim to lose as little as you can.' },
       },
       {
@@ -414,7 +417,7 @@ export default [
       {
         spot: sb('AQo', { action: [raise('CO')] }),
         head: '3-bet your best hands',
-        text: 'A new hand. Some hands are ahead of most of what a late raiser holds. From either blind, they want more chips in.',
+        text: 'A new hand. These are the same 3-bets as chapter 3 against a cutoff or button raise, at the same size out of position.',
         ask: {
           q: 'The cutoff raises to 3bb. You have ace-queen offsuit in the small blind. What do you do?',
           options: defends(2.5, {
@@ -422,27 +425,26 @@ export default [
             call: 'Ace-queen offsuit is ahead of most hands a late raiser holds, so it wants more chips in.',
           }),
           correct: '3bet',
-          why: 'Ace-queen offsuit is ahead of most hands a late raiser holds, so it 3-bets from either blind.',
+          why: 'Ace-queen offsuit is ahead of most hands a late raiser holds, so it 3-bets from either blind: 3.5 × 3bb = 10.5bb.',
         },
-        after: sb('AQo', { action: [raise('CO'), raise('SB', 9)] }),
-        play: '3-bet to 9bb',
+        after: sb('AQo', { action: [raise('CO'), raise('SB', 10.5)] }),
+        play: '3-bet to 10.5bb',
         expect: { by: 'defend', play: '3bet' },
       },
       {
         head: 'The 3-bets from the blinds',
-        text: 'Against a raiser who opens many hands, half of them or more, 3-bet more hands than these.',
+        text: 'Against a raiser who opens many hands (the book says half of them or more), add the optional 3-bets of chapter 3.',
         rows: [
           ['3-bet from either blind', DEFENCE.value3bet.join(', ')],
-
-          ['The size', '3 × their raise: you are out of position'],
+          ['The size', `3.5 × their raise. ${POSITION_RULE}`],
         ],
         base: 'They raise to 3bb',
         whatIf: [
           {
             label: 'They raise to 2.5bb',
             spot: sb('AQo', { action: [raise('CO', 2.5)] }),
-            text: 'The same play, and the 3-bet is still 3 times their raise: 3 × 2.5bb = 7.5bb. These ranges hold against a late raise of 2.5bb or 3bb.',
-            play: '3-bet to 7.5bb',
+            text: 'The same play, and the 3-bet is still 3.5 times their raise: 3.5 × 2.5bb = 8.75bb, so 9bb. These ranges hold against a late raise of 2.5bb or 3bb.',
+            play: '3-bet to 9bb',
             expect: { by: 'defend', play: '3bet' },
           },
         ],
@@ -475,9 +477,9 @@ export default [
       {
         table: false,
         head: 'Defending, in short',
-        text: 'Both ranges are for a raise from the cutoff or the button.',
+        text: 'Same 3-bets as chapter 3. Instead of the calling charts: a list for each blind. The book gives these lists for cutoff and button raises only, and none against UTG or MP.',
         rows: [
-          ['3-bet', 'Jacks or better and the big aces, from either blind'],
+          ['3-bet', 'The same as chapter 3: jacks or better, AJs+, AQo+'],
           ['Big blind', 'Calls many hands: the best price, and nobody behind'],
           ['Small blind', 'Calls few hands: a worse price, and the big blind behind'],
         ],
@@ -509,7 +511,7 @@ export default [
       {
         spot: btn('K7s', { action: [raise('BTN')] }),
         head: 'What you risk, what you win',
-        text: 'You raise to 3bb. If both blinds fold, you win their 1.5bb. If one of them plays on, count your 3bb as lost: that is the worst case.',
+        text: 'Same plays as before: this lesson is the sums behind them. You raise to 3bb. If both blinds fold, you win 1.5bb. If one plays on, count your 3bb as lost.',
         ask: {
           q: 'Out of 3 steals like this, how many must work for you to break even?',
           options: [
@@ -565,7 +567,7 @@ export default [
       {
         head: 'Two blinds',
         text: 'One blind folding is not enough.',
-        callout: { kind: 'rule', title: 'Two blinds', text: 'Multiply the two: 80% of 80% is 64%. Both folding is always rarer than either one alone.' },
+        callout: { kind: 'rule', title: 'Two blinds', text: 'Multiply the two, as with two limpers in chapter 5: 80% of 80% is 64%. Both folding is always rarer than either one alone.' },
       },
       {
         head: 'Is 64% enough?',

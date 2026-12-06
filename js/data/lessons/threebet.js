@@ -2,7 +2,7 @@
 //
 // Four lessons, each followed on the chapter's path by its own drill:
 //   tb-threebet  the three zones, the size, the K-Q-J ladder   -> 3-bet or not, by raiser
-//   tb-reads     reads, optional hands, bluffs                 -> 3-bet or not, with a read
+//   tb-reads     reads, optional 3-bets, bluffs                 -> 3-bet or not, with a read
 //   tb-facing    they 3-bet you: fold, call or 4-bet           -> Read the table, facing a 3-bet
 //   tb-fourbet   4-bets, and when they 4-bet you               -> Read the table, 4-bets
 // The first two ask one question only: 3-bet or not? Whether a hand that does
@@ -11,9 +11,9 @@
 // Ranges are never typed here: the rows come from the same table the cheat
 // sheet and the drills read (VALUE_BY_OPENER, through ../threebet.js).
 // Opponents size their bets by the rule the chapter teaches: a 3-bet over 3bb
-// is 10.5bb from the button and 9bb from the blinds.
+// is 9bb from the button and 10.5bb from the blinds.
 import { VALUE_ROWS, OPTIONAL_ROWS, BLUFFS, BLUFF_TOKENS, FACING_4BET_DEFAULT, unbroken } from '../threebet.js';
-import { LADDER_CARD, SIZE_DEPARTURE } from '../cards.js';
+import { LADDER_CARD, POSITION_RULE } from '../cards.js';
 
 const raise = (seat, to = 3) => [seat, 'raise', to];
 
@@ -69,16 +69,11 @@ export default [
         callout: { kind: 'rule', text: 'A 3-bet is for value only if worse hands call it.' },
       },
       {
-        spot: btn('QQ', { action: [raise('CO'), raise('BTN', 10.5)] }),
+        spot: btn('QQ', { action: [raise('CO'), raise('BTN', 9)] }),
         head: 'How big',
-        text: 'A 3-bet is a multiple of their raise. On the button you act after the cutoff on every later round, so you are in position: 3.5 × 3bb = 10.5bb.',
-        callout: { kind: 'rule', text: 'In position, 3.5 times their raise. Out of position, 3 times.' },
-        play: '3-bet to 10.5bb',
-      },
-      {
-        table: false,
-        head: 'Not as the book prints it',
-        text: SIZE_DEPARTURE,
+        text: 'A 3-bet is a multiple of their raise. On the button you act after the cutoff on every later round, so you are in position: 3 × 3bb = 9bb.',
+        callout: { kind: 'rule', title: POSITION_RULE.slice(0, -1), text: 'In position, 3 times their raise. Out of position, 3.5 times.' },
+        play: '3-bet to 9bb',
       },
       {
         spot: { players: 6, hero: { seat: 'BB', hand: 'QQ' }, action: [raise('CO')] },
@@ -88,23 +83,23 @@ export default [
           q: 'How big is your 3-bet?',
           options: [
             { id: '7.5', label: '7.5bb', why: 'That is 2.5 times their raise. Too small: it gives them a cheap call.' },
-            { id: '9', label: '9bb' },
-            { id: '10.5', label: '10.5bb', why: '10.5bb is the size in position. From the big blind you are out of position.' },
+            { id: '9', label: '9bb', why: '9bb is the size in position. From the big blind you are out of position.' },
+            { id: '10.5', label: '10.5bb' },
             { id: '12', label: '12bb', why: 'That is 4 times their raise. It risks more than it needs to.' },
           ],
-          correct: '9',
-          why: 'Out of position, 3 times their raise: 3 × 3bb = 9bb.',
+          correct: '10.5',
+          why: 'Out of position, 3.5 times their raise: 3.5 × 3bb = 10.5bb.',
         },
-        after: { players: 6, hero: { seat: 'BB', hand: 'QQ' }, action: [raise('CO'), raise('BB', 9)] },
-        play: '3-bet to 9bb',
+        after: { players: 6, hero: { seat: 'BB', hand: 'QQ' }, action: [raise('CO'), raise('BB', 10.5)] },
+        play: '3-bet to 10.5bb',
         base: 'They raise to 3bb',
         whatIf: [
           {
             label: 'They raise to 4bb',
             head: 'A bigger raise',
             spot: { players: 6, hero: { seat: 'BB', hand: 'QQ' }, action: [raise('CO', 4)] },
-            text: 'A bigger raise gets a bigger 3-bet. You are still out of position: 3 × 4bb = 12bb.',
-            play: '3-bet to 12bb',
+            text: 'A bigger raise gets a bigger 3-bet. You are still out of position: 3.5 × 4bb = 14bb.',
+            play: '3-bet to 14bb',
           },
         ],
       },
@@ -147,7 +142,7 @@ export default [
     id: 'tb-reads',
     chapter: 'threebet',
     title: 'Reading the raiser',
-    blurb: 'What you know about the raiser adds optional hands, and sometimes a bluff.',
+    blurb: 'What you know about the raiser adds optional 3-bets, and sometimes a bluff.',
     practice: { route: 'tb-charts', label: '3-bet or not', params: { filter: 'reads' } },
     steps: [
       {
@@ -178,13 +173,13 @@ export default [
           correct: '3bet',
           why: 'Against a range that wide, king-queen suited is ahead of enough of the hands that call. The 3-bet is for value.',
         },
-        after: btn('KQs', { reads: { CO: 'lag' }, notes: { CO: LOOSE }, action: [raise('CO'), raise('BTN', 10.5)] }),
-        play: '3-bet to 10.5bb',
+        after: btn('KQs', { reads: { CO: 'lag' }, notes: { CO: LOOSE }, action: [raise('CO'), raise('BTN', 9)] }),
+        play: '3-bet to 9bb',
       },
       {
-        head: 'Optional hands',
-        text: 'King-queen suited is an **optional hand**: one that sits just outside the value range.',
-        callout: { kind: 'rule', title: 'Optional hands', text: '3-bet them for value against a raiser who opens many hands. Against anyone else, do not.' },
+        head: 'Optional 3-bets',
+        text: 'King-queen suited is an **optional 3-bet**: one that sits just outside the value range.',
+        callout: { kind: 'rule', title: 'Optional 3-bets', text: '3-bet them for value against a raiser who opens many hands. Against anyone else, do not.' },
       },
       {
         spot: btn('KQs', { action: [raise('CO')] }),
@@ -192,7 +187,7 @@ export default [
         text: 'A different cutoff, and you have no read on this one.',
         ask: {
           q: 'Do you 3-bet king-queen suited?',
-          options: orNot('pass', 'Optional hands need a raiser who opens many hands. You have no read here.'),
+          options: orNot('pass', 'Optional 3-bets need a raiser who opens many hands. You have no read here.'),
           correct: 'pass',
           why: 'With no read, keep to the value range. King-queen suited is not in it.',
         },
@@ -209,7 +204,7 @@ export default [
       },
       {
         table: false,
-        head: 'The optional hands, by raiser',
+        head: 'The optional 3-bets, by raiser',
         text: 'Against UTG and MP: the next pair down the ladder, and the next ace. Against the cutoff or button: more.',
         rows: OPTIONAL_ROWS,
       },
@@ -223,8 +218,8 @@ export default [
           correct: '3bet',
           why: 'Ace-four suited is behind the hands that call. But this raiser usually folds, so the 3-bet often wins at once.',
         },
-        after: btn('A4s', { reads: { CO: 'tag' }, notes: { CO: FOLDS }, action: [raise('CO'), raise('BTN', 10.5)] }),
-        play: '3-bet to 10.5bb',
+        after: btn('A4s', { reads: { CO: 'tag' }, notes: { CO: FOLDS }, action: [raise('CO'), raise('BTN', 9)] }),
+        play: '3-bet to 9bb',
       },
       {
         spot: btn('A4s', { reads: { CO: 'rec' }, notes: { CO: STICKY }, action: [raise('CO')] }),
@@ -280,7 +275,7 @@ export default [
       {
         spot: { players: 6, hero: { seat: 'CO', hand: 'QJs' } },
         head: 'You raise first',
-        text: 'Everyone before you folds. You hold queen-jack suited in the cutoff.',
+        text: 'Instead of a chart, this lesson turns on who re-raised you. It starts with a raise you know: everyone folds, and you hold queen-jack suited in the cutoff.',
         ask: {
           q: 'What do you do?',
           options: [
@@ -294,20 +289,20 @@ export default [
         expect: { by: 'open', play: 'raise' },
       },
       {
-        spot: { players: 6, hero: { seat: 'CO', hand: 'QJs' }, action: [raise('CO'), raise('BB', 9)] },
+        spot: { players: 6, hero: { seat: 'CO', hand: 'QJs' }, action: [raise('CO'), raise('BB', 10.5)] },
         head: 'The big blind 3-bets',
-        text: 'The big blind raises again, to 9bb. You can fold, call 6bb more, or raise again: a **4-bet**.',
+        text: 'The big blind raises again, to 10.5bb. You can fold, call 7.5bb more, or raise again: a **4-bet**.',
         callout: { kind: 'tip', text: 'First ask: does this player 3-bet few hands, or a lot of them, bluffs included?' },
       },
       {
-        spot: { players: 6, hero: { seat: 'CO', hand: 'QJs' }, reads: { BB: 'nit' }, notes: { BB: STRONG_ONLY }, action: [raise('CO'), raise('BB', 9)] },
+        spot: { players: 6, hero: { seat: 'CO', hand: 'QJs' }, reads: { BB: 'nit' }, notes: { BB: STRONG_ONLY }, action: [raise('CO'), raise('BB', 10.5)] },
         head: 'A player who 3-bets few hands',
         text: 'The read is under the table: this big blind 3-bets only queens or better and ace-king suited.',
         ask: {
           q: 'What do you do with queen-jack suited?',
           options: [
             { id: 'fold', label: 'Fold' },
-            { id: 'call', label: 'Call 6bb', why: 'You would pay 6bb with a hand that loses to everything they hold.' },
+            { id: 'call', label: 'Call 7.5bb', why: 'You would pay 7.5bb with a hand that loses to everything they hold.' },
             { id: '4bet', label: '4-bet', why: 'Only hands that beat you would call a 4-bet.' },
           ],
           correct: 'fold',
@@ -316,14 +311,14 @@ export default [
         play: 'Fold',
       },
       {
-        spot: { players: 6, hero: { seat: 'CO', hand: 'KK' }, reads: { BB: 'nit' }, notes: { BB: STRONG_ONLY }, action: [raise('CO'), raise('BB', 9)] },
+        spot: { players: 6, hero: { seat: 'CO', hand: 'KK' }, reads: { BB: 'nit' }, notes: { BB: STRONG_ONLY }, action: [raise('CO'), raise('BB', 10.5)] },
         head: 'Kings against the same player',
-        text: 'A new hand. You open kings, and the same big blind 3-bets to 9bb.',
+        text: 'A new hand. You open kings, and the same big blind 3-bets to 10.5bb.',
         ask: {
           q: 'What do you do with kings?',
           options: [
             { id: 'fold', label: 'Fold', why: 'Kings beat queens and ace-king. Only aces beat them.' },
-            { id: 'call', label: 'Call 6bb', why: 'A call keeps the pot small when worse hands would pay more.' },
+            { id: 'call', label: 'Call 7.5bb', why: 'A call keeps the pot small when worse hands would pay more.' },
             { id: '4bet', label: '4-bet' },
           ],
           correct: '4bet',
@@ -338,39 +333,39 @@ export default [
         rows: [['Ahead of their range', '4-bet'], ['Behind it', 'Fold']],
       },
       {
-        spot: { players: 6, hero: { seat: 'CO', hand: 'KQs' }, reads: { BB: 'aggro3b' }, notes: { BB: WIDE }, action: [raise('CO'), raise('BB', 9)] },
+        spot: { players: 6, hero: { seat: 'CO', hand: 'KQs' }, reads: { BB: 'aggro3b' }, notes: { BB: WIDE }, action: [raise('CO'), raise('BB', 10.5)] },
         head: 'A player who raises a lot',
         text: 'A new hand and a new big blind. This one 3-bets often, bluffs included, so their range is much weaker.',
         ask: {
           q: 'What do you do with king-queen suited?',
           options: [
             { id: 'fold', label: 'Fold', why: 'Too tight. Many of this player\'s 3-bets are bluffs.' },
-            { id: 'call', label: 'Call 6bb' },
+            { id: 'call', label: 'Call 7.5bb' },
             { id: '4bet', label: '4-bet', why: 'King-queen suited is not ahead of the hands that would call a 4-bet.' },
           ],
           correct: 'call',
           why: 'King-queen suited is ahead of enough of this range to call, and you act last after the flop.',
         },
-        play: 'Call 6bb',
+        play: 'Call 7.5bb',
         base: 'Raises a lot',
         whatIf: [
           {
             label: '3-bets few hands',
             head: 'The same hand against few 3-bets',
-            spot: { players: 6, hero: { seat: 'CO', hand: 'KQs' }, reads: { BB: 'nit' }, notes: { BB: STRONG_ONLY }, action: [raise('CO'), raise('BB', 9)] },
+            spot: { players: 6, hero: { seat: 'CO', hand: 'KQs' }, reads: { BB: 'nit' }, notes: { BB: STRONG_ONLY }, action: [raise('CO'), raise('BB', 10.5)] },
             text: 'Against queens or better and ace-king suited, king-queen suited is far behind. Fold.',
             play: 'Fold',
           },
         ],
       },
       {
-        spot: { players: 6, hero: { seat: 'CO', hand: 'JJ' }, reads: { BB: 'aggro3b' }, notes: { BB: WIDE }, action: [raise('CO'), raise('BB', 9)] },
+        spot: { players: 6, hero: { seat: 'CO', hand: 'JJ' }, reads: { BB: 'aggro3b' }, notes: { BB: WIDE }, action: [raise('CO'), raise('BB', 10.5)] },
         head: 'A stronger hand',
         ask: {
-          q: 'The same big blind 3-bets to 9bb. What do you do with pocket jacks?',
+          q: 'The same big blind 3-bets to 10.5bb. What do you do with pocket jacks?',
           options: [
             { id: 'fold', label: 'Fold', why: 'Far too tight. Many of this player\'s 3-bets are bluffs.' },
-            { id: 'call', label: 'Call 6bb', why: 'Jacks are well ahead of this range. Worse hands will put in more money, so ask for it.' },
+            { id: 'call', label: 'Call 7.5bb', why: 'Jacks are well ahead of this range. Worse hands will put in more money, so ask for it.' },
             { id: '4bet', label: '4-bet' },
           ],
           correct: '4bet',
@@ -381,7 +376,7 @@ export default [
       {
         table: false,
         head: 'Three answers to a 3-bet',
-        text: 'The call is the third play. It is for players who 3-bet a lot, and most of all when you have position.',
+        text: 'Instead of a chart, who 3-bet decides. The call is for players who 3-bet a lot, and most of all when you have position.',
         rows: [
           ['Ahead, and worse hands call', '4-bet'],
           ['Behind', 'Fold'],
@@ -394,24 +389,24 @@ export default [
         text: 'Some players in the blinds 3-bet your cutoff and button raises again and again. Three fixes, easiest first.',
         rows: [
           ['First', 'Open fewer, stronger hands'],
-          ['From the cutoff and button', 'Open to 2bb or 2.5bb, not 3bb'],
+          ['From the cutoff and button', 'Open smaller: 2.5bb, not 3bb. Chapter 7 has the rule'],
           ['When they 3-bet', 'Call and 4-bet with more hands'],
         ],
       },
       {
-        spot: { players: 6, hero: { seat: 'BTN', hand: 'AJs' }, reads: { SB: 'aggro3b' }, notes: { SB: WIDE }, action: [raise('BTN'), raise('SB', 9)] },
+        spot: { players: 6, hero: { seat: 'BTN', hand: 'AJs' }, reads: { SB: 'aggro3b' }, notes: { SB: WIDE }, action: [raise('BTN'), raise('SB', 10.5)] },
         head: 'Your turn',
         ask: {
-          q: 'You open the button and the small blind 3-bets to 9bb. What do you do with ace-jack suited?',
+          q: 'You open the button and the small blind 3-bets to 10.5bb. What do you do with ace-jack suited?',
           options: [
             { id: 'fold', label: 'Fold', why: 'Right against few 3-bets, too tight here. Many of this player\'s 3-bets are bluffs.' },
-            { id: 'call', label: 'Call 6bb' },
+            { id: 'call', label: 'Call 7.5bb' },
             { id: '4bet', label: '4-bet', why: 'Ace-jack is not ahead of the hands that would call a 4-bet.' },
           ],
           correct: 'call',
           why: 'Against a player who 3-bets a lot, ace-jack suited is ahead often enough to call, and you have position.',
         },
-        play: 'Call 6bb',
+        play: 'Call 7.5bb',
       },
     ],
   },
@@ -423,14 +418,14 @@ export default [
     practice: { route: 'tb-spots', label: 'Read the table', params: { filter: 'four' } },
     steps: [
       {
-        spot: { players: 6, hero: { seat: 'CO', hand: 'KK' }, action: [raise('CO'), raise('BTN', 10.5)] },
+        spot: { players: 6, hero: { seat: 'CO', hand: 'KK' }, action: [raise('CO'), raise('BTN', 9)] },
         head: 'Raise again',
-        text: 'You open kings in the cutoff and the button 3-bets to 10.5bb. Raising again here is a **4-bet**.',
+        text: 'You open kings in the cutoff and the button 3-bets to 9bb. Raising again here is a **4-bet**.',
         ask: {
           q: 'What do you do with kings?',
           options: [
             { id: 'fold', label: 'Fold', why: 'Only aces beat kings.' },
-            { id: 'call', label: 'Call 7.5bb', why: 'A call keeps the pot small when worse hands would pay more.' },
+            { id: 'call', label: 'Call 6bb', why: 'A call keeps the pot small when worse hands would pay more.' },
             { id: '4bet', label: '4-bet' },
           ],
           correct: '4bet',
@@ -451,39 +446,39 @@ export default [
         rows: [['Always', 'KK+'], ['Add against players who raise a lot or call a lot', 'AK, QQ, JJ']],
       },
       {
-        spot: { players: 6, hero: { seat: 'CO', hand: 'KK' }, action: [raise('CO'), raise('BTN', 10.5), raise('CO', 26)] },
+        spot: { players: 6, hero: { seat: 'CO', hand: 'KK' }, action: [raise('CO'), raise('BTN', 9), raise('CO', 23)] },
         head: 'How big',
-        text: 'A 4-bet is a little over double their 3-bet: 2.2 times in position, 2.5 times out. You act before the button after the flop, so 2.5 × 10.5bb is about 26bb.',
+        text: `A 4-bet is a little over double their 3-bet: 2.2 times in position, 2.5 times out. ${POSITION_RULE} You act before the button after the flop, so 2.5 × 9bb is about 23bb.`,
         callout: { kind: 'note', text: 'The book gives 2 to 2.2 times in position and 2.2 to 2.5 times out. This app takes the top of each, so there is one number to learn.' },
-        play: '4-bet to 26bb',
+        play: '4-bet to 23bb',
       },
       {
-        spot: { players: 6, hero: { seat: 'BTN', hand: 'AA' }, action: [raise('BTN'), raise('BB', 9)] },
+        spot: { players: 6, hero: { seat: 'BTN', hand: 'AA' }, action: [raise('BTN'), raise('BB', 10.5)] },
         head: 'Size this one',
-        text: 'You open aces on the button and the big blind 3-bets to 9bb. This time you act last after the flop.',
+        text: 'You open aces on the button and the big blind 3-bets to 10.5bb. This time you act last after the flop.',
         ask: {
           q: 'How big is your 4-bet?',
           options: [
-            { id: '14', label: '14bb', why: 'That is about 1.5 times their 3-bet. Too small: it gives them a cheap call.' },
-            { id: '20', label: '20bb' },
-            { id: '23', label: '23bb', why: 'That is 2.5 times, the size out of position. On the button you are in position.' },
-            { id: '32', label: '32bb', why: 'That is 3.5 times, the multiple for a 3-bet. A 4-bet is a little more than double.' },
+            { id: '16', label: '16bb', why: 'That is about 1.5 times their 3-bet. Too small: it gives them a cheap call.' },
+            { id: '23', label: '23bb' },
+            { id: '26', label: '26bb', why: 'That is 2.5 times, the size out of position. On the button you are in position.' },
+            { id: '32', label: '32bb', why: 'That is 3 times, the multiple for a 3-bet. A 4-bet is a little more than double.' },
           ],
-          correct: '20',
-          why: 'In position, 2.2 times their 3-bet: 2.2 × 9bb is about 20bb.',
+          correct: '23',
+          why: 'In position, 2.2 times their 3-bet: 2.2 × 10.5bb is about 23bb.',
         },
-        after: { players: 6, hero: { seat: 'BTN', hand: 'AA' }, action: [raise('BTN'), raise('BB', 9), raise('BTN', 20)] },
-        play: '4-bet to 20bb',
+        after: { players: 6, hero: { seat: 'BTN', hand: 'AA' }, action: [raise('BTN'), raise('BB', 10.5), raise('BTN', 23)] },
+        play: '4-bet to 23bb',
       },
       {
-        spot: { players: 6, hero: { seat: 'CO', hand: 'QQ' }, reads: { BTN: 'nit' }, notes: { BTN: STRONG_ONLY }, action: [raise('CO'), raise('BTN', 10.5)] },
+        spot: { players: 6, hero: { seat: 'CO', hand: 'QQ' }, reads: { BTN: 'nit' }, notes: { BTN: STRONG_ONLY }, action: [raise('CO'), raise('BTN', 9)] },
         head: 'Queens against few 3-bets',
         text: 'This button 3-bets only queens or better and ace-king suited. If you 4-bet, only aces and kings put in more money.',
         ask: {
           q: 'You opened queens in the cutoff. What do you do?',
           options: [
             { id: 'fold', label: 'Fold' },
-            { id: 'call', label: 'Call 7.5bb', why: 'Queens are behind this range, and you would play the rest of the hand out of position.' },
+            { id: 'call', label: 'Call 6bb', why: 'Queens are behind this range, and you would play the rest of the hand out of position.' },
             { id: '4bet', label: '4-bet', why: 'Run the test: the only hands that put in more money are aces and kings, and both beat you.' },
           ],
           correct: 'fold',
@@ -495,21 +490,21 @@ export default [
           {
             label: 'Calls a lot',
             head: 'Queens against a player who calls a lot',
-            spot: { players: 6, hero: { seat: 'CO', hand: 'QQ' }, reads: { BTN: 'rec' }, notes: { BTN: 'Calls a lot: 3-bets and calls with weak hands' }, action: [raise('CO'), raise('BTN', 10.5)] },
+            spot: { players: 6, hero: { seat: 'CO', hand: 'QQ' }, reads: { BTN: 'rec' }, notes: { BTN: 'Calls a lot: 3-bets and calls with weak hands' }, action: [raise('CO'), raise('BTN', 9)] },
             text: 'This player puts in more money with worse hands: smaller pairs and weaker aces. Now queens pass the test.',
-            play: '4-bet to 26bb',
+            play: '4-bet to 23bb',
           },
         ],
       },
       {
-        spot: { players: 6, hero: { seat: 'BTN', hand: 'QQ' }, reads: { CO: 'nit' }, notes: { CO: '4-bets few hands: only KK+' }, action: [raise('CO'), raise('BTN', 10.5), raise('CO', 26)] },
+        spot: { players: 6, hero: { seat: 'BTN', hand: 'QQ' }, reads: { CO: 'nit' }, notes: { CO: '4-bets few hands: only KK+' }, action: [raise('CO'), raise('BTN', 9), raise('CO', 23)] },
         head: 'When they 4-bet you',
-        text: 'You 3-bet queens on the button and the cutoff 4-bets to 26bb. At the lowest stakes many players 4-bet only aces and kings.',
+        text: 'You 3-bet queens on the button and the cutoff 4-bets to 23bb. At the lowest stakes many players 4-bet only aces and kings.',
         ask: {
           q: 'What do you do with queens?',
           options: [
             { id: 'fold', label: 'Fold' },
-            { id: 'call', label: 'Call 15.5bb', why: 'Against aces and kings only, queens are far behind. 15.5bb is a lot to pay to find out.' },
+            { id: 'call', label: 'Call 14bb', why: 'Against aces and kings only, queens are far behind. 14bb is a lot to pay to find out.' },
             { id: 'jam', label: 'All-in', why: 'Only aces and kings call, and both beat you.' },
           ],
           correct: 'fold',
@@ -518,14 +513,14 @@ export default [
         play: 'Fold',
       },
       {
-        spot: { players: 6, hero: { seat: 'BTN', hand: 'QQ' }, reads: { CO: 'lag' }, notes: { CO: 'Raises a lot: 4-bets with bluffs too' }, action: [raise('CO'), raise('BTN', 10.5), raise('CO', 26)] },
+        spot: { players: 6, hero: { seat: 'BTN', hand: 'QQ' }, reads: { CO: 'lag' }, notes: { CO: 'Raises a lot: 4-bets with bluffs too' }, action: [raise('CO'), raise('BTN', 9), raise('CO', 23)] },
         head: 'A player who bluffs with 4-bets',
         text: 'A different cutoff. This one raises a lot, and 4-bets with bluffs as well as strong hands.',
         ask: {
-          q: 'They 4-bet to 26bb. What do you do with queens?',
+          q: 'They 4-bet to 23bb. What do you do with queens?',
           options: [
             { id: 'fold', label: 'Fold', why: 'Right against a player who 4-bets only aces and kings. This one bluffs, and queens beat every bluff.' },
-            { id: 'call', label: 'Call 15.5bb' },
+            { id: 'call', label: 'Call 14bb' },
             { id: 'jam', label: 'All-in' },
           ],
           correct: ['call', 'jam'],
@@ -538,14 +533,14 @@ export default [
         text: FACING_4BET_DEFAULT,
       },
       {
-        spot: { players: 6, hero: { seat: 'CO', hand: 'A5s' }, reads: { BTN: 'tag' }, notes: { BTN: '3-bets few hands' }, action: [raise('CO'), raise('BTN', 10.5)] },
+        spot: { players: 6, hero: { seat: 'CO', hand: 'A5s' }, reads: { BTN: 'tag' }, notes: { BTN: '3-bets few hands' }, action: [raise('CO'), raise('BTN', 9)] },
         head: 'Your turn',
-        text: 'Small suited aces made good 3-bet bluffs. Now you open ace-five suited and the button 3-bets to 10.5bb.',
+        text: 'Small suited aces made good 3-bet bluffs. Now you open ace-five suited and the button 3-bets to 9bb.',
         ask: {
           q: 'What do you do?',
           options: [
             { id: 'fold', label: 'Fold' },
-            { id: 'call', label: 'Call 7.5bb', why: 'Ace-five suited is far behind a strong 3-betting range, and you are out of position.' },
+            { id: 'call', label: 'Call 6bb', why: 'Ace-five suited is far behind a strong 3-betting range, and you are out of position.' },
             { id: '4bet', label: '4-bet', why: 'With ace-five suited a 4-bet is a bluff: no worse hand calls it. A 4-bet is never a bluff.' },
           ],
           correct: 'fold',

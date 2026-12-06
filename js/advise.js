@@ -137,7 +137,7 @@ export function factOf(why, { room = false } = {}) {
   // A general rule first, then this table's case of it: the case is the fact.
   if (/^The size goes by the blinds/.test(all[0])) return all[1];
   // Some openings only set the scene: the sentence after them is the one that decides.
-  const scene = /is one of the (?:[\w-]+(?:'s)? )*optional hands\.$|^A [\d.]+bb call needs/.test(all[0]);
+  const scene = /is one of the (?:[\w-]+(?:'s)? )*optional (?:hands|steals|raises|squeezes|3-bets)\.$|^A [\d.]+bb call needs/.test(all[0]);
   // With room for two sentences (a right answer has no mistake to name), a short opening takes the next with it.
   if (scene || (room && all[0].length <= 64)) {
     const two = `${all[0]} ${all[1]}`;
@@ -214,7 +214,12 @@ function raised(spot, info) {
   const blind = seat === 'SB' || seat === 'BB';
   if (blind) {
     if (opener !== 'CO' && opener !== 'BTN') return null;
-    const advice = adviseDefend(spot);
+    const { key: readKey, ...advice } = adviseDefend(spot);
+    // A read on the raiser brings in chapter 3's optional 3-bets and bluffs: its lesson explains the answer.
+    if (advice.read) {
+      return out('defend', 'threebet', 'hands', readKey, advice, { lessons: ['tb-reads', 'bl-defend'], needs: ['bl-defend', 'tb-threebet', 'tb-reads'] },
+        { size: threeBetSize(spot) });
+    }
     return out('defend', 'blinds', 'defend', `${seat}:${hand}`, advice, { lessons: ['bl-defend'], needs: ['bl-defend', 'tb-threebet'] },
       { lens: { chart: defendChart(seat), hand }, size: advice.correct.includes('3bet') ? threeBetSize(spot) : null });
   }
@@ -224,6 +229,9 @@ function raised(spot, info) {
   const lesson = sets ? 'call-setmine' : opener === 'UTG' ? 'call-gap' : 'call-later';
   const needs = sets ? ['call-gap', 'call-later', 'call-setmine', 'tb-threebet'] : opener === 'UTG' ? ['call-gap', 'tb-threebet'] : ['call-gap', 'call-later', 'tb-threebet'];
   const { key, bucket, ...rest } = advice;
+  if (advice.read) {
+    return out('raised', 'threebet', 'hands', key, rest, { lessons: ['tb-reads', lesson], needs: [...needs, 'tb-reads'] }, { size: threeBetSize(spot) });
+  }
   return out('raised', 'coldcall', bucket, key, rest, { lessons: [lesson], needs },
     { size: advice.correct.includes('3bet') ? threeBetSize(spot) : null });
 }

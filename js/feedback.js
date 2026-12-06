@@ -68,7 +68,7 @@ export function rangeLens(chart, hand, { note = null, rest = 'Fold' } = {}) {
     note,
     legend: [
       ...seen.values(),
-      hatched ? { cls: 'is-blank is-optional', label: 'Optional hands' } : null,
+      hatched ? { cls: 'is-blank is-optional', label: 'Optional 3-bets' } : null,
       rest ? { cls: 'is-off', label: rest } : null,
     ],
   });
@@ -140,7 +140,7 @@ export function chartStudy(charts, state, redraw, { extra } = {}) {
       h('span', { class: 'catlist__pct' }, `${c.pct.toFixed(1)}% of hands`),
       h('span', { class: 'catlist__hands' }, c.shorthand)))),
     chart.optional.size
-      ? h('p', { class: 'hint' }, h('span', { class: 'legend__swatch is-blank is-optional' }), ' Hatched: optional hands. They can also be 3-bet for value.')
+      ? h('p', { class: 'hint' }, h('span', { class: 'legend__swatch is-blank is-optional' }), ' Hatched: optional 3-bets. Call them, or 3-bet a raiser who opens many hands.')
       : null,
     chart.note ? h('p', { class: 'note' }, chart.note) : null,
     extra ? extra(chart) : null);

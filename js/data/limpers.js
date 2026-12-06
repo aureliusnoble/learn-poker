@@ -13,9 +13,9 @@ export const ISO = {
   default: ['88+', 'AJs+', 'KJs+', 'QJs', 'AJo+', 'KJo+'],
   // Shaded "optional / over-limp" on the same chart: raise them or limp behind.
   optional: ['77-22', 'ATs-A2s', 'KTs', 'K9s', 'QTs', 'Q9s', 'JTs', 'J9s', 'T9s', '98s', '87s', 'QJo', 'ATo', 'KTo', 'QTo', 'JTo'],
-  // The optional hands the book names as the stronger ones.
+  // The optional raises the book names as the stronger ones.
   strongerOptional: ['77', 'ATs', 'KTs', 'QTs', 'JTs', 'T9s'],
-  // The optional hands left once those six are taken out (the tests hold the three lists together).
+  // The optional raises left once those six are taken out (the tests hold the three lists together).
   otherOptional: ['66-22', 'A9s-A2s', 'K9s', 'Q9s', 'J9s', '98s', '87s', 'QJo', 'ATo', 'KTo', 'QTo', 'JTo'],
   // The book's "higher equity" hands: raise these bigger, and against a crowd.
   strong: ['JJ+', 'AQs+', 'AQo+'],
@@ -72,7 +72,7 @@ export const EQUITY_EXAMPLE = { range: 'JJ+, AQ+', equity: [[1, 68.62], [2, 52.4
  * Where the book leaves a line undrawn and the app has to draw one to mark by.
  * Shown wherever that line decides the answer.
  */
-export const APP_LINE = 'The book says to raise "your better hands" and fold the rest. This app draws that line at the six stronger optional hands.';
+export const APP_LINE = 'The book says to raise "your better hands" and fold the rest. This app draws that line at the six stronger optional raises.';
 
 export const LESSONS = [
   {
@@ -106,7 +106,7 @@ export const LESSONS = [
     title: 'What to raise',
     points: [
       'The default is a strong range: 88+, AJs+, KJs+, QJs, AJo+, KJo+. Most limpers call a lot, so you need hands that win at showdown.',
-      'The book shades 29 more hands as optional hands: raise them or limp behind. Add them against limpers who fold a lot, to the raise or to a bet on the flop. The stronger ones are 77, ATs, KTs, QTs, JTs and T9s.',
+      'The book shades 29 more hands as optional raises: raise them or limp behind. Add them against limpers who fold a lot, to the raise or to a bet on the flop. The stronger ones are 77, ATs, KTs, QTs, JTs and T9s.',
       'Before adding hands, look behind you: players left to act who call a lot mean stick to the default.',
       'And look at the stacks: deep stacks suit the speculative hands, shallow stacks suit hands that make a strong top pair.',
     ],
@@ -115,7 +115,7 @@ export const LESSONS = [
     id: 'size',
     title: 'How big',
     points: [
-      '3bb, plus 1bb for every limper, plus 1bb if you are out of position.',
+      '3bb, plus 1bb for every limper, plus 1bb if you are out of position. Out of position, raise bigger.',
       'If several limpers keep calling, add 1bb at a time until only one calls or they all fold.',
       'With JJ+ and AQ+, raise as much as will still get called. They keep their edge in a crowd: 69% against one caller, 52% against two, 42% against three. You only know what gets called once you have watched the limper, so with no read the formula stands.',
       'Against a stack of 30bb or less, raise only hands you would call an all-in with: 99+ and AJ+. Raise those the normal size and call if the short stack goes all-in.',
@@ -161,8 +161,8 @@ export const CHEAT = [
     title: 'Which hands',
     rows: [
       ['Raise', list(ISO.default)],
-      ['Optional hands', `${list(ISO.optional)}. Limp behind by default. Raise them against a limper who folds a lot`],
-      ['The stronger six', `${list(ISO.strongerOptional)}. Optional hands that always raise a limper who folds a lot`],
+      ['Optional raises', `${list(ISO.optional)}. Limp behind by default. Raise them against a limper who folds a lot`],
+      ['The six stronger optional raises', `${list(ISO.strongerOptional)}. Always raise them against a limper who folds a lot`],
       ['Limp behind only', list(LIMP_ONLY)],
       ['Everything else', 'Fold. And never be the first to limp'],
     ],
@@ -170,12 +170,12 @@ export const CHEAT = [
   {
     title: 'What the table changes',
     rows: [
-      ['Limper folds a lot (15/6)', 'Plays about 15% of hands and raises 6%. Raise the six as well as the default range'],
-      ['Limper calls a lot (50/8)', 'Plays about 50% and raises 8%. Raise the default range only, and limp behind with every optional hand'],
+      ['Limper folds a lot (15/6)', 'Plays about 15% of hands and raises 6%. Raise the six stronger optional raises as well as the default range'],
+      ['Limper calls a lot (50/8)', 'Plays about 50% and raises 8%. Raise the default range only, and limp behind with every optional raise'],
       ['Two or more limpers', 'JJ+ and AQ+ always raise. Optional and limping hands limp behind. Two limpers both fold 42% of the time, three 27%'],
       ['You are in a blind', 'Out of position: JJ+ and AQ+ always raise. Otherwise limp for 0.5bb in the small blind and check in the big blind'],
       ['Limper has 30bb or less', `Raise only ${SHORT_STACK.text}, at the normal size. Limp behind with your other playable hands, or fold`],
-      ['A raiser still to act', 'Never limp. Raise the default range and the six. Fold the rest'],
+      ['A raiser still to act', 'Never limp. Raise the default range and the six stronger optional raises. Fold the rest'],
     ],
   },
   SIZES_CARD,
@@ -184,7 +184,7 @@ export const CHEAT = [
 export const TRICKS = [
   'Size: start at 3, add 1 for each limper, add 1 more out of position.',
   'The default raise is 88 and up, plus any two cards jack or better (QJ only when suited).',
-  'The six: sevens, and five suited hands with a ten in them (ATs, KTs, QTs, JTs, T9s).',
+  'The six stronger optional raises: sevens, and five suited hands with a ten in them (ATs, KTs, QTs, JTs, T9s).',
   'Limper folds a lot: raise more hands. Limper calls a lot: the default range only, and 1bb bigger each time they call.',
   'More limpers, stronger hand. Two players both fold less than half the time.',
   'Never limp first, and never limp with a raiser behind you.',
@@ -197,12 +197,12 @@ export const FACTS = [
   { id: 'size-1oop', q: 'One limper, you are out of position. How big is the raise?', a: '5bb', wrong: ['3bb', '4bb', '7bb'], why: '3bb, plus 1bb for the limper, plus 1bb out of position.' },
   { id: 'size-3ip', q: 'Three limpers, you are in position. How big is the raise?', a: '6bb', wrong: ['4bb', '5bb', '9bb'], why: '3bb plus 1bb for each of the three limpers.' },
   { id: 'size-2oop', q: 'Two limpers, you are out of position. How big is the raise?', a: '6bb', wrong: ['4bb', '5bb', '8bb'], why: '3bb, plus 2bb for the limpers, plus 1bb out of position.' },
-  { id: 'pair', q: 'The lowest pair in the default range for raising a limper?', a: '88', wrong: ['22', '66', 'JJ'], why: '88+ raises by default. 77 is one of the six stronger optional hands, and 66-22 limp behind.' },
-  { id: 'six', q: 'Which six optional hands always raise a limper who folds a lot?', a: '77, ATs, KTs, QTs, JTs, T9s', wrong: ['66, 55, 44, 33, 22, A9s', 'QJo, ATo, KTo, QTo, JTo, K9s', 'T8s, 97s, 86s, 76s, 65s, 54s'], why: 'Sevens, and five suited hands with a ten in them.' },
-  { id: 'optional', q: 'You hold an optional hand and have no read on the limper. The default play?', a: 'Limp behind', wrong: ['Raise to 6bb', 'Fold', 'Go all-in'], why: 'Optional hands raise against limpers who fold a lot. Against anyone else, limping behind is the default.' },
+  { id: 'pair', q: 'The lowest pair in the default range for raising a limper?', a: '88', wrong: ['22', '66', 'JJ'], why: '88+ raises by default. 77 is one of the six stronger optional raises, and 66-22 limp behind.' },
+  { id: 'six', q: 'Which six optional raises always raise a limper who folds a lot?', a: '77, ATs, KTs, QTs, JTs, T9s', wrong: ['66, 55, 44, 33, 22, A9s', 'QJo, ATo, KTo, QTo, JTo, K9s', 'T8s, 97s, 86s, 76s, 65s, 54s'], why: 'Sevens, and five suited hands with a ten in them.' },
+  { id: 'optional', q: 'You hold an optional raise and have no read on the limper. The default play?', a: 'Limp behind', wrong: ['Raise to 6bb', 'Fold', 'Go all-in'], why: 'Optional raises raise against limpers who fold a lot. Against anyone else, limping behind is the default.' },
   { id: 'more', q: 'More limpers in the pot means you raise...', a: 'Stronger hands only', wrong: ['More hands', 'The same hands', 'Smaller'], why: 'They rarely all fold, so you will usually be playing a crowd. Only JJ+ and AQ+ are certain raises.' },
   { id: 'both', q: 'Two limpers each fold 65% of the time. How often do both fold?', a: 'About 42%', wrong: ['About 65%', 'About 27%', 'About 80%'], why: '0.65 × 0.65 = 42%. With three limpers it is 27%.' },
-  { id: 'behind', q: 'A player who raises limpers is still to act. What happens to the hands you would limp behind with?', a: 'Raise the six stronger optional hands, fold the rest', wrong: ['Limp behind as usual', 'Raise all of them', 'Limp, then call the raise'], why: 'Do not limp into a raise. Raise 77, ATs, KTs, QTs, JTs and T9s yourself and let the rest go.' },
+  { id: 'behind', q: 'A player who raises limpers is still to act. What happens to the hands you would limp behind with?', a: 'Raise the six stronger optional raises, fold the rest', wrong: ['Limp behind as usual', 'Raise all of them', 'Limp, then call the raise'], why: 'Do not limp into a raise. Raise 77, ATs, KTs, QTs, JTs and T9s yourself and let the rest go.' },
   { id: 'tight', q: 'Which numbers are a limper who folds a lot?', a: 'Plays 15%, raises 6%', wrong: ['Plays 50%, raises 8%', 'Plays 24%, raises 21%', 'Plays 80%, raises 60%'], why: 'Few hands played, and few of those raised.' },
   { id: 'loose', q: 'Which numbers are a limper who calls a lot?', a: 'Plays 50%, raises 8%', wrong: ['Plays 15%, raises 6%', 'Plays 24%, raises 21%', 'Plays 12%, raises 11%'], why: 'A huge range of hands, almost all of them limped.' },
   { id: 'station', q: 'Against a limper who calls a lot, raise hands that...', a: 'Win at showdown', wrong: ['Need them to fold', 'Are suited and small', 'You would usually fold'], why: 'They will not fold, so the hand has to be good: the default range and nothing more.' },
@@ -258,7 +258,7 @@ export const SPOTS = [
     action: [['MP', 'limp']],
     options: ['fold', 'limp', 'iso'],
     correct: ['iso'],
-    why: 'A player who plays 12% of hands folds a lot, and this one folds to most flop bets. Against a limper who folds a lot, add the six stronger optional hands to your raises: 77, ATs, KTs, QTs, JTs, T9s. You have no read on the three players behind, so do not add much more than that.',
+    why: 'A player who plays 12% of hands folds a lot, and this one folds to most flop bets. Against a limper who folds a lot, add the six stronger optional raises to your raises: 77, ATs, KTs, QTs, JTs, T9s. You have no read on the three players behind, so do not add much more than that.',
   },
   {
     id: 'iso-derived-junk',
@@ -271,19 +271,19 @@ export const SPOTS = [
     action: [['MP', 'limp']],
     options: ['fold', 'limp', 'iso'],
     correct: ['fold'],
-    why: 'K8 offsuit is not in the default range and is not an optional hand. Even against a limper who folds a lot, the book keeps the raising range conservative. The weakest offsuit king that plays is KT offsuit.',
+    why: 'K8 offsuit is not in the default range and is not an optional raise. Even against a limper who folds a lot, the book keeps the raising range conservative. The weakest offsuit king that plays is KT offsuit.',
   },
   {
     id: 'iso-station-ats',
     source: 'derived',
     lesson: 'range',
-    title: 'A limper who calls a lot, an optional hand',
+    title: 'A limper who calls a lot, an optional raise',
     hero: { seat: 'CO', hand: 'ATs' },
     reads: { MP: 'station' },
     action: [['MP', 'limp']],
     options: ['fold', 'limp', 'iso'],
     correct: ['limp'],
-    why: 'AT suited is one of the six stronger optional hands, and the six raise only against a limper who folds a lot. This one calls a lot and does not fold, so raise only the default range. Limp behind.',
+    why: 'AT suited is one of the six stronger optional raises, and they raise only against a limper who folds a lot. This one calls a lot and does not fold, so raise only the default range. Limp behind.',
   },
   {
     id: 'iso-book-overlimp',
@@ -326,7 +326,7 @@ export const SPOTS = [
     options: ['fold', 'limp', 'iso'],
     correct: ['limp', 'fold'],
     leaks: { iso: 'wild' },
-    why: `${SHORT_LEAD('MP', 28)} KT suited is one of the six stronger optional hands, but it is not a hand to call an all-in with. Against 30bb or less, raise only ${SHORT_STACK.text}. Limping behind is the default and folding is fine too. The mistake is to raise.`,
+    why: `${SHORT_LEAD('MP', 28)} KT suited is one of the six stronger optional raises, but it is not a hand to call an all-in with. Against 30bb or less, raise only ${SHORT_STACK.text}. Limping behind is the default and folding is fine too. The mistake is to raise.`,
   },
   {
     id: 'iso-short-aqs',
@@ -352,7 +352,7 @@ export const SPOTS = [
     options: ['fold', 'limp', 'iso'],
     correct: ['fold'],
     leaks: { limp: 'limpraise', iso: 'wild' },
-    why: 'The button raises limpers often. Limp, and you will face that raise with a weak hand. With a raiser behind, raise the six stronger optional hands yourself and fold your other limping hands. 76 suited is not one of the six: fold.',
+    why: 'The button raises limpers often. Limp, and you will face that raise with a weak hand. With a raiser behind, raise the six stronger optional raises yourself and fold your other limping hands. 76 suited is not one of them: fold.',
     note: APP_LINE,
   },
   {
@@ -366,7 +366,7 @@ export const SPOTS = [
     options: ['fold', 'limp', 'iso'],
     correct: ['iso'],
     leaks: { limp: 'limpraise', fold: 'tight' },
-    why: 'The button raises limpers often, so limping is out. JT suited is one of the six stronger optional hands (77, ATs, KTs, QTs, JTs, T9s): raise it yourself.',
+    why: 'The button raises limpers often, so limping is out. JT suited is one of the six stronger optional raises (77, ATs, KTs, QTs, JTs, T9s): raise it yourself.',
     note: APP_LINE,
   },
   {
@@ -389,7 +389,7 @@ export const SPOTS = [
     action: [['UTG', 'limp'], ['MP', 'limp'], ['CO', 'limp']],
     options: ['fold', 'limp', 'iso'],
     correct: ['limp'],
-    why: 'Three players almost never all fold: about one time in four if each folds 65% of the time. T9 suited is one of the six, but the six raise only against one limper who folds a lot. In position, limp behind with a hand that can make a straight or a flush.',
+    why: 'Three players almost never all fold: about one time in four if each folds 65% of the time. T9 suited is one of the six stronger optional raises, but they raise only against one limper who folds a lot. In position, limp behind with a hand that can make a straight or a flush.',
   },
   {
     id: 'iso-derived-crowd-aq',

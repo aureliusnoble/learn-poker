@@ -15,6 +15,16 @@
 //   actionText(spot, info?, opts?) the same line as a plain string (tests, labels).
 //   spotLine(spot, info, opts)     the old name: now returns actionLine(...).
 //
+// ROUND 4, THE PLAY-OUT. tableView(spot, info, { playout: true, startAt }) does not deal the
+// action out by itself: the caller steps it (drill.js, frame.watch). The view then has
+//   view.at, view.last     the frame on the table and the last one (the learner's decision)
+//   view.step()            shows the next action and returns it ({ seat, kind }); null when none is left
+//   view.finish()          goes straight to the decision
+//   view.turn()            the seat to act next (the hero at the last frame)
+// and the seat to act carries data-turn, the chip just placed is animated, and a fold says
+// "Fold" on the felt until the next action. storySoFar(spot, info, at) is the action line
+// as far as frame `at`: the clauses told so far, then whose turn it is.
+//
 // A spot:
 //   players: 4 | 5 | 6                        seats at the table (default 6)
 //   hero:    { seat, hand, stack? }           stacks default to 100bb
@@ -93,7 +103,8 @@ export function readSpot(spot) {
   const fold = (seat) => {
     seats[seat].status = 'folded';
     seats[seat].label = 'Fold';
-    frames.push(snapshot({ seat, kind: 'fold' }));
+    // `auto`: a fold the spot does not list (see foldBetween).
+    frames.push(snapshot({ seat, kind: 'fold', auto: true }));
   };
   // Everyone still in between two actors, other than the hero, has folded.
   const foldBetween = (from, to) => {
@@ -290,7 +301,7 @@ const place = (el, at, tall = at) => {
  * the action has been dealt out (at once when nothing moves); it is also on
  * the element as `el.settled`, so the frame can hold the question back until then.
  */
-export function tableView(spot, info, { suits, animate = true, hideSeats = false, startAt = 0, focus = [], plain = false } = {}) {
+export function tableView(spot, info, { suits, animate = true, hideSeats = false, startAt = 0, focus = [], plain = false, playout = false } = {}) {
   const hero = spot.hero.seat;
   const order = info.order;
   const n = order.length;
@@ -325,8 +336,12 @@ export function tableView(spot, info, { suits, animate = true, hideSeats = false
     parts[seat] = { node, bet, stack };
   });
 
-  const show = (frame) => {
+  // `live` is true while the hand is being played out: the seat that has just
+  // acted is shown acting (its chip arrives, a fold is said), and the seat to
+  // act next is marked.
+  const show = (frame, live = false) => {
     pot.lastChild.textContent = bb(frame.pot);
+    const actor = live && frame.step ? frame.step.seat : null;
     for (const seat of order) {
       const s = frame.seats[seat];
       const { node, bet, stack } = parts[seat];
@@ -335,9 +350,24 @@ export function tableView(spot, info, { suits, animate = true, hideSeats = false
       stack.textContent = s.status === 'folded' ? '' : bb(info.stackOf(seat));
       // One chip a seat: its blind, then its latest action in words. A blind stays in the pot after its owner folds.
       const kind = /bet|Raise/.test(s.label) ? 'raised' : s.label === 'Call' || s.label === 'Limp' ? 'called' : 'blind';
-      bet.dataset.status = s.status === 'folded' ? 'folded' : kind;
-      bet.hidden = !s.put;
-      bet.textContent = s.chip || bb(s.put);
+      // The fold just made is said on the felt, where the seat's chip would be, until the next action.
+      const folding = seat === actor && frame.step.kind === 'fold';
+      const text = folding ? 'Fold' : s.chip || bb(s.put);
+      const was = bet.hidden ? '' : bet.textContent;
+      bet.dataset.status = folding ? 'fold' : s.status === 'folded' ? 'folded' : kind;
+      bet.hidden = !s.put && !folding;
+      bet.textContent = text;
+      if (seat === actor && !bet.hidden && text !== was) arrive(bet);
+    }
+  };
+  // A chip that has just been placed grows into its place (not when motion is unwelcome).
+  const arrive = (bet) => {
+    if (still() || typeof bet.animate !== 'function') return;
+    bet.animate([{ opacity: 0, scale: '0.6' }, { opacity: 1, scale: '1' }], { duration: 180, easing: 'ease-out' });
+  };
+  const mark = (seat) => {
+    for (const s of order) {
+      if (s === seat) parts[s].node.dataset.turn = 'true'; else delete parts[s].node.dataset.turn;
     }
   };
 
@@ -357,6 +387,8 @@ export function tableView(spot, info, { suits, animate = true, hideSeats = false
     clearTimeout(timer);
     at = lastFrame;
     show(info.frames[lastFrame]);
+    mark(null);
+    el.classList.remove('ptable--playout');
     settle();
   };
   const tick = () => {
@@ -368,22 +400,45 @@ export function tableView(spot, info, { suits, animate = true, hideSeats = false
     return null;
   };
 
-  const moving = animate && !still() && at < lastFrame;
+  const reveal = () => {
+    el.classList.remove('ptable--anon');
+    label();
+  };
   // On the element too, so the frame can hold the question back while the action is dealt.
   el.settled = settled;
+  if (playout && animate) {
+    // Played out by the caller, one action at a time (frame.watch in drill.js).
+    // The cards and the blinds are there from the start; with motion they are dealt in.
+    const turn = () => (at < lastFrame ? info.frames[at + 1].step.seat : hero);
+    el.classList.add('ptable--playout');
+    if (!still() && at === 0) el.classList.add('ptable--dealt');
+    el.moving = false;
+    show(info.frames[at]);
+    mark(turn());
+    return {
+      el,
+      finish,
+      settled,
+      reveal,
+      last: lastFrame,
+      get at() { return at; },
+      turn,
+      step() {
+        if (at >= lastFrame) return null;
+        el.classList.remove('ptable--dealt');
+        at += 1;
+        show(info.frames[at], true);
+        mark(turn());
+        return info.frames[at].step;
+      },
+    };
+  }
+  const moving = animate && !still() && at < lastFrame;
   el.moving = moving;
   settled.then(() => { el.moving = false; });
   if (moving) tick(); else finish();
   el.addEventListener('click', finish);
-  return {
-    el,
-    finish,
-    settled,
-    reveal: () => {
-      el.classList.remove('ptable--anon');
-      label();
-    },
-  };
+  return { el, finish, settled, reveal };
 }
 
 // ---- The action line
@@ -392,15 +447,8 @@ const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five'];
 const RAISE_VERB = ['', '', 'raise', '3-bet', '4-bet', '5-bet'];
 const list = (names) => (names.length < 3 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
-/**
- * The story of the hand as sentences, in the order it happened, ending with
- * where you are: ['CO raises to 3bb.', 'BTN calls.', 'You are in the big blind,
- * out of position against CO.']. Folds are on the table and are not told.
- *   hideSeat   the seats are not named yet (a "find your seat" question): no line
- */
-export function actionStory(spot, info = readSpot(spot), { hideSeat = false, seatWithAct = true } = {}) {
-  if (hideSeat) return [];
-  const hero = spot.hero.seat;
+/** The actions as sentences, in order: { out, acted } (`acted`: you have put chips in by choice). */
+function tell(action, hero, info, seatWithAct) {
   const out = [];
   let level = 1;
   let acted = false; // has the hero put chips in by choice
@@ -417,7 +465,7 @@ export function actionStory(spot, info = readSpot(spot), { hideSeat = false, sea
     acted = true;
     return where;
   };
-  for (const [seat, kind, to] of spot.action || []) {
+  for (const [seat, kind, to] of action) {
     const you = seat === hero;
     if (kind === 'raise') {
       flush();
@@ -439,6 +487,20 @@ export function actionStory(spot, info = readSpot(spot), { hideSeat = false, sea
     }
   }
   flush();
+
+  return { out, acted };
+}
+
+/**
+ * The story of the hand as sentences, in the order it happened, ending with
+ * where you are: ['CO raises to 3bb.', 'BTN calls.', 'You are in the big blind,
+ * out of position against CO.']. Folds are on the table and are not told.
+ *   hideSeat   the seats are not named yet (a "find your seat" question): no line
+ */
+export function actionStory(spot, info = readSpot(spot), { hideSeat = false, seatWithAct = true } = {}) {
+  if (hideSeat) return [];
+  const hero = spot.hero.seat;
+  const { out, acted } = tell(spot.action || [], hero, info, seatWithAct);
 
   // Position is always against someone: the raiser, or the limpers when nobody has raised.
   const who = info.villain || (info.limpers.length === 1 ? info.limpers[0] : 'the limpers');
@@ -467,6 +529,24 @@ export function actionStory(spot, info = readSpot(spot), { hideSeat = false, sea
 /** About what two lines hold on a 360px phone. */
 const LINE_MAX = 92;
 
+/**
+ * The story as far as frame `at` of a hand being played out: what has been
+ * done so far, then whose turn it is ("CO raises to 3bb. BTN to act."). At the
+ * last frame it is the whole story (actionStory).
+ */
+export function storySoFar(spot, info = readSpot(spot), at = info.frames.length - 1) {
+  const full = actionStory(spot, info);
+  if (at >= info.frames.length - 1) return full;
+  const hero = spot.hero.seat;
+  // The actions the spot lists that have happened by this frame (the folds between them are not told).
+  const done = info.frames.slice(1, at + 1).filter((f) => !f.step.auto).length;
+  // Said the way the whole story will say it: with your seat, unless the story is too long for that.
+  const withSeat = full.some((s) => s.startsWith('You ') && s.includes(AT_SEAT[hero]));
+  const { out } = tell((spot.action || []).slice(0, done), hero, info, withSeat);
+  const next = info.frames[at + 1].step.seat;
+  return [...out, next === hero ? 'You to act.' : `${next} to act.`];
+}
+
 /** The action line as plain text. */
 export const actionText = (spot, info = readSpot(spot), opts = {}) => actionStory(spot, info, opts).join(' ');
 
@@ -475,7 +555,11 @@ export const actionText = (spot, info = readSpot(spot), opts = {}) => actionStor
  * It takes the place of the old facts line and fits two lines on a small phone.
  */
 export function actionLine(spot, info = readSpot(spot), opts = {}) {
-  const story = actionStory(spot, info, opts);
+  return storyLine(actionStory(spot, info, opts));
+}
+
+/** A story (a list of sentences) as the line under the table. */
+export function storyLine(story) {
   // Each sentence is its own span, and a short one does not break across lines.
   return h('p', { class: `factline actionline${story.join(' ').length > 86 ? ' actionline--long' : ''}` },
     story.flatMap((s, i) => [i ? ' ' : null, h('span', { class: s.length <= 28 ? 'actionline__s actionline__s--short' : 'actionline__s' }, s)]));

@@ -352,7 +352,7 @@ test('the range drills deal firm answers at a six-seat table', () => {
     assert.equal(spot.players, 6);
     assert.ok(/^The (cutoff|button) raises to (2\.5|3)bb( and the small blind folds)?\. What do you do\?$/.test(spot.question), spot.question);
     assert.equal(spot.question.includes('small blind folds'), spot.hero.seat === 'BB');
-    if (spot.size) assert.ok(/3 × (2\.5|3)bb/.test(spot.size.why), spot.size.why);
+    if (spot.size) assert.ok(/3\.5 × (2\.5|3)bb/.test(spot.size.why), spot.size.why);
   }
   // Left to itself (the simulator), a spot is dealt at any table that has the seat.
   const sizes = new Set();
@@ -380,7 +380,7 @@ test('the written hands agree with the engine and carry their chart and size', (
   assert.equal(sizeLabel(dressed(SPOTS.find((s) => s.id === 'st-book-1')).size), SMALL);
   assert.equal(sizeLabel(dressed(SPOTS.find((s) => s.id === 'st-derived-3')).size), STD);
   assert.equal(sizeLabel(dressed(SPOTS.find((s) => s.id === 'st-derived-size')).size), SMALL);
-  assert.equal(sizeLabel(dressed(SPOTS.find((s) => s.id === 'bd-derived-aq')).size), '9bb');
+  assert.equal(sizeLabel(dressed(SPOTS.find((s) => s.id === 'bd-derived-aq')).size), '10.5bb');
 });
 
 test('"Your misses" can see every drill, and its practice round deals only what was missed', () => {

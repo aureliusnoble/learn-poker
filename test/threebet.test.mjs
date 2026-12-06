@@ -49,7 +49,7 @@ test('the lesson, the cheat sheet and the facts quote the value ranges from the 
   const block = CHEAT_FIRST.find((b) => /by who raised/.test(b.title));
   assert.deepEqual(block.rows.slice(0, VALUE_ROWS.length), VALUE_ROWS);
   assert.ok(block.rows.some(([k, v]) => /Not a 3-bet/.test(k) && /chapter 4/.test(v)));
-  const optional = CHEAT_FIRST.find((b) => b.title === 'Optional hands');
+  const optional = CHEAT_FIRST.find((b) => b.title === 'Optional 3-bets');
   assert.ok(optional.rows.some(([, v]) => /opens many hands/.test(v)));
   for (const row of data.OPTIONAL_ROWS) assert.ok(optional.rows.some((r) => JSON.stringify(r) === JSON.stringify(row)));
 
@@ -59,7 +59,7 @@ test('the lesson, the cheat sheet and the facts quote the value ranges from the 
     assert.deepEqual([...chart.category('value').hands].sort(), [...setOf(g.default)].sort());
     // The optional hands on a chart are the one list the lessons, the drill and the cheat sheet use.
     assert.deepEqual([...chart.category('merged').hands].sort(), [...setOf(data.optionalTokens(g.seats[0]))].sort());
-    assert.equal(chart.category('merged').label, 'Optional hands');
+    assert.equal(chart.category('merged').label, 'Optional 3-bets');
     for (const hand of setOf(g.optional)) assert.ok(chart.category('merged').hands.has(hand), hand);
   }
   assert.deepEqual(SEAT_CHARTS.map((c) => c.id), VALUE_BY_OPENER.map((v) => v.id));
@@ -181,7 +181,7 @@ test('the drill deals answerable spots with a reason and no chart to recall', ()
   }
   // The record of misses reads the same key.
   assert.equal(describeAgainst('UTG', 'KK'), 'Always a value 3-bet against a UTG raise.');
-  assert.match(describeAgainst('MP', 'JJ'), /^An optional hand: .*opens many hands/);
+  assert.match(describeAgainst('MP', 'JJ'), /^An optional 3-bet: .*opens many hands/);
   assert.match(describeAgainst('CO', '76s'), /folds to 3-bets/);
   assert.equal(describeAgainst('UTG', 'T9o'), 'Not a 3-bet against a UTG raise.');
 });
@@ -283,22 +283,22 @@ function assertSizes(spot, at) {
     const [seat, , to] = raises[i];
     const [against, , before] = raises[i - 1];
     const inPosition = hasPosition(seat, against);
-    const want = i === 1 ? before * (inPosition ? 3.5 : 3) : Math.round(before * (inPosition ? 2.2 : 2.5));
+    const want = i === 1 ? before * (inPosition ? 3 : 3.5) : Math.round(before * (inPosition ? 2.2 : 2.5));
     assert.equal(to, want, `${at}: ${seat} makes it ${to}bb over ${before}bb ${inPosition ? 'in' : 'out of'} position`);
   }
 }
 
 test('everyone sizes 3-bets and 4-bets by the taught rule', () => {
-  assert.deepEqual(data.THREE_BET_SIZE, { inPosition: 3.5, outOfPosition: 3 });
+  assert.deepEqual(data.THREE_BET_SIZE, { inPosition: 3, outOfPosition: 3.5 });
   for (const s of SPOTS.filter((x) => x.hero)) assertSizes(s, s.id);
   for (const lesson of lessons) lesson.steps.forEach((step, i) => tablesOf(step).forEach((t) => assertSizes(t, `${lesson.id} step ${i + 1}`)));
   for (const hand of simHands(400)) assertSizes(hand, `play hands ${hand.id}`);
-  // The button's 3-bet over 3bb is 10.5bb, the blinds' 9bb.
+  // The button's 3-bet over 3bb is 9bb, the blinds' 10.5bb.
   const threeBets = SPOTS.filter((s) => s.hero && readSpot(s).level === 3).map((s) => s.action[1]);
-  assert.ok(threeBets.some(([seat, , to]) => seat === 'BTN' && to === 10.5) && threeBets.some(([seat, , to]) => seat === 'BB' && to === 9));
+  assert.ok(threeBets.some(([seat, , to]) => seat === 'BTN' && to === 9) && threeBets.some(([seat, , to]) => seat === 'BB' && to === 10.5));
   // The sizes the lessons name are the sizes the rule gives.
   const plays = lessons.flatMap((l) => l.steps.flatMap((s) => [s.play, ...(s.whatIf || []).map((w) => w.play)])).filter(Boolean);
-  assert.ok(plays.includes('3-bet to 10.5bb') && plays.includes('3-bet to 9bb') && plays.includes('4-bet to 26bb'));
+  assert.ok(plays.includes('3-bet to 10.5bb') && plays.includes('3-bet to 9bb') && plays.includes('4-bet to 23bb'));
 });
 
 test('the size facts agree with the size rule', () => {
@@ -313,7 +313,7 @@ test('the size facts agree with the size rule', () => {
   assert.equal(fact('4b-core').a, rangeText(data.FOUR_BET.value));
   const sizes = CHEAT_FIRST[0];
   assert.equal(sizes.title, 'Every size, on one card');
-  assert.ok(sizes.rows.some(([k, v]) => k === '3-bet' && v === '3.5 × their raise in position · 3 × out of position'));
+  assert.ok(sizes.rows.some(([k, v]) => k === '3-bet' && v === '3 × their raise in position · 3.5 × out of position'));
   // The lesson's row of hands that always 4-bet is the data's.
   const always = lessons.flatMap((l) => l.steps).flatMap((s) => s.rows || []).find(([k]) => k === 'Always');
   assert.equal(always[1], rangeText(data.FOUR_BET.value));

@@ -144,7 +144,7 @@ export function blindSpots(root, params = {}) {
 const STEAL_PLAY = {
   value: 'Raise against anyone: it wants a call.',
   merged: 'Raise by default: it hopes the blinds fold.',
-  bluff: 'An optional hand: raise only when you know the blinds fold a lot.',
+  bluff: 'An optional steal: raise only when you know the blinds fold a lot.',
 };
 const DEFEND_PLAY = { value3bet: '3-bet', gap: 'Call' };
 

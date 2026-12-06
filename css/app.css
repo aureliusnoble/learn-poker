@@ -1537,3 +1537,61 @@ a.linkbtn { padding: 4px 0; }
 /* ---- r4 reach */
 /* Safety net: if the answers are ever taller than the room left, they scroll inside their own zone, never off the screen. */
 .round__foot { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+
+/* ---- r4 Q */
+/* The play-out (Play hands): each hand is played from the deal to your decision.
+   Its controls sit where the answers will be: how to watch (Step or Auto, remembered),
+   Skip (always one tap to the decision) and, when stepping, Next. */
+.playout { display: flex; align-items: center; gap: 8px; min-height: 64px; }
+.playout--empty { visibility: hidden; }
+.playout__mode { flex: none; }
+.playout__mode .seg__btn { flex: none; min-width: 56px; padding: 0 12px; }
+.playout .btn { min-height: 50px; font-size: 1.125rem; }
+.playout__skip { flex: 0 0 auto; min-width: 72px; margin-left: auto; }
+.playout__next { flex: 0 1 128px; }
+@media (max-height: 600px) { .playout { min-height: 50px; } }
+/* Whose turn it is: a warm ring on the seat about to act. */
+.tseat[data-turn] .tseat__plaque { box-shadow: 0 0 0 2px var(--felt), 0 0 0 5px var(--warn); }
+/* A fold is said on the felt until the next action. */
+.tbet[data-status="fold"] { background: transparent; color: var(--felt-muted); box-shadow: inset 0 0 0 1.5px rgb(168 185 214 / 0.55); }
+.ptable--playout { cursor: pointer; }
+@media (prefers-reduced-motion: no-preference) {
+  /* The deal: the cards arrive, then the blinds are posted. */
+  .ptable--dealt .tseat .cards, .ptable--dealt .tseat__backs { animation: dealin 0.26s ease-out both; }
+  .ptable--dealt .tbet { animation: postin 0.2s 0.26s ease-out both; }
+  .tseat[data-turn] .tseat__plaque { animation: turn 1.1s ease-in-out infinite alternate; }
+}
+@keyframes dealin { from { opacity: 0; translate: 0 -10px; } to { opacity: 1; translate: 0 0; } }
+@keyframes postin { from { opacity: 0; } to { opacity: 1; } }
+@keyframes turn { from { box-shadow: 0 0 0 2px var(--felt), 0 0 0 5px var(--warn); } to { box-shadow: 0 0 0 2px var(--felt), 0 0 0 5px rgb(250 178 25 / 0.45); } }
+
+/* The map at the top of Chapters: "Who is in the pot before you act?". A base is a tile.
+   What builds on it hangs from the tile on one line, the trunk, with the word that says
+   how it relates (same, plus, instead) and what changes. Progress is in the marks of the
+   chapter list (.crow__stat, .menu__done). */
+.cmap { display: flex; flex-direction: column; --trunk: color-mix(in srgb, var(--ink) 55%, var(--bg)); }
+.cmap__q { margin-bottom: 2px; }
+.cmap__answer { margin: 7px 0 3px; }
+.cmap__row { position: relative; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 0; color: inherit; text-decoration: none; }
+.cmap__text { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.cmap__title { font: 600 1.0625rem/1.15 var(--font-display); letter-spacing: 0.01em; }
+.cmap__rel { margin-right: 2px; color: var(--ink-2); font: 700 0.75rem/1 var(--font-display); letter-spacing: 0.09em; text-transform: uppercase; }
+.cmap__change { color: var(--muted); font-size: 0.8125rem; line-height: 1.25; text-wrap: pretty; }
+.cmap__row .crow__stat { flex: none; font-size: 0.875rem; }
+.cmap__base { border: 2px solid var(--trunk); border-radius: 12px; background: var(--surface); }
+.cmap__base .cmap__row { padding: 5px 8px 5px 12px; }
+.cmap__base .cmap__row + .cmap__row { border-top: 1px solid var(--line); }
+.cmap__row--base .cmap__title { font-size: 1.1875rem; font-weight: 700; }
+.cmap__row--base .cmap__rel { color: var(--ink); }
+/* The trunk runs down from the tile; each row is a branch off it, and it stops at the last one. */
+.cmap__hung { margin-left: 18px; }
+.cmap__hung > * { position: relative; padding-left: 18px; }
+.cmap__hung > .cmap__answer { margin: 0; padding-top: 6px; padding-bottom: 1px; }
+.cmap__hung > *::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 2px solid var(--trunk); }
+.cmap__hung > .cmap__row:last-child::before { bottom: auto; height: 16px; }
+.cmap__hung > .cmap__row::after { content: ""; position: absolute; left: 0; top: 14px; width: 12px; border-top: 2px solid var(--trunk); }
+.cmap__alone .cmap__row { padding-left: 14px; }
+.cmap__ready { margin-top: 6px; color: var(--ink); font-size: 0.9375rem; font-weight: 600; line-height: 1.3; }
+.cmap + .block { margin-top: 6px; }
+/* A chapter's own line from the map, at the top of its page. */
+.mapline { padding-left: 12px; border-left: 2px solid color-mix(in srgb, var(--ink) 55%, var(--bg)); color: var(--ink); font-size: 0.9375rem; line-height: 1.35; }

@@ -55,6 +55,14 @@ export const chaptersReady = (done = lessonDone) => CHAPTERS.filter((c) => kinds
 
 // ---- The plan
 
+// BASE FIRST (round 4). The two bases as kinds of hand: nobody is in (opening)
+// and a raise in front. Until the base drills are ticked (baseTicked in
+// chapters.js) the simulator passes these as `base`, and at least half of a
+// round is theirs when either can be dealt. This floor comes before the cap
+// on one kind (MOST): with one base kind to deal, it takes the half.
+export const BASE_KINDS = ['open', 'raised'];
+export const BASE_SHARE = 1 / 2;
+
 // No kind is over this share of a round, or under half its fair share.
 export const MOST = 0.4;
 const FOLD_SHARE = 1 / 4; // plain folds
@@ -102,9 +110,10 @@ export function sharesOf(ids, rates = {}) {
  * A round's plan: one slot a hand, { kind, mode }. `mode` is 'fold' for a
  * plain fold, 'clear' for a plain play, 'edge' for a hand from the kind's own
  * drill, which leans to the borderline. The kinds in `first` (missed last
- * round) lead the round.
+ * round) lead the round. `base`: the kinds that get at least half the round
+ * between them (see BASE FIRST above).
  */
-export function planRound(total, ids, { rates = {}, first = [] } = {}) {
+export function planRound(total, ids, { rates = {}, first = [], base = [] } = {}) {
   if (!ids.length) return [];
   const share = sharesOf(ids, rates);
   // Evenly spaced picks through the shares: each kind gets its share, rounded up or down.
@@ -127,6 +136,15 @@ export function planRound(total, ids, { rates = {}, first = [] } = {}) {
       slots.find((s) => s.kind === id).kind = to;
     }
   }
+  // Base first: hands move from the other kind with the most to the base kind with the fewest.
+  const favoured = base.filter((id) => ids.includes(id));
+  const based = (list) => list.filter((s) => favoured.includes(s.kind)).length;
+  while (favoured.length && based(slots) < Math.ceil(total * BASE_SHARE)) {
+    const from = ids.filter((k) => !favoured.includes(k) && count(slots, k) > 0).sort((a, b) => count(slots, b) - count(slots, a))[0];
+    if (!from) break;
+    const to = favoured.slice().sort((a, b) => count(slots, a) - count(slots, b))[0];
+    slots.find((s) => s.kind === from).kind = to;
+  }
   let plan = shuffle(slots);
   // New hands of the kinds missed last round come first.
   const lead = [];
@@ -135,7 +153,8 @@ export function planRound(total, ids, { rates = {}, first = [] } = {}) {
     if (i >= 0) lead.push(...plan.splice(i, 1));
     else if (ids.includes(kind)) {
       // The plan gave it no hand this round: it takes one from the kind with the most.
-      const top = ids.slice().sort((a, b) => count(plan, b) - count(plan, a))[0];
+      // (Not from a base kind, while the bases are favoured.)
+      const top = ids.filter((k) => !favoured.includes(k) || favoured.includes(kind)).sort((a, b) => count(plan, b) - count(plan, a))[0];
       const j = plan.findIndex((s) => s.kind === top);
       if (j >= 0 && count(plan, top) > 1) { plan.splice(j, 1); lead.push({ kind, mode: 'edge' }); }
     }
@@ -162,7 +181,10 @@ export function oweAnother(round, hand) {
   if (plan.filter((s) => s.kind === kind).length >= mostOf(plan.length, new Set(plan.map((s) => s.kind)).size)) return false;
   // Not the very next hand: one or two others come between.
   const from = round.i + 2;
-  const open = (s) => !s.owed && s.kind !== kind;
+  // While the bases are favoured, a miss of another kind does not take a base hand's place below their half.
+  const base = round.base || [];
+  const floor = base.length && !base.includes(kind) && plan.filter((s) => base.includes(s.kind)).length <= Math.ceil(plan.length * BASE_SHARE);
+  const open = (s) => !s.owed && s.kind !== kind && !(floor && base.includes(s.kind));
   let at = -1;
   for (let i = from; i < plan.length; i++) if (open(plan[i])) { at = i; break; }
   if (at < 0) {

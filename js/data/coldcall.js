@@ -411,6 +411,7 @@ export const SET_SPOTS = [
     options: ['fold', 'call'],
     correct: ['call'],
     why: 'You need 45bb, and both opponents started with more. A UTG raise is a strong range, and with two opponents a set is more likely to get paid. Call, unless a player who 3-bets a lot is still to act behind you.',
+    note: 'This is the book\'s own hand. Its usual list behind a raise and a call (chapter 6) stops at fives and folds fours.',
     factors: [['stacks', 'for', 'Need 45bb: 105bb to win from the raiser, 47bb from the caller'], ['strength', 'for', 'A UTG raise is a strong range'], ['style', 'for', 'Two opponents who can flop a pair worth paying with']],
     math: { call: 3, effective: 105 },
   },

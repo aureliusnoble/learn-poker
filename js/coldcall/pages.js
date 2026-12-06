@@ -46,7 +46,7 @@ function chartBrowser(redraw) {
     grid.el,
     legend([
       ...chart.categories.map((c) => ({ cls: c.cls, label: c.label })),
-      { cls: 'is-blank is-optional', label: 'Optional hands: call, or 3-bet a raiser who opens many hands' },
+      { cls: 'is-blank is-optional', label: 'Optional 3-bets: call, or 3-bet a raiser who opens many hands. Chapter 3 lists more against the cutoff' },
     ]),
     told
       ? h('p', { class: 'detail callchart__told', 'aria-live': 'polite' }, handTag(study.hand), h('span', null, h('strong', null, `${told.play}. `), told.why))
@@ -54,7 +54,7 @@ function chartBrowser(redraw) {
     h('dl', { class: 'cheat__rows' },
       [
         ['3-bet', src.value3bet.join(', ')],
-        ['Optional hands', src.optional3bet.join(', ')],
+        ['Optional 3-bets, against a raiser who opens many hands', src.optional3bet.join(', ')],
         ['Call', src.callLine],
       ].map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))));
 }
@@ -158,7 +158,8 @@ export function setTool(root) {
 
 /** The three charts, hand by hand. `params.filter` opens it on one raiser. */
 export function callDrill(root, params = {}) {
-  if (CHARTS.some((c) => c.id === params.filter)) filter = params.filter;
+  // Opened with no raiser named, it is every raiser, whatever it was last left on.
+  filter = CHARTS.some((c) => c.id === params.filter) ? params.filter : 'ALL';
   return spotDrill(root, {
     title: TITLES.drill,
     log: 'coldcall/drill',

@@ -84,7 +84,7 @@ export default [
         spot: raised('UTG', 'AJo'),
         head: 'One size, every time',
         text: 'You raise to 3bb: three times the big blind. The size never changes, so it tells the others nothing about your cards.',
-        callout: { kind: 'rule', title: 'One size', text: 'Raise to 3bb every time, whatever you hold. Chapter 7 adds one exception.' },
+        callout: { kind: 'rule', title: 'One size', text: 'Raise to 3bb every time, whatever you hold. Later chapters make it smaller against some opponents, never for your cards.' },
       },
       {
         spot: at('UTG', 'ATo'),

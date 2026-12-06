@@ -1,11 +1,15 @@
 // A chapter's own page, and the list of chapters. The chapter page draws the
 // one path through the chapter (lesson, its drill, lesson, its drill, then the
 // mixed drill) with the true state of each step, and marks one step as next.
+// The Chapters page opens with the map of the course (js/data/map.js): the two
+// bases as the trunk, every other topic hung from its base with one word (same,
+// plus, instead) and what changes. Each chapter page carries its line from it.
 import { h, fill } from './dom.js';
 import { shell, ICON } from './components.js';
 import { logOf } from './store.js';
 import { tick, asPct, TICK_ANSWERS, TICK_RIGHT, TICK_RULE } from './trend.js';
-import { CHAPTERS, chapterState, sideDrills, lessonDone, currentChapter } from './chapters.js';
+import { CHAPTERS, chapterOf, chapterState, stepState, pathOf, sideDrills, lessonDone, currentChapter, basesDone } from './chapters.js';
+import { MAP, MAP_ANSWERS, MAP_QUESTION, MAP_READY, CHAPTER_LINE } from './data/map.js';
 import { dueCount } from './today.js';
 import { KINDS } from './sources.js';
 import { PLAY_TITLE, PLAY_TEXT } from './play.js';
@@ -18,12 +22,14 @@ export { lessonDone, chapterState };
  * due for review. A finished chapter with reviews due is not shown as done.
  */
 export function standing(chapter, state = chapterState(chapter), due = dueCount(chapter.id)) {
-  if (!state.started) return { text: 'Not started', done: false, quiet: true };
+  if (!state.started) return { text: 'Not started', short: 'Not started', done: false, quiet: true };
   const parts = [];
   if (state.score != null) parts.push(asPct(state.score));
   else parts.push(`Lesson ${Math.min(state.lessonsDone + 1, state.lessons)} of ${state.lessons}`);
+  // `short`: the standing without the reviews, for a row with little room (the map).
+  const short = parts[0];
   if (due) parts.push(`${due} to review`);
-  return { text: parts.join(' · '), done: state.complete && !due, quiet: false };
+  return { text: parts.join(' · '), short, done: state.complete && !due, quiet: false };
 }
 
 const done = () => h('span', { class: 'menu__done' }, h('span', { html: ICON.check }), h('span', { class: 'sr' }, 'Done'));
@@ -34,6 +40,77 @@ export function drillLine(t) {
   if (t.ticked) return `${t.right} of last ${TICK_ANSWERS} right`;
   if (t.n < TICK_ANSWERS) return `${t.right} of ${t.n} right. ${t.left} more ${t.left === 1 ? 'answer' : 'answers'} to count.`;
   return `${t.right} of last ${TICK_ANSWERS} right. ${TICK_RIGHT} to pass.`;
+}
+
+// ---- The map
+
+const RELATION = { base: 'Base', same: 'Same', plus: 'Plus', instead: 'Instead' };
+
+/**
+ * Where a row of the map leads and how the learner stands there, in the marks
+ * the chapter list uses: { href, text, done, quiet }. A row that is a whole
+ * chapter has the chapter's standing; a row that is one lesson has that
+ * lesson's, with the score of the drill that follows it on the path.
+ */
+export function mapStanding(row) {
+  const chapter = chapterOf(row.chapter);
+  if (!row.lesson) {
+    const st = standing(chapter);
+    return { href: chapter.route, text: st.short, done: st.done, quiet: st.quiet };
+  }
+  const path = pathOf(chapter);
+  const at = path.findIndex((s) => s.kind === 'lesson' && s.id === row.lesson);
+  if (at < 0) return { href: chapter.route, text: '', done: false, quiet: true };
+  const read = stepState(path[at]).done;
+  const drill = path[at + 1] && path[at + 1].kind === 'drill' ? stepState(path[at + 1]) : null;
+  const href = path[at].href;
+  if (drill && drill.n) return { href, text: asPct(drill.right / drill.n), done: read && drill.ticked, quiet: false };
+  return read ? { href, text: 'Lesson read', done: !drill, quiet: false } : { href, text: 'Not started', done: false, quiet: true };
+}
+
+function mapRow(row) {
+  const st = mapStanding(row);
+  return h('a', { class: `cmap__row cmap__row--${row.relation}`, href: `#${st.href}` },
+    h('span', { class: 'cmap__text' },
+      h('span', { class: 'cmap__title' }, h('b', { class: 'cmap__rel' }, RELATION[row.relation]), ' ', row.title),
+      h('span', { class: 'cmap__change' }, row.change)),
+    // Little room: a row that is done shows the tick alone, and one not started yet shows nothing.
+    st.done ? done() : st.quiet ? h('span', { class: 'sr' }, st.text) : h('span', { class: 'crow__stat' }, st.text),
+    h('span', { class: 'menu__go', html: ICON.go }));
+}
+
+/**
+ * The map: one question, its answers, and under each the base or the topic it
+ * leads to. A base is a tile; what builds on it hangs from the tile on one
+ * line (the trunk), so the two bases are seen to carry the rest.
+ */
+export function courseMap() {
+  const kids = [];
+  let answer = null;
+  let base = null; // { id, tile, hung }: the base the next rows may hang from
+  const heading = (row) => {
+    if (row.answer === answer) return null;
+    answer = row.answer;
+    const a = MAP_ANSWERS.find((x) => x.id === row.answer);
+    return a ? h('p', { class: 'eyebrow cmap__answer' }, a.title) : null;
+  };
+  for (const row of MAP) {
+    const head = heading(row);
+    if (row.relation === 'base' && !row.under) {
+      base = { id: row.id, tile: h('div', { class: 'cmap__base' }, mapRow(row)), hung: h('div', { class: 'cmap__hung' }) };
+      kids.push(head, base.tile, base.hung);
+    } else if (base && row.under === base.id) {
+      // The other chapter of the same base joins its tile; anything else hangs from it.
+      (row.relation === 'base' ? base.tile : base.hung).append(...[head, mapRow(row)].filter(Boolean));
+    } else {
+      base = null;
+      kids.push(head, h('div', { class: 'cmap__alone' }, mapRow(row)));
+    }
+  }
+  return h('section', { class: 'cmap', 'aria-label': 'How the chapters fit together' },
+    h('h2', { class: 'h2 cmap__q' }, MAP_QUESTION),
+    kids,
+    basesDone() ? h('p', { class: 'cmap__ready' }, MAP_READY) : null);
 }
 
 /** One row of the chapter list: number, name, true standing. `blurb` adds the chapter's one-line summary. */
@@ -94,6 +171,8 @@ export const chapterPage = (chapter) => (root) => {
   const extras = sideDrills(chapter);
   fill(main,
     h('p', { class: 'lede' }, chapter.blurb),
+    // Where the chapter sits on the map.
+    CHAPTER_LINE[chapter.id] ? h('p', { class: 'mapline' }, CHAPTER_LINE[chapter.id]) : null,
     state.complete
       ? h('section', { class: 'note note--done' },
         h('p', null, h('strong', null, 'Every step is ticked. '), due ? 'Reviews keep it that way.' : 'Its hands come back in today’s practice when they are due.'),
@@ -120,13 +199,16 @@ export const chapterPage = (chapter) => (root) => {
     after && !(state.complete && !due) ? h('a', { class: 'linkbtn', href: `#${after.route}` }, `Next chapter: ${after.title}`) : null);
 };
 
-/** The Chapters place: every chapter with its standing, then practice that mixes them. */
+/** The Chapters place: the map, every chapter with its standing, then practice that mixes them. */
 export function chaptersPage(root) {
   const main = shell(root, { title: 'Chapters' });
   const current = currentChapter();
   fill(main,
-    h('p', { class: 'lede' }, 'Each chapter is a short path: a lesson at the table, then its drill. They build on each other, so work from the top.'),
-    h('nav', { class: 'menu', 'aria-label': 'Chapters' }, CHAPTERS.map((c) => chapterRow(c, { current: c === current, blurb: true }))),
+    courseMap(),
+    h('section', { class: 'block' },
+      h('h2', { class: 'h2' }, 'In the book’s order'),
+      h('p', { class: 'hint' }, 'Each chapter is a short path: a lesson at the table, then its drill.'),
+      h('nav', { class: 'menu', 'aria-label': 'Chapters' }, CHAPTERS.map((c) => chapterRow(c, { current: c === current, blurb: true })))),
     group('Mixed practice', null, [
       row({ route: 'play', title: PLAY_TITLE, text: PLAY_TEXT }),
     ]));

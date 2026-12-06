@@ -125,7 +125,7 @@ test('a missed hand is shown the way to remember its row', () => {
 test('the quick facts are the facts', () => {
   const fact = (id) => FACTS.find((f) => f.id === id);
   assert.equal(fact('size').a, `${OPEN_SIZE_BB}bb`);
-  assert.match(fact('size').why, /^Raise to 3 big blinds every time, whatever you hold\. Chapter 7 adds one exception\.$/);
+  assert.match(fact('size').why, /^Raise to 3 big blinds every time, whatever you hold\. Later chapters make it smaller against some opponents, never for your cards\.$/);
   assert.equal(fact('pair-utg').a, low('UTG', 'pairs'));
   assert.equal(fact('pair-mp').a, low('MP', 'pairs'));
   assert.equal(low('CO', 'pairs'), '22');
@@ -189,7 +189,7 @@ test('the lessons teach the chart, the notation, pairs and the lowest hand', () 
   // "Open" is defined once, as being the first to raise, and so is "lowest hand".
   assert.match(all(first), /Being the first to raise is called \*\*opening\*\*/);
   assert.equal(all(first).match(/\*\*lowest hand\*\*/g).length, 1);
-  assert.match(all(first), /Raise to 3bb every time, whatever you hold\. Chapter 7 adds one exception\./);
+  assert.match(all(first), /Raise to 3bb every time, whatever you hold\. Later chapters make it smaller against some opponents, never for your cards\./);
   assert.match(all(first), /\*\*pocket pair\*\*/);
   assert.match(all(chart), /\*\*row\*\*/);
   assert.match(all(chart), /\*\*range\*\*/);

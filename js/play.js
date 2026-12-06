@@ -13,10 +13,10 @@ import { shell } from './components.js';
 import { SEATS_BY_COUNT, bb } from './table.js';
 import { threeBetSize, fourBetSize, isoSize } from './sizing.js';
 import { spotDrill, deckOf } from './spotdrill.js';
-import { CHAPTERS, chapterOf, lessonDone as lessonRead } from './chapters.js';
+import { CHAPTERS, chapterOf, lessonDone as lessonRead, baseTicked } from './chapters.js';
 import { advise, factOf, plainPlay, OPEN_CHARTS, openSpotAt } from './advise.js';
 import { KINDS, seatSpotAt, factSpot, ALL_FACTS, FACT_SETS } from './sources.js';
-import { lessonDone, kindsReady, chaptersReady, planRound, dealHand, oweAnother, missRates, followOf } from './deal.js';
+import { lessonDone, kindsReady, chaptersReady, planRound, dealHand, oweAnother, missRates, followOf, BASE_KINDS } from './deal.js';
 
 // Other pages take these from here, as they always have.
 export { OPEN_CHARTS, openSpotAt, seatSpotAt, factSpot, ALL_FACTS };
@@ -122,7 +122,7 @@ function tell({ spot, result, said }) {
     const fact = factOf(spot.why, { room: true }) || spot.fact || said.why;
     return { why: join(fact), note: aside || fact.length > 120 ? null : side(110), source };
   }
-  const fact = spot.fact || said.why;
+  const fact = spot.link && spot.fact ? `${spot.fact} ${spot.link}` : spot.fact || said.why;
   const line = mistakeLine(spot, result.id);
   return { why: line ? [line, join(fact, 110)] : join(fact), chose: null, note: aside || fact.length > 90 ? null : side(90), source };
 }
@@ -178,6 +178,8 @@ export function simulator(root, params = {}) {
     bucket: 'hands',
     total: HANDS,
     depth: true,
+    // Each hand is played out from the deal to your decision, so you see how it got there.
+    playout: true,
     // No second tries: a miss is followed by another hand of its kind.
     retry: false,
     // A hand met here first does not use up the day's new items.
@@ -194,7 +196,9 @@ export function simulator(root, params = {}) {
     },
     seed: (round, last) => {
       const kinds = ids();
-      round.plan = planRound(round.total, kinds, { rates: missRates(kinds), first: missedKinds(last) });
+      // Until the base drills are ticked, at least half the round is the two bases.
+      round.base = baseTicked() ? [] : BASE_KINDS;
+      round.plan = planRound(round.total, kinds, { rates: missRates(kinds), first: missedKinds(last), base: round.base });
       round.seen = [];
       round.seats = {};
       round.byKind = {};

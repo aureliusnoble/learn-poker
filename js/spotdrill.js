@@ -35,9 +35,9 @@ import { noteFilter } from './nav.js';
 import { roundNote } from './trend.js';
 import {
   ROUND, newRound, nextItem, missesOf, score, roundOver, roundSummary, boxWeight, onKeys,
-  drillFrame, promptCard, verdictText, orderAnswers, playLike, midSentence, roundKey, saveRound, loadRound, clearRound, leaveText,
+  drillFrame, promptCard, verdictText, orderAnswers, playLike, midSentence, roundKey, saveRound, loadRound, clearRound, leaveText, playoutOn,
 } from './drill.js';
-import { readSpot, tableView, spotLine, readsList, optionLabel, optionPhrase } from './table.js';
+import { readSpot, tableView, spotLine, readsList, optionLabel, optionPhrase, storySoFar, storyLine } from './table.js';
 import { factorList, setMath, rangeLens } from './feedback.js';
 import { nextSteps } from './chapters.js';
 
@@ -116,6 +116,9 @@ export const pickSpots = (spots, only) => {
  *        fresh?: false when a first meeting here must not use up the day's new items,
  *        tell?({ spot, info, result }): parts of the feedback to replace ({ why, note, source, chose }),
  *        follow?(spot, result, round): the next decision of the same hand, when it goes on,
+ *        playout?: true to play each hand out on the table, from the deal to the learner's
+ *                  decision, before the question is asked (frame.watch in drill.js). A round
+ *                  picked back up opens at the decision,
  *        summary?(round): more for the end-of-round screen ({ kinds, note, leak, carried }) }
  */
 export function spotDrill(root, cfg) {
@@ -132,6 +135,7 @@ export function spotDrill(root, cfg) {
   let resumed = false; // true for the first question of a round picked back up
   let follow = null; // the next decision of the hand on the table, when the action comes back
   let chained = false; // true while that next decision is being asked
+  let watcher = null; // the hand being played out before its question, while it is
   let t0;
 
   const filter = cfg.filter || null;
@@ -203,8 +207,12 @@ export function spotDrill(root, cfg) {
     info = spot.hero ? readSpot(spot) : null;
     // A hand that goes on keeps the cards it was dealt.
     if (!sameCards || !suits) suits = spot.hero && spot.hero.hand ? dealSuits(spot.hero.hand) : null;
+    // A hand that is watched plays from the deal; one that goes on, from your own last action.
+    const playout = animate && !!cfg.playout && playoutOn() && !!spot.hero && !spot.hideSeats;
+    const from = playout && sameCards ? Math.max(0, info.frames.map((f) => (f.step ? f.step.seat : null)).lastIndexOf(spot.hero.seat)) : 0;
     // Stacks are drawn only when the spot gives one: at 100bb all round they are noise.
-    view = spot.hero ? tableView(spot, info, { suits, animate, hideSeats: !!spot.hideSeats, plain: !spot.stacks && !spot.hero.stack }) : null;
+    view = spot.hero ? tableView(spot, info, { suits, animate, hideSeats: !!spot.hideSeats, plain: !spot.stacks && !spot.hero.stack, playout, startAt: from }) : null;
+    watcher = playout ? {} : null;
     t0 = performance.now();
   }
 
@@ -241,7 +249,7 @@ export function spotDrill(root, cfg) {
   }
 
   function answer(id) {
-    if (phase !== 'ask') return;
+    if (phase !== 'ask' || watcher) return;
     resumed = false;
     const ok = spot.correct.includes(id);
     // The right raise still needs the right size.
@@ -379,7 +387,8 @@ export function spotDrill(root, cfg) {
     ].filter(Boolean);
     const said = {
       verdict: head,
-      why: sizeMiss ? spot.size.why : spot.why,
+      // On a miss, a rule that is the same as one already learned says so (spot.link).
+      why: sizeMiss ? spot.size.why : !result.ok && spot.link ? `${spot.why} ${spot.link}` : spot.why,
       chose: chose || null,
       note: spot.note || null,
       more: tools.length
@@ -423,6 +432,21 @@ export function spotDrill(root, cfg) {
         depth: !(spot.hideDepth && !done) && !!(cfg.depth || spot.math || spot.stacks || spot.hero.stack),
       }) : null,
     };
+    if (watcher && phase === 'ask') {
+      // The hand is played out first. The question and the answers come when the action reaches you.
+      const { facts, ...scene } = zones;
+      watcher = frame.watch({
+        ...scene,
+        view,
+        line: (at) => storyLine(storySoFar(spot, info, at)),
+        onDone: () => {
+          watcher = null;
+          t0 = performance.now();
+          draw();
+        },
+      });
+      return;
+    }
     if (done) {
       frame.feedback({
         ...zones,
@@ -447,9 +471,9 @@ export function spotDrill(root, cfg) {
   }
 
   // At a desk, Enter or Space moves on, and the number keys answer.
-  const next = () => (phase === 'done' ? advance() : false);
+  const next = () => (phase === 'done' ? advance() : watcher && watcher.tap ? watcher.tap() : false);
   const nth = (n) => () => {
-    const opts = phase === 'size' ? spot.size.options : phase === 'ask' ? choices : [];
+    const opts = phase === 'size' ? spot.size.options : phase === 'ask' && !watcher ? choices : [];
     if (!opts[n]) return false;
     return phase === 'size' ? answerSize(opts[n].id) : answer(opts[n].id);
   };

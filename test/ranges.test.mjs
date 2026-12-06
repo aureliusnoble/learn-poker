@@ -179,9 +179,9 @@ test('short-handed tables drop the earliest seats', () => {
 
 test('raise sizes follow position', () => {
   const label = (size) => size.options.find((o) => o.id === size.correct).label;
-  assert.equal(label(threeBetSize({ hero: { seat: 'BTN', hand: 'AA' }, action: [['CO', 'raise', 3]] })), '10.5bb');
-  assert.equal(label(threeBetSize({ hero: { seat: 'BB', hand: 'AA' }, action: [['CO', 'raise', 3]] })), '9bb');
-  assert.equal(label(threeBetSize({ hero: { seat: 'SB', hand: 'AA' }, action: [['BTN', 'raise', 2.5]] })), '7.5bb');
+  assert.equal(label(threeBetSize({ hero: { seat: 'BTN', hand: 'AA' }, action: [['CO', 'raise', 3]] })), '9bb');
+  assert.equal(label(threeBetSize({ hero: { seat: 'BB', hand: 'AA' }, action: [['CO', 'raise', 3]] })), '10.5bb');
+  assert.equal(label(threeBetSize({ hero: { seat: 'SB', hand: 'AA' }, action: [['BTN', 'raise', 2.5]] })), '9bb');
   assert.equal(label(fourBetSize({ hero: { seat: 'BTN', hand: 'AA' }, action: [['BTN', 'raise', 3], ['BB', 'raise', 10]] })), '22bb');
   assert.equal(label(fourBetSize({ hero: { seat: 'CO', hand: 'AA' }, action: [['CO', 'raise', 3], ['BTN', 'raise', 10]] })), '25bb');
 });
@@ -339,13 +339,13 @@ test('a squeeze is the 3-bet size plus 3bb a caller', () => {
     const size = threeBetSize(spot);
     return size.options.find((o) => o.id === size.correct).label;
   };
-  assert.equal(label({ hero: { seat: 'BTN', hand: 'AA' }, action: [['UTG', 'raise', 3], ['MP', 'call']] }), '13.5bb');
-  assert.equal(label({ hero: { seat: 'BB', hand: 'AA' }, action: [['BTN', 'raise', 3], ['SB', 'call']] }), '12bb');
-  assert.equal(label({ hero: { seat: 'BTN', hand: 'AA' }, action: [['UTG', 'raise', 3], ['MP', 'call'], ['CO', 'call']] }), '16.5bb');
+  assert.equal(label({ hero: { seat: 'BTN', hand: 'AA' }, action: [['UTG', 'raise', 3], ['MP', 'call']] }), '12bb');
+  assert.equal(label({ hero: { seat: 'BB', hand: 'AA' }, action: [['BTN', 'raise', 3], ['SB', 'call']] }), '13.5bb');
+  assert.equal(label({ hero: { seat: 'BTN', hand: 'AA' }, action: [['UTG', 'raise', 3], ['MP', 'call'], ['CO', 'call']] }), '15bb');
   // A min-raise is sized as if it had been 3bb.
-  assert.equal(label({ players: 4, hero: { seat: 'SB', hand: 'TT' }, sizeBase: 3, action: [['CO', 'raise', 2], ['BTN', 'call']] }), '12bb');
+  assert.equal(label({ players: 4, hero: { seat: 'SB', hand: 'TT' }, sizeBase: 3, action: [['CO', 'raise', 2], ['BTN', 'call']] }), '13.5bb');
   // With nobody in between it is still a plain 3-bet.
-  assert.equal(label({ hero: { seat: 'BTN', hand: 'AA' }, action: [['CO', 'raise', 3]] }), '10.5bb');
+  assert.equal(label({ hero: { seat: 'BTN', hand: 'AA' }, action: [['CO', 'raise', 3]] }), '9bb');
 });
 
 test('the squeeze and blind charts hold the hands the book shades', () => {

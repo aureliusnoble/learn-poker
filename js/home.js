@@ -42,7 +42,8 @@ function todayCard(p) {
       h('p', { class: 'hero__text' }, `Nothing is due. ${nextDueWords(nextDue())}`.trim()),
       h('a', { class: 'btn btn--quiet btn--wide', href: '#today' }, `Practise anyway: ${plural(p.total, 'question')}`));
   }
-  const from = p.fresh && p.chapter ? ` from ${p.chapter.title}` : '';
+  // New items are named by their chapter when they all come from one.
+  const from = p.fresh && p.from ? ` from ${p.from.title}` : '';
   return h('section', { class: 'hero' },
     h('p', { class: 'eyebrow' }, 'Today’s practice'),
     h('h2', { class: 'hero__title' }, plural(p.total, 'question')),

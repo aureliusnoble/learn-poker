@@ -37,16 +37,14 @@ export const OFFSUIT_OVER_CALLS = ['AKo', 'AQo'];
 /**
  * A squeeze is a 3-bet plus this much for every caller.
  * The 3-bet multiples themselves live in threebet.js (THREE_BET_SIZE), which
- * sizing.js works from. The book prints them the other way round (3.5 times
- * out of position, 3 in position); this app uses the owner's choice of the
- * bigger raise in position.
+ * sizing.js works from: 3 times in position, 3.5 times out, as the book prints them.
  */
 export const SQUEEZE_PER_CALLER = 3;
 /**
  * The same two multiples, for the sums this file writes out. They are repeated
  * here because threebet.js imports this file; the tests hold the two together.
  */
-export const SQUEEZE_MULTIPLE = { inPosition: 3.5, outOfPosition: 3 };
+export const SQUEEZE_MULTIPLE = { inPosition: 3, outOfPosition: 3.5 };
 /** Against a min-raise the squeeze is sized as if the raise had been this big. */
 export const MIN_RAISE = { size: 2, sizeAs: 3 };
 
@@ -123,8 +121,8 @@ export const CHEAT = [
     rows: [
       ...VALUE_ROWS.map((r) => [r.label, r.hands]),
       ['As a bluff', 'Never at small stakes'],
-      ['Optional hands', VALUE_ROWS.map((r) => `${r.seats.join(' or ')}: ${r.optional}`).join(' · ')],
-      ['Squeeze the optional hands', 'Only when the raiser opens many hands and the caller calls a lot'],
+      ['Optional squeezes', VALUE_ROWS.map((r) => `${r.seats.join(' or ')}: ${r.optional}`).join(' · ')],
+      ['Squeeze them', 'Only when the raiser opens many hands and the caller calls a lot'],
     ],
   },
   {
@@ -147,14 +145,11 @@ export const CHEAT = [
   SIZES_CARD,
 ];
 
-/** Why two of the book's own hands show a different size. Shown under the first block. */
-export const SIZE_NOTE = `The book prints the two multiples the other way round. This app uses the bigger raise in position everywhere, so two of the book's hands show ${squeezeTo(IP, 1)} where the app says ${squeezeTo(OOP, 1)}.`;
-
 export const TRICKS = [
   `A squeeze is a 3-bet with a toll: add ${bb(SQUEEZE_PER_CALLER)} for every caller.`,
   'The earlier the raiser, the fewer hands squeeze: KK+ against UTG, QQ+ against MP, JJ+ against the cutoff or button.',
   `Suited or paired to over-call. Offsuit hands squeeze or fold, bar ${OFFSUIT_OVER_CALLS.join(' and ')}.`,
-  `An over-call costs three limps, so the list is shorter than for limping behind: no pair below ${FLOOR.pair}, no connector below ${FLOOR.connector}.`,
+  `An over-call costs three limps, so the list stops higher than for limping behind: no pair below ${FLOOR.pair}, no connector below ${FLOOR.connector}.`,
   'Look behind you before you over-call. One player who 3-bets a lot turns an over-call into a fold.',
 ];
 
@@ -174,12 +169,12 @@ export const FACTS = [
   { id: 'val-utg', q: 'Which hands always squeeze against a UTG raise and a caller?', a: rangeOf('UTG'), wrong: [rangeOf('MP'), rangeOf('CO'), 'Any pair'], why: 'UTG raises only strong hands, so few of yours are ahead.' },
   { id: 'val-mp', q: 'Which hands always squeeze against an MP raise and a caller?', a: rangeOf('MP'), wrong: [rangeOf('UTG'), rangeOf('CO'), 'TT+, AJ+'], why: 'One seat later than UTG, and one more pair: queens.' },
   { id: 'val-late', q: 'Which hands always squeeze against a cutoff or button raise and a caller?', a: rangeOf('CO'), wrong: [rangeOf('UTG'), rangeOf('MP'), 'Any pair'], why: 'Late seats raise a lot of hands, so more of yours are ahead.' },
-  { id: 'optional', q: 'When do you squeeze the optional hands?', a: 'The raiser opens many hands and the caller calls a lot', wrong: ['Always', 'Whenever you are in position', 'Only from the blinds'], why: 'Against a raiser who opens few hands they are not far enough ahead. Over-call them instead.' },
+  { id: 'optional', q: 'When do you squeeze the optional squeezes (such as queens against UTG)?', a: 'The raiser opens many hands and the caller calls a lot', wrong: ['Always', 'Whenever you are in position', 'Only from the blinds'], why: 'Against a raiser who opens few hands they are not far enough ahead. Over-call them instead.' },
   { id: 'caller', q: 'What does a player who just calls a raise usually hold?', a: 'A middling hand', wrong: ['Aces or kings', 'Nothing at all', 'The same hands as the raiser'], why: 'With a big hand they would usually have re-raised.' },
   { id: 'pair-floor', q: 'The smallest pair that over-calls?', a: FLOOR.pair, wrong: ['22', '77', 'TT'], why: `The pairs on the over-calling chart run from TT down to ${FLOOR.pair}.` },
   { id: 'connector-floor', q: 'The lowest suited connector that over-calls?', a: FLOOR.connector, wrong: ['54s', '65s', '98s'], why: `Suited connectors over-call from ${connectors[0]} down to ${FLOOR.connector}.` },
   { id: 'offsuit', q: 'Which offsuit hands may over-call?', a: `Only ${OFFSUIT_OVER_CALLS.join(' and ')}`, wrong: ['Any two cards ten or higher', 'KQo and AJo', 'Any offsuit ace'], why: 'Offsuit hands squeeze or fold. These two are strong enough to call when they are outside the squeezing range.' },
-  { id: 'cost', q: 'Why do fewer hands over-call than limp behind?', a: 'A call costs about three times as much', wrong: ['Suited hands are worse against raises', 'You are always out of position', 'Raisers never pay off'], why: 'Calling 3bb is three times the price of limping for 1bb.' },
+  { id: 'cost', q: 'Why do the over-calling pairs stop higher than the pairs that limp behind?', a: 'A call costs about three times as much', wrong: ['Suited hands are worse against raises', 'You are always out of position', 'Raisers never pay off'], why: 'Calling 3bb is three times the price of limping for 1bb.' },
   { id: 'behind', q: 'A player who 3-bets a lot is still to act. You hold 98s, an over-calling hand.', a: 'Fold', wrong: ['Call as usual', 'Squeeze as a bluff', 'Go all-in'], why: 'If you call they can squeeze, and you would have to fold.' },
 ];
 

@@ -56,6 +56,15 @@
 //   label } }], ... }) shows the score with no pass mark, then one row a kind of hand
 //   ("Opening: 4 of 5"), names the weakest and gives one button to what teaches it.
 //
+// ROUND 4, WATCHING A HAND PLAY OUT (Play hands).
+//   frame.watch({ round, chip, stage: view.el, view, line: (at) => node, onDone })
+//   plays the hand on the table from the deal to the learner's decision, then calls onDone
+//   (which draws the question with frame.ask). `view` is tableView(..., { playout: true }).
+//   Two ways to watch, chosen by the small control at the bottom and remembered (watchMode):
+//   'auto' plays by itself (a tap on the table skips to the decision), 'step' waits for a tap
+//   on the table or on Next for each action. Skip always goes straight to the decision.
+//   Scripts that only want the decision set `window.__playout = false` before the app loads.
+//
 // KEEPING A ROUND. saveRound(roundKey(filter), round, { extra }) after every
 // answer; loadRound(key) when the page opens (null when there is none, or it
 // is finished or stale); clearRound(key) when the round ends or is left.
@@ -382,6 +391,25 @@ export function tapGuard(now = () => Date.now()) {
 const taps = tapGuard(() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
 let frames = 0;
 
+// ---- Watching a hand play out
+
+const WATCH_KEY = 'lp.playout';
+/** How a hand is watched: 'auto' (it plays by itself) or 'step' (a tap for each action). */
+export function watchMode() {
+  try { return localStorage.getItem(WATCH_KEY) === 'step' ? 'step' : 'auto'; } catch { return 'auto'; }
+}
+export function setWatchMode(mode) {
+  try { localStorage.setItem(WATCH_KEY, mode === 'step' ? 'step' : 'auto'); } catch { /* not kept */ }
+}
+/** False when a script has asked for hands to open at the decision. */
+export const playoutOn = () => !(typeof window !== 'undefined' && window.__playout === false);
+/**
+ * The pause after each thing shown, when the hand plays by itself: the deal,
+ * a fold, a bet (a limp, a call, a raise). About 0.7s an action. `turn` is the
+ * beat between the last action and the question when stepping by hand.
+ */
+export const WATCH_MS = { deal: 650, fold: 500, bet: 800, turn: 350 };
+
 // ---- The frame
 
 // Answers too long to sit side by side. Many short ones (ten hands, six seats) are not wordy: they go in a grid.
@@ -395,7 +423,7 @@ export function promptCard(...kids) {
 
 /**
  * Lays out the one frame every drill and lesson uses and returns
- * { main, draw, ask, feedback, sheet, close }. See the top of this file.
+ * { main, draw, ask, feedback, watch, sheet, close }. See the top of this file.
  *   back      the route the close button goes to
  *   guard()   returns { title, text } when leaving would lose something, else null
  *   onLeave() called when the learner confirms leaving
@@ -606,6 +634,76 @@ export function drillFrame(root, { back = 'home', unsaved = () => null, kind = '
     toggle.onclick = () => set(!open);
   }
 
+  /**
+   * A hand played out on the table before its question: see the top of this
+   * file. Returns { tap() }: what a key press does (the next action when
+   * stepping, straight to the decision when it plays by itself).
+   */
+  function watch({ view, line, onDone, ...zones }) {
+    let mode = watchMode();
+    let timer = null;
+    let over = false;
+    const lineBox = h('div', { class: 'playout__line' });
+    const paint = () => fill(lineBox, line(view.at));
+    const end = () => {
+      if (over) return;
+      over = true;
+      clearTimeout(timer);
+      view.el.removeEventListener('click', onTable);
+      view.finish();
+      onDone();
+    };
+    const wait = (ms) => {
+      clearTimeout(timer);
+      // A hand left behind (the page changed, another round began) just stops.
+      timer = setTimeout(() => (view.el.isConnected ? advance() : (over = true)), ms);
+    };
+    function advance() {
+      if (over) return null;
+      clearTimeout(timer);
+      const did = view.step();
+      if (!did) return end();
+      paint();
+      const pause = did.kind === 'fold' ? WATCH_MS.fold : WATCH_MS.bet;
+      // The last action is on the table: a beat to read it, then the question.
+      if (view.at >= view.last) return wait(mode === 'auto' ? pause : WATCH_MS.turn);
+      if (mode === 'auto') wait(pause);
+      return null;
+    }
+    const tap = () => (mode === 'step' ? advance() : end());
+    function onTable() { tap(); }
+
+    const next = h('button', { type: 'button', class: 'btn btn--primary playout__next', onclick: advance }, 'Next');
+    const modes = ['step', 'auto'].map((id) => h('button', { type: 'button', class: 'seg__btn', onclick: () => setMode(id) }, id === 'step' ? 'Step' : 'Auto'));
+    const setMode = (to, keep = true) => {
+      mode = to;
+      if (keep) setWatchMode(to);
+      modes.forEach((b, i) => {
+        const on = (i === 0) === (to === 'step');
+        b.classList.toggle('is-on', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
+      next.hidden = to !== 'step';
+      if (over || !keep) return;
+      if (to === 'auto') wait(300);
+      else if (view.at < view.last) clearTimeout(timer);
+    };
+    setMode(mode, false);
+    const bar = h('div', { class: 'playout' },
+      h('div', { class: 'seg playout__mode', role: 'group', 'aria-label': 'How the hand plays' }, modes),
+      h('button', { type: 'button', class: 'btn btn--quiet playout__skip', 'aria-label': 'Skip to your turn', onclick: end }, 'Skip'),
+      next);
+    // Nothing to watch (you are first to act): the cards are dealt, then the question.
+    const empty = view.at >= view.last;
+    if (empty) bar.classList.add('playout--empty');
+    paint();
+    draw({ ...zones, facts: lineBox, foot: bar });
+    view.el.addEventListener('click', onTable);
+    if (empty) wait(view.el.classList.contains('ptable--dealt') ? WATCH_MS.turn : 0);
+    else if (mode === 'auto') wait(WATCH_MS.deal);
+    return { tap };
+  }
+
   /** The lesson that teaches this, as a link. Leaving by it keeps the round. */
   function sourceLink({ label, route, params = null }) {
     return h('a', {
@@ -615,7 +713,7 @@ export function drillFrame(root, { back = 'home', unsaved = () => null, kind = '
     }, h('span', { class: 'feedback__sourcelabel' }, label), h('span', { class: 'feedback__sourcego', html: ICON.go }));
   }
 
-  const api = { main, top, stage, mid, foot, draw, ask, feedback, sheet, close: leave };
+  const api = { main, top, stage, mid, foot, draw, ask, feedback, watch, sheet, close: leave };
   main.frame = api;
   return api;
 }

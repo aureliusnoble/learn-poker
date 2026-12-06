@@ -3,7 +3,7 @@
 // One rule decides a steal, and the lessons, the drills and the cheat sheet all
 // read it from here:
 //   the hand   three layers. "Wants a call" raises against anyone. The rest of
-//              the seat's normal range raises by default. The optional hands come
+//              the seat's normal range raises by default. The optional steals come
 //              in only when every blind left is known to fold a lot.
 //   the size   3bb by default, 2.5bb against blinds who fold a lot or 3-bet a
 //              lot. It goes by the blinds, never by the cards.
@@ -18,6 +18,7 @@ import { stat } from '../store.js';
 import { weightedPick, pick } from '../dom.js';
 import { boxWeight, edgeWeight } from '../drill.js';
 import { againstSteal } from '../opponents.js';
+import { readThreeBet } from '../threebet/model.js';
 
 export const TOPIC = 'blinds';
 
@@ -64,13 +65,13 @@ export const STEAL_CHARTS = ['CO', 'BTN', 'SB'].map((seat) => makeChart({
   id: seat,
   name: seat,
   title: `Stealing from the ${SEAT[seat]}`,
-  // The headline is the range you open with no read. The whole chart is that plus the optional hands.
+  // The headline is the range you open with no read. The whole chart is that plus the optional steals.
   figure: [whole(POS[seat].pct), ' of hands by default'],
-  blurb: `Raise the first two layers by default. Add the ${MODERATE_ADDS[seat].length} optional hands (${whole(MODERATE_PCT[seat])} of hands in all) only when you know ${seat === 'SB' ? 'the big blind folds' : 'both blinds fold'} a lot.`,
+  blurb: `Raise the first two layers by default. Add the ${MODERATE_ADDS[seat].length} optional steals (${whole(MODERATE_PCT[seat])} of hands in all) only when you know ${seat === 'SB' ? 'the big blind folds' : 'both blinds fold'} a lot.`,
   categories: [
     { id: 'value', label: 'Raise: wants a call', tokens: PREFER_CALL },
     { id: 'merged', label: 'Raise: hopes they fold', tokens: restOf(seat) },
-    { id: 'bluff', label: 'Optional hands: only if they fold a lot', tokens: MODERATE_ADDS[seat] },
+    { id: 'bluff', label: 'Optional steals: only if they fold a lot', tokens: MODERATE_ADDS[seat] },
   ],
 }));
 const STEAL_CHART = Object.fromEntries(STEAL_CHARTS.map((c) => [c.id, c]));
@@ -132,19 +133,21 @@ export function adviseSteal(spot, info = readSpot(spot)) {
       layer: 'merged',
       correct: ['open'],
       leaks: { fold: 'tight' },
+      link: mood === 'tight' ? null : LINKS.sameOpen,
       why: seat === 'SB'
         ? `${name} ${isAre(hand)} in your normal small blind range, which is the cutoff's. You hope the big blind folds.`
         : `${name} ${isAre(hand)} in your normal ${SEAT[seat]} range. You hope the blinds fold, and you act last after the flop if one of them calls.`,
     };
   }
   if (WIDER[seat].has(hand)) {
-    const extra = `${name} ${isAre(hand)} one of the ${SEAT[seat]}'s optional hands`;
+    const extra = `${name} ${isAre(hand)} one of the ${SEAT[seat]}'s optional steals`;
     if (mood === 'tight') {
       return {
         ...out,
         layer: 'bluff',
         correct: ['open'],
         leaks: { fold: 'tight' },
+        link: LINKS.plusSteal,
         // From the small blind half a blind is already in, so the button's break-even figures do not apply.
         why: two
           ? `Each blind folds 80% of the time, so both fold 64% of the time. A ${SMALL} raise needs ${barFor(2.5)}, so it pays for itself. ${extra}, and against blinds that fold this much they come in.`
@@ -173,7 +176,7 @@ export function adviseSteal(spot, info = readSpot(spot)) {
     layer: null,
     correct: ['fold'],
     leaks: { open: 'loose' },
-    why: `${name} ${isAre(hand)} not a raise from the ${SEAT[seat]}, even with the optional hands.`,
+    why: `${name} ${isAre(hand)} not a raise from the ${SEAT[seat]}, even with the optional steals.`,
   };
 }
 
@@ -313,6 +316,13 @@ function callLine(seat, key) {
 const SB_ODD = ['QTo', 'JTo'].filter((hand) => !DEFEND_CHART.SB.hands.has(hand));
 const SB_ODD_WORDS = SB_ODD.map(describeHand).join(' and ');
 
+/** The clause a miss carries where the rule is one already learned. */
+export const LINKS = {
+  sameThreeBet: 'They are the same hands you 3-bet in chapter 3 against a cutoff or button raise.',
+  sameOpen: 'With no read, a steal is the same as your opening raise.',
+  plusSteal: 'It is your opening chart, plus the optional steals.',
+};
+
 /** The play in a blind when a cutoff or button raise is folded round to you. */
 export function adviseDefend(spot) {
   const { seat, hand } = spot.hero;
@@ -326,6 +336,20 @@ export function adviseDefend(spot) {
       correct: ['3bet'],
       leaks: { fold: 'tight', call: 'passive' },
       why: `${name} ${isAre(hand)} a 3-bet from either blind: ${VALUE_LABEL}. ${hand.length === 2 ? 'They are' : 'It is'} ahead of most of what a late raiser holds.`,
+      link: LINKS.sameThreeBet,
+    };
+  }
+  // Chapter 3's reads on the raiser: the same answer here as in its own drill.
+  const opener = (spot.action.find(([, what]) => what === 'raise') || [])[0];
+  const added = readThreeBet(spot, opener, hand);
+  if (added) {
+    return {
+      ...out,
+      correct: ['3bet'],
+      leaks: added.kind === 'bluff' ? { fold: false, call: false } : { fold: 'tight', call: 'passive' },
+      why: added.why,
+      read: added.read,
+      key: added.key,
     };
   }
   if (cat === 'gap') {

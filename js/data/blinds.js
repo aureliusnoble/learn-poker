@@ -12,7 +12,7 @@ export const STEAL_SEATS = ['CO', 'BTN', 'SB'];
 /**
  * The "moderate" hands the book shades on top of each conservative opening
  * range. This app opens the conservative ranges by default; these are added
- * only against blinds that fold enough. On screen they are "the optional hands".
+ * only against blinds that fold enough. On screen they are "the optional steals".
  */
 export const MODERATE_ADDS = {
   CO: ['K8s', '75s', '65s', 'QTo', 'JTo'],
@@ -119,9 +119,9 @@ export const CHEAT = {
     title: 'Folded to you in the cutoff, the button or the small blind',
     rows: [
       ['No read on the blinds', 'Normal range. Raise to 3bb'],
-      ['Both blinds fold a lot', `Add the optional hands. Raise to ${SMALL}`],
-      ['A blind 3-bets a lot', `No optional hands. Raise to ${SMALL}`],
-      ['A blind calls a lot', 'No optional hands. Raise to 3bb'],
+      ['Both blinds fold a lot', `Add the optional steals. Raise to ${SMALL}`],
+      ['A blind 3-bets a lot', `No optional steals. Raise to ${SMALL}. Your weakest opens may fold`],
+      ['A blind calls a lot', 'No optional steals. Raise to 3bb. Your weakest opens may fold'],
       ['Hands that want a call', 'Raise them against anyone'],
       ['Best blinds to steal from', 'Players who give up unless the flop helps'],
     ],
@@ -130,11 +130,11 @@ export const CHEAT = {
   defending: {
     title: 'The cutoff or the button raises, and you are in a blind',
     rows: [
-      ['3-bet from either blind', DEFENCE.value3bet.join(', ')],
-      ['3-bet size', '3 times their raise'],
+      ['3-bet from either blind', `${DEFENCE.value3bet.join(', ')}: the same hands as chapter 3 against a cutoff or button raise`],
+      ['3-bet size', '3.5 times their raise. Out of position, raise bigger'],
       ['Small blind calls', '77 to TT, and two cards ten or higher that are not 3-bets. Not QTo or JTo'],
       ['Big blind also calls', '22 to 66, suited aces down to A2s, suited connectors down to 65s, offsuit down to A7o, K9o, Q9o, J9o, T9o'],
-      ['Raiser opens many hands: half or more', '3-bet more hands'],
+      ['Raiser opens many hands: half or more', 'Add the optional 3-bets of chapter 3'],
     ],
   },
   sums: {
@@ -178,8 +178,8 @@ export const FACTS = [
   { id: 'small', q: 'You know both blinds fold a lot. How big do you open?', a: SMALL, wrong: ['3bb', '3.5bb', '4bb'], why: `A smaller raise wins the same blinds and needs fewer folds. The book says ${SMALL_STEAL[0]}bb to ${SMALL}, and this app uses ${SMALL}.` },
   { id: 'aggro', q: 'A blind 3-bets a lot. How big do you open?', a: SMALL, wrong: ['3bb', '3.5bb', '4.5bb'], why: 'Each time you fold to a 3-bet you lose the raise. A smaller raise loses less.' },
   { id: 'size-by', q: 'What decides the size of a steal?', a: 'Who is in the blinds', wrong: ['How strong your hand is', 'Which seat you are in', 'How many players have folded'], why: `Your cards decide whether you raise. The blinds decide how big: 3bb, or ${SMALL} against blinds who fold a lot or 3-bet a lot.` },
-  { id: 'extras', q: 'When do you add the optional hands to a stealing range?', a: 'Only when you know the blinds fold a lot', wrong: ['Whenever it is folded to you', 'When one of the two blinds folds a lot', 'Against a blind who calls a lot'], why: 'Both blinds have to fold for a steal to work. With no read, keep to your normal range.' },
-  { id: 'station', q: 'The big blind calls a lot. What does that do to your steals?', a: 'No optional hands: both blinds must fold, and this one rarely does', wrong: ['More hands: this player plays badly', 'Nothing changes', 'Same hands, smaller raise'], why: 'The optional hands only have to make the blinds fold. A blind who calls a lot does not fold.' },
+  { id: 'extras', q: 'When do you add the optional steals to a stealing range?', a: 'Only when you know the blinds fold a lot', wrong: ['Whenever it is folded to you', 'When one of the two blinds folds a lot', 'Against a blind who calls a lot'], why: 'Both blinds have to fold for a steal to work. With no read, keep to your normal range.' },
+  { id: 'station', q: 'The big blind calls a lot. What does that do to your steals?', a: 'No optional steals: both blinds must fold, and this one rarely does', wrong: ['More hands: this player plays badly', 'Nothing changes', 'Same hands, smaller raise'], why: 'The optional steals only have to make the blinds fold. A blind who calls a lot does not fold.' },
   { id: 'val', q: 'Which hands 3-bet from the blinds against a cutoff or button raise?', a: DEFENCE.value3bet.join(', '), wrong: ['KK+, AKs', 'Any pair', 'TT+, any ace'], why: 'They are ahead of most of what a late raiser holds.' },
   { id: 'sb-call', q: 'What does the small blind call a late raise with?', a: '77 to TT, and big cards too weak to 3-bet', wrong: ['Any two suited cards', 'Every pair and every ace', 'Nothing: 3-bet or fold'], why: 'Two cards ten or higher that are not 3-bets, except QT offsuit and JT offsuit, which fold.' },
   { id: 'sb-fold', q: 'Which two big-card hands does the small blind fold to a late raise?', a: 'QT offsuit and JT offsuit', wrong: ['KT offsuit and QJ offsuit', 'AT offsuit and KT offsuit', 'KJ offsuit and QJ offsuit'], why: 'Every other pair of cards ten or higher calls or 3-bets from the small blind.' },
@@ -203,7 +203,7 @@ export const SPOTS = [
     notes: { SB: 'Folds a lot: 80% of steals', BB: 'Folds a lot: 80% of steals' },
     options: ['fold', 'open'],
     correct: ['open'],
-    why: 'Each blind folds 80% of the time, so both fold 64% of the time (80% of 80%). A 2.5bb raise needs only 63%, so it pays for itself. Against blinds that fold this much the button adds its optional hands, and J9 offsuit is one of them.',
+    why: 'Each blind folds 80% of the time, so both fold 64% of the time (80% of 80%). A 2.5bb raise needs only 63%, so it pays for itself. Against blinds that fold this much the button adds its optional steals, and J9 offsuit is one of them.',
   },
   {
     id: 'st-book-2',
@@ -215,7 +215,7 @@ export const SPOTS = [
     notes: { SB: 'Folds a lot: 80% of steals', BB: 'Calls a lot: rarely folds to a steal' },
     options: ['fold', 'open'],
     correct: ['fold'],
-    why: 'T8 offsuit is one of the optional hands. They need both blinds to fold a lot: together about two times in three, which is each of them about four times in five. A blind who calls a lot does not come close.',
+    why: 'T8 offsuit is one of the optional steals. They need both blinds to fold a lot: together about two times in three, which is each of them about four times in five. A blind who calls a lot does not come close.',
   },
   {
     id: 'st-derived-3',
@@ -239,7 +239,7 @@ export const SPOTS = [
     notes: { BB: 'Raises a lot: 3-bets steals often' },
     options: ['fold', 'open'],
     correct: ['fold'],
-    why: 'Q9 offsuit is one of the optional hands, for blinds that fold a lot. This big blind 3-bets a lot, and a re-raise takes the pot away from a weak hand.',
+    why: 'Q9 offsuit is one of the optional steals, for blinds that fold a lot. This big blind 3-bets a lot, and a re-raise takes the pot away from a weak hand.',
   },
   {
     id: 'st-derived-mixed',
@@ -251,7 +251,7 @@ export const SPOTS = [
     notes: { SB: 'Folds a lot: 80% of steals' },
     options: ['fold', 'open'],
     correct: ['fold'],
-    why: '65 suited is one of the cutoff\'s optional hands. They come in only when both blinds fold a lot, and you have no read on the big blind.',
+    why: '65 suited is one of the cutoff\'s optional steals. They come in only when both blinds fold a lot, and you have no read on the big blind.',
   },
   {
     id: 'st-derived-sb',
@@ -263,7 +263,7 @@ export const SPOTS = [
     notes: { BB: 'Folds a lot: 80% of steals' },
     options: ['fold', 'open'],
     correct: ['open'],
-    why: 'From the small blind only the big blind has to fold, and this one folds four times in five. JT offsuit is one of the small blind\'s optional hands, and against a blind that folds this much they come in.',
+    why: 'From the small blind only the big blind has to fold, and this one folds four times in five. JT offsuit is one of the small blind\'s optional steals, and against a blind that folds this much they come in.',
   },
   {
     id: 'st-derived-size',
@@ -316,11 +316,11 @@ export const SPOTS = [
     options: [
       { id: 'std', label: 'Your normal range, to 3bb' },
       { id: 'small', label: 'Your normal range, to 2.5bb' },
-      { id: 'wide', label: 'The optional hands too, to 2.5bb' },
-      { id: 'widebig', label: 'The optional hands too, to 3bb' },
+      { id: 'wide', label: 'The optional steals too, to 2.5bb' },
+      { id: 'widebig', label: 'The optional steals too, to 3bb' },
     ],
     correct: ['std'],
-    why: 'The optional hands need a read that the blinds fold a lot. The small raise needs a read that they fold a lot or 3-bet a lot. With no read: normal range, 3bb.',
+    why: 'The optional steals need a read that the blinds fold a lot. The small raise needs a read that they fold a lot or 3-bet a lot. With no read: normal range, 3bb.',
   },
   {
     id: 'bd-derived-22-sb',

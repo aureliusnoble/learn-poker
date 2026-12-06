@@ -6,6 +6,7 @@
 import { lessonsFor } from './data/lessons.js';
 import { stat, logOf, filterLog, logContext } from './store.js';
 import { tick, recent } from './trend.js';
+import { MAP, BASE_CHAPTERS } from './data/map.js';
 
 const facts = (id, text) => ({ route: `facts-${id}`, log: `${id}/facts`, title: 'Quick facts', text, extra: true });
 const sizes = (id, text) => ({ route: `sizes-${id}`, log: `${id}/sizes`, title: 'Size the raise', text, extra: true });
@@ -287,6 +288,26 @@ export function chapterState(chapter) {
     answers: n,
   };
 }
+
+// ---- The two bases (round 4)
+//
+// Nobody is in: open. Someone raised: 3-bet, call or fold. The map
+// (js/data/map.js) marks the rows that are a base; their chapters are the base
+// chapters. Nothing here is a state of its own: both tests are read from the
+// ticks the paths already have.
+
+const drillsTicked = (ids) => CHAPTERS.filter((c) => ids.includes(c.id))
+  .every((c) => pathOf(c).every((step) => step.kind !== 'drill' || stepState(step).done));
+const BASES = [...new Set(MAP.filter((row) => row.relation === 'base').map((row) => row.chapter))];
+
+/** Whether a chapter holds one of the two bases (opening; a raise in front). */
+export const isBase = (chapterId) => BASES.includes(chapterId);
+
+/** True once every path drill of the base chapters is ticked: until then practice favours them. */
+export const baseTicked = () => drillsTicked(BASES);
+
+/** True once the path drills of the bases and of the chapter under them are ticked: the map then says so. */
+export const basesDone = () => drillsTicked(BASE_CHAPTERS);
 
 /** Started means a lesson read to the end or a drill played. */
 export const chapterStarted = (chapter) => chapterState(chapter).started;

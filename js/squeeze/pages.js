@@ -1,7 +1,7 @@
 // A raise and a caller: the cheat sheet, the two drills, the size tool and "Your misses".
 import { h, fill } from '../dom.js';
 import { shell, segmented } from '../components.js';
-import { SPOTS, CHEAT, TRICKS, SIZE_NOTE, SQUEEZE_PER_CALLER, SQUEEZE_MULTIPLE, MIN_RAISE } from '../data/squeeze.js';
+import { SPOTS, CHEAT, TRICKS, SQUEEZE_PER_CALLER, SQUEEZE_MULTIPLE, MIN_RAISE } from '../data/squeeze.js';
 import { cheatSheet, chartStudy } from '../feedback.js';
 import { spotDrill, deckOf, pickSpots } from '../spotdrill.js';
 import { topicProgress } from '../topicprogress.js';
@@ -19,7 +19,6 @@ export function learnSqueeze(root) {
   const main = shell(root, { title: 'Cheat sheet', back: 'ch-squeeze' });
   const draw = () => fill(main,
     cheatSheet([CHEAT[0]]),
-    h('p', { class: 'hint' }, SIZE_NOTE),
     cheatSheet([CHEAT[1]]),
     h('h2', { class: 'h2' }, 'On the chart'),
     chartStudy(STUDY_CHARTS, study, draw),

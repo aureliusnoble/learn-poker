@@ -1,13 +1,15 @@
 // Calling a raise and set mining: the charts as drillable objects, the one
 // place that says why a hand is played the way it is, and the generators that
 // turn the charts and the 15-times rule into questions at the table.
-import { CALL_CHARTS, CALLER_SEATS, SET_MINING, CALL_SPOTS, SET_SPOTS, SET_CRITERIA } from '../data/coldcall.js';
+import { CALL_CHARTS, CALLER_SEATS, SET_MINING, CALL_SPOTS, SET_SPOTS, SET_CRITERIA, RULES } from '../data/coldcall.js';
 import { makeChart, handsIn } from '../charts.js';
 import { stat } from '../store.js';
 import { weightedPick, pick } from '../dom.js';
 import { boxWeight, edgeWeight } from '../drill.js';
 import { bb, tablesWith, readSpot } from '../table.js';
 import { threeBetSize } from '../sizing.js';
+import { readThreeBet } from '../threebet/model.js';
+import { behindThreat } from '../opponents.js';
 import { RANKS, expand, describeHand, rankPlural, rowOf, rowHands, rowNoun } from '../ranges.js';
 
 export const TOPIC = 'coldcall';
@@ -28,6 +30,9 @@ export const CHARTS = CALL_CHARTS.map((c) => makeChart({
 }));
 
 const WHO = { UTG: 'UTG', MP: 'MP', CO: 'the cutoff' };
+const SEAT_WORD = { MP: 'MP', CO: 'cutoff', BTN: 'button', SB: 'small blind', BB: 'big blind' };
+// The two hands the book names as able to carry on against a 3-bet.
+const STANDS = new Set(['JJ', 'AQs']);
 const A_RAISE = { UTG: 'a UTG raise', MP: 'an MP raise', CO: 'a cutoff raise' };
 
 const PAIRS = rowHands('pairs');
@@ -89,7 +94,7 @@ export function explain(chart, hand) {
     return {
       plays: ['call', '3bet'],
       play: 'Call or 3-bet',
-      why: `${name} ${is} ahead of the hands ${who} raises. It is an optional hand: call by default, and 3-bet it for value against a raiser who opens many hands. Both plays are marked right.`,
+      why: `${name} ${is} ahead of the hands ${who} raises. It is an optional 3-bet: call by default, and 3-bet it for value against a raiser who opens many hands. Both plays are marked right.`,
     };
   }
   if (cat === 'gap') {
@@ -201,6 +206,38 @@ export function adviseCall(spot, info = readSpot(spot), { sim = false } = {}) {
   if (stacked && info.effective < 100 && cat === 'weaker') return null;
   const verdict = explain(chart, hand);
   const smallOffChart = SMALL_PAIRS.includes(hand) && !cat;
+  // Chapter 3's reads on the raiser: the same answer here as in its own drill.
+  const added = readThreeBet(spot, chart.id, hand);
+  const reads = spot.reads || {};
+  const behind = info.order.find((s) => behindThreat(reads[s]) === '3bets' && info.frames[info.frames.length - 1].seats[s].status === 'toact');
+  const base = { options: ['fold', 'call', '3bet'], note: null, lens: null, bucket: 'hands' };
+  if (added && !(behind && added.kind === 'bluff')) {
+    return {
+      ...base,
+      correct: ['3bet'],
+      leaks: added.kind === 'bluff' ? { fold: false, call: false } : { fold: 'tight', call: 'passive' },
+      why: added.why,
+      key: added.key,
+      read: added.read,
+    };
+  }
+  // A 3-bettor still to act takes away the calls that cannot carry on.
+  if (behind && (added || verdict.plays.includes('call'))) {
+    const who = `The ${SEAT_WORD[behind]} 3-bets a lot and is still to act`;
+    if (STANDS.has(hand)) {
+      return { ...base, correct: verdict.plays, leaks: leaksFor(verdict.plays, sim), key: `${chart.id}:${hand}:3b`, lens: { chart, hand },
+        why: `${verdict.why} ${who}, but this hand can carry on against a 3-bet.` };
+    }
+    return {
+      ...base,
+      correct: added ? ['3bet', 'fold'] : ['fold'],
+      leaks: { call: 'loose', ...(added ? {} : { '3bet': 'loose' }) },
+      key: `${chart.id}:${hand}:3b`,
+      why: added
+        ? `${who}, so calling is out. ${RULES.bluff} This raiser does, so both plays are fine.`
+        : `${describeHand(hand)} would call by the chart. But ${who.replace(/^T/, 't')}, and this hand cannot carry on against a 3-bet. Fold.`,
+    };
+  }
   return {
     options: ['fold', 'call', '3bet'],
     correct: verdict.plays,

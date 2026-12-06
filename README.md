@@ -73,9 +73,9 @@ Everything taught lives in `js/data/`, written the way the notes read (`66+`,
 - `blinds.js`: the wider stealing ranges, steal maths, the pot-odds table and
   the two blind-defence charts.
 
-Bet sizes are constants in those files. 3-bets are 3.5 times the raise in
-position and 3 times out of position (`THREE_BET_SIZE` in `threebet.js`). The
-book prints those two the other way round; swapping the numbers there changes
+Bet sizes are constants in those files. 3-bets are 3 times the raise in
+position and 3.5 times out of position, as the book prints them
+(`THREE_BET_SIZE` in `threebet.js`); changing the numbers there changes
 every drill.
 
 Charts, drills and explanations are derived from those files. Lesson text and

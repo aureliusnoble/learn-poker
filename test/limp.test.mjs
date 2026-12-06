@@ -52,7 +52,7 @@ test('the six stronger optional hands are marked the way they are taught', () =>
     assert.deepEqual(play({ hero: { seat: 'SB', hand }, action: [['CO', 'limp']] }), ['limp'], hand);
     // With a raiser behind they are the hands that raise.
     assert.deepEqual(play({ hero: { seat: 'CO', hand }, reads: { BTN: 'isoraiser' }, action: [['UTG', 'limp']] }), ['iso'], hand);
-    if (hand !== '77') assert.match(adviseLimped(one(hand, { reads: { UTG: 'station' } })).why, /one of the six stronger optional hands/);
+    if (hand !== '77') assert.match(adviseLimped(one(hand, { reads: { UTG: 'station' } })).why, /one of the six stronger optional raises/);
   }
   // Every reason that leans on the six names them, or says the line is the app's.
   const raiser = adviseLimped({ hero: { seat: 'CO', hand: '66' }, reads: { BTN: 'isoraiser' }, action: [['UTG', 'limp']] });
@@ -276,7 +276,7 @@ test('the lessons teach what the drills and the facts ask', () => {
   assert.match(reads, /30bb or less/);
   assert.match(reads, /Add 1bb next time/);
   assert.match(reads, /77, ATs, KTs, QTs, JTs, T9s/);
-  assert.match(reads, /This app draws the line at the six/);
+  assert.match(reads, /This app draws the line at those six/);
   for (const lesson of lessons) {
     assert.ok(lesson.steps.length >= 6 && lesson.steps.length <= 16, lesson.id);
     // Each lesson opens the drill on its own set, under the drill's own name.

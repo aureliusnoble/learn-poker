@@ -39,7 +39,7 @@ export default [
       {
         spot: at('BTN', 'AJo', [limp('UTG')]),
         head: 'UTG just calls the big blind',
-        text: 'UTG puts in 1bb, the same as the big blind, and no more.',
+        text: 'Instead of your seat\'s opening chart, a limp in front brings one list for every seat. The size is your 3bb open, plus 1bb for each limper. First, the limp: UTG puts in 1bb.',
         callout: { kind: 'term', title: 'Limp', text: 'Calling the big blind instead of raising is a **limp**.' },
       },
       {
@@ -89,7 +89,7 @@ export default [
             iso: 'Not in the default range. The nine is too low to win at showdown often enough.',
           }),
           correct: 'fold',
-          why: 'In the default range the offsuit aces stop at ace-jack, and ace-nine offsuit is not a hand to call with either.',
+          why: 'First in on the button you would open ace-nine offsuit. Behind a limper your opening chart no longer decides: the default range stops at ace-jack offsuit.',
         },
         expect: { by: 'limp', play: 'fold' },
       },
@@ -129,7 +129,7 @@ export default [
       {
         spot: at('SB', 'AJo', [limp('UTG')]),
         head: 'From the small blind',
-        text: 'From a blind you act first after the flop: you are **out of position**. That makes the hand harder to play, so you charge more.',
+        text: 'From a blind you act first after the flop: you are **out of position**. That makes the hand harder to play. Out of position, raise bigger.',
         ask: {
           q: 'One limper, and you are in the small blind. How big do you raise?',
           options: sizes({
@@ -146,13 +146,13 @@ export default [
       {
         table: false,
         head: 'Raising a limper, in short',
-        text: 'Raise 88 or better and any two cards jack or better, queen-jack only suited.',
-        callout: { kind: 'rule', title: 'The size', text: '3bb, plus 1bb for each limper, plus 1bb if you are out of position.' },
+        text: 'Instead of your opening chart: one list for every seat. Raise 88 or better and any two cards jack or better, queen-jack only suited.',
+        callout: { kind: 'rule', title: 'The size', text: 'Your 3bb open, plus 1bb for each limper, plus 1bb if you are out of position.' },
       },
       {
         spot: at('BB', 'TT', [limp('CO')]),
         head: 'Your turn',
-        text: 'You hold tens in the big blind. Your 1bb is in already, so you could **check** and see the flop for free. But tens are in the default range: raise.',
+        text: 'You hold tens in the big blind. Your 1bb is in already, so you could **check** and see the flop for free. Say you raise.',
         ask: {
           q: 'The cutoff limps and the rest fold. How big do you raise?',
           options: sizes({
@@ -178,7 +178,7 @@ export default [
       {
         spot: at('BTN', '44', [limp('UTG'), limp('MP')]),
         head: 'Two limpers, and you hold fours',
-        text: 'Never be the first to limp: first in, you raise or fold. Calling after other players have limped is different.',
+        text: 'Same as chapter 2: first in, you raise or fold, and never limp. Instead, once someone has limped, a list of hands may call 1bb.',
         callout: { kind: 'term', title: 'Limping behind', text: 'Calling 1bb after one or more players have limped.' },
       },
       {
@@ -313,7 +313,7 @@ export default [
         table: false,
         head: 'Limping behind, in short',
         rows: [
-          ['First in', 'Never limp: raise or fold'],
+          ['First in', 'The same as chapter 2: raise or fold'],
           ['Limp behind with', 'Small pairs, suited aces, suited connectors'],
           ['Two or more limpers', 'Only JJ+ and AQ+ are certain raises'],
           ['From a blind', 'The same: only JJ+ and AQ+'],
@@ -348,7 +348,7 @@ export default [
       {
         spot: at('CO', 'KTs', [limp('MP')]),
         head: 'Not every limper is the same',
-        text: 'So far you had no read on the limper, and you played the default. A read changes the play. Start with the player who limped.',
+        text: 'Plus: the default range of lesson 1, with hands added or taken away by who limped. Start with the player who limped.',
       },
       {
         table: false,
@@ -411,14 +411,14 @@ export default [
       },
       {
         chart: { lit: ISO.optional, also: ISO.default, focus: 'KTs' },
-        head: 'The optional hands',
-        text: 'The book marks the 29 lit hands as **optional hands**: raise them or limp behind. Limping behind is the default. Raise them against a limper who folds a lot.',
+        head: 'The optional raises',
+        text: 'The book marks the 29 lit hands as **optional raises**: raise them or limp behind. Limping behind is the default. Raise them against a limper who folds a lot.',
       },
       {
         chart: { lit: ISO.strongerOptional, also: ISO.optional, focus: 'KTs' },
-        head: 'The stronger six',
-        text: 'The book names six optional hands as the stronger ones: sevens, and five suited hands with a ten in them. Against a limper who folds a lot, always raise these six.',
-        rows: [['The six', list(ISO.strongerOptional)]],
+        head: 'The six stronger optional raises',
+        text: 'The book names six optional raises as the stronger ones: sevens, and five suited hands with a ten in them. Against a limper who folds a lot, always raise these six.',
+        rows: [['The stronger six', list(ISO.strongerOptional)]],
       },
       {
         spot: at('BTN', 'QQ', [limp('UTG')], PAYS),
@@ -440,6 +440,7 @@ export default [
       {
         table: false,
         head: 'The size against a limper who calls a lot',
+        text: 'Everywhere else the size never goes by your cards. This is the book\'s one exception.',
         rows: [
           ['No read', 'The formula'],
           ['They keep calling it', 'Add 1bb next time, and 1bb more if they call that too'],
@@ -500,16 +501,17 @@ export default [
         spot: at('CO', 'JTs', [limp('UTG')], RAISER),
         focus: ['BTN'],
         head: 'With a raiser behind',
-        text: 'Raise your stronger hands yourself and fold the rest. Jack-ten suited is one of the six: raise to 4bb.',
-        callout: { kind: 'watch', text: 'The book does not say where "stronger" stops. This app draws the line at the six: raise those, and fold your other limping hands.' },
+        text: 'Raise your stronger hands yourself and fold the rest. Jack-ten suited is one of the six stronger optional raises: raise to 4bb.',
+        callout: { kind: 'watch', text: 'The book does not say where "stronger" stops. This app draws the line at those six: raise them, and fold your other limping hands.' },
         play: 'Raise to 4bb',
         expect: { by: 'limp', play: 'iso' },
       },
       {
         table: false,
         head: 'Who limped, in short',
+        text: 'Plus: the default range, changed by who limped.',
         rows: [
-          ['Limper folds a lot', 'Raise the optional hands too: always the six'],
+          ['Limper folds a lot', 'Add the optional raises: always the six stronger ones'],
           ['Limper calls a lot', 'Raise the default range only'],
           [`Limper has ${SHORT_STACK.max}bb or less`, `Raise only ${SHORT_STACK.text}`],
           ['A raiser behind', 'Never limp'],
@@ -522,7 +524,7 @@ export default [
           q: 'The cutoff limps: a player who plays 44% of hands and raises 5%. You have ace-ten suited on the button. What do you do?',
           options: plays({
             fold: 'Too tight. Ace-ten suited is well worth 1bb in position.',
-            iso: 'This limper plays 44% of hands and will not fold. The six raise only against a limper who folds a lot.',
+            iso: 'This limper plays 44% of hands and will not fold. The six stronger optional raises go in only against a limper who folds a lot.',
           }),
           correct: 'limp',
           why: 'A player who plays 44% of hands calls a lot, so raise only the default range: ace-ten suited limps behind.',

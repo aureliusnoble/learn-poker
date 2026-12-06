@@ -11,11 +11,19 @@
 // drill's items. A source either holds a fixed list of spots or makes them at random.
 // Only items a source can deal are ever counted as "to review", so the number
 // on the home page is always one this session can clear.
+//
+// BASE FIRST (round 4). Until every path drill of the base chapters is ticked
+// (baseTicked in chapters.js), half of a session is kept for the bases: their
+// items due for review, then new items from their drills still owed, then
+// more practice of those drills. The other half is built as always. When the
+// bases have nothing to give, the session is as it always was; once they are
+// ticked there is no special treatment.
 import { h, shuffle } from './dom.js';
 import { shell } from './components.js';
-import { stat, dueIn, isKnown, ladder, newToday, putOff, todayKey, filterLog, daysBetween, bucketOf } from './store.js';
+import { stat, dueIn, isKnown, ladder, newToday, putOff, todayKey, filterLog, daysBetween, bucketOf, logOf } from './store.js';
+import { tick } from './trend.js';
 import { spotDrill } from './spotdrill.js';
-import { chapterOf, chapterState, currentChapter, stepLink } from './chapters.js';
+import { CHAPTERS, chapterOf, chapterState, currentChapter, stepLink, isBase, baseTicked } from './chapters.js';
 import { SOURCES, sourceFor } from './sources.js';
 
 export { sourceFor };
@@ -92,26 +100,65 @@ export function openSteps(chapter = currentChapter()) {
   return (owed.length ? owed : out).map((s) => s.step);
 }
 
+const unmetIn = (steps) => steps.reduce((sum, step) => sum + sourceFor(step.route).left(step.filter), 0);
+const baseItem = (d) => isBase(d.source.topic);
+
+/** The share of a session kept for the bases while they are not ticked. */
+export const BASE_SHARE = 1 / 2;
+
+/** The drill steps of the base chapters that still owe a tick and have been reached. */
+export const baseSteps = () => CHAPTERS.filter((c) => isBase(c.id))
+  .flatMap((c) => openSteps(c))
+  .filter((step) => !tick(logOf(step.log)).ticked);
+
+/**
+ * The half of a session kept for the bases: { review, fresh, more, steps }.
+ * All zero once the base drills are ticked. `due` is every item due today,
+ * `day` the new items the day still has room for.
+ */
+function baseHalf(due, day) {
+  if (baseTicked()) return { review: 0, fresh: 0, more: 0, steps: [] };
+  const steps = baseSteps();
+  const half = Math.round(SESSION * BASE_SHARE);
+  const review = Math.min(due.filter(baseItem).length, half);
+  const fresh = Math.min(half - review, day, unmetIn(steps));
+  // More practice comes from the drills still owed, so it counts towards their ticks.
+  const more = Math.min(half - review - fresh, steps.length ? half : notDue().filter(baseItem).length);
+  return { review, fresh, more, steps };
+}
+
 /**
  * What today's session holds, without building it:
- * { review, fresh, more, total, due, chapter, kind }.
+ * { review, fresh, more, total, due, chapter, kind, base, from }.
  * `due` is everything due; `review` the part of it in this session; `fresh`
  * the new items; `more` extra practice that fills a short session.
+ * `base` is the part of each kept for the bases (see BASE FIRST above), and
+ * `from` the chapter every new item comes from, or null when they are mixed.
  * kind: 'start' (nothing to practise yet), 'today', or 'done' (nothing due and no new items left for today).
  */
 export function plan() {
-  const due = dueCount();
+  const all = dueItems();
+  const due = all.length;
   const chapter = currentChapter();
   const steps = openSteps(chapter);
-  const unmet = steps.reduce((sum, step) => sum + sourceFor(step.route).left(step.filter), 0);
-  const room = Math.min(unmet, Math.max(0, NEW_PER_DAY - newToday()));
-  const review = Math.min(due, room ? Math.max(REVIEWS, SESSION - room) : SESSION);
-  const fresh = Math.min(SESSION - review, room);
+  const day = Math.max(0, NEW_PER_DAY - newToday());
+  const base = baseHalf(all, day);
+  const kept = base.review + base.fresh + base.more;
+  // The rest of the session, as always: what is due, then new items from the chapter being learned.
+  const left = SESSION - kept;
+  const shared = steps.some((s) => base.steps.includes(s));
+  const room = Math.max(0, Math.min(unmetIn(steps) - (shared ? base.fresh : 0), day - base.fresh));
+  // Slots held back for new items while there are any: 4 of 12, and never none in a session shared with the bases.
+  const hold = Math.min(room, left, Math.max(SESSION - REVIEWS - base.fresh, kept ? 2 : 0));
+  const review = Math.min(due - base.review, left - hold);
+  const fresh = Math.min(left - review, room);
   // A short session is filled with items that are not due yet, then with more from the open steps.
-  const spare = steps.length ? SESSION : notDue().length;
-  const kind = review + fresh > 0 ? 'today' : spare ? 'done' : 'start';
-  const more = Math.min(SESSION - review - fresh, spare);
-  return { review, fresh, more, total: review + fresh + more, due, chapter, kind };
+  const spare = steps.length ? SESSION : Math.max(0, notDue().length - (base.steps.length ? 0 : base.more));
+  const more = Math.min(left - review - fresh, spare);
+  const p = { review: base.review + review, fresh: base.fresh + fresh, more: base.more + more };
+  const kind = p.review + p.fresh > 0 ? 'today' : spare || kept ? 'done' : 'start';
+  const mixed = base.fresh > 0 && base.steps.some((s) => !steps.includes(s));
+  return { ...p, total: p.review + p.fresh + p.more, due, chapter, kind, base, from: mixed ? null : chapter };
 }
 
 /** Items met but not due yet, the least settled and soonest due first: [{ source, key }]. */
@@ -165,7 +212,7 @@ export function buildSession({ only = null } = {}) {
     const id = `${source.topic}/${source.bucket}/${keyOf(spot)}`;
     if (taken.has(id)) return false;
     taken.add(id);
-    spots.push({ ...spot, session: { kind, route: source.route, logs: logsOf(source, filter) } });
+    spots.push({ ...spot, session: { kind, route: source.route, logs: logsOf(source, filter), base: isBase(source.topic) } });
     return true;
   };
 
@@ -176,7 +223,10 @@ export function buildSession({ only = null } = {}) {
 
   const p = plan();
   let reviews = 0;
-  const due = dueItems();
+  const all = dueItems();
+  // The longest overdue first; while the bases are favoured, their share of the reviews leads.
+  const lead = all.filter(baseItem).slice(0, p.base.review);
+  const due = [...lead, ...all.filter((d) => !lead.includes(d))];
   // One pass of dealing per drill finds the due items of the drills that deal at random.
   const first = due.slice(0, p.review * 2);
   for (const source of new Set(first.map((d) => d.source))) {
@@ -188,36 +238,41 @@ export function buildSession({ only = null } = {}) {
     else putOff(d.source.topic, d.source.bucket, d.key);
   }
 
-  // New items, shared between the steps that are open, the earliest first.
-  const steps = openSteps(p.chapter);
-  const want = Math.min(SESSION - spots.length, p.fresh + (p.review - reviews));
+  // Items dealt from drill steps, shared between the steps, the earliest first: `want` of them.
   const avoid = new Set();
-  for (let i = 0, got = 0, dry = 0; steps.length && got < want && dry < steps.length * 3; i++) {
-    const step = steps[i % steps.length];
-    const source = sourceFor(step.route);
-    const spot = source.fresh(step.filter, avoid);
-    if (spot) avoid.add(keyOf(spot));
-    if (add(spot, source, stat(source.topic, source.bucket, keyOf(spot || {})) ? 'more' : 'new', step.filter)) {
-      got += 1;
-      dry = 0;
-    } else {
-      dry += 1;
-    }
-  }
-
-  // A short session is filled with what comes due soonest, then with more from the open steps.
-  if (spots.length < SESSION && p.kind !== 'start') {
-    for (const s of notDue()) {
-      if (spots.length >= SESSION) break;
-      add(s.source.find(s.key), s.source, 'more');
-    }
-    for (let i = 0, dry = 0; steps.length && spots.length < SESSION && dry < steps.length * 3; i++) {
-      const step = steps[i % steps.length];
+  const deal = (from, want, as = null) => {
+    let got = 0;
+    for (let i = 0, dry = 0; from.length && got < want && spots.length < SESSION && dry < from.length * 3; i++) {
+      const step = from[i % from.length];
       const source = sourceFor(step.route);
       const spot = source.fresh(step.filter, avoid);
       if (spot) avoid.add(keyOf(spot));
-      dry = add(spot, source, 'more', step.filter) ? 0 : dry + 1;
+      if (add(spot, source, as || (stat(source.topic, source.bucket, keyOf(spot || {})) ? 'more' : 'new'), step.filter)) {
+        got += 1;
+        dry = 0;
+      } else {
+        dry += 1;
+      }
     }
+    return got;
+  };
+  // New items: the bases' share from their drills still owed, then the chapter being learned.
+  const steps = openSteps(p.chapter);
+  const base = p.base;
+  deal(base.steps, base.fresh + base.more);
+  deal(steps, Math.min(SESSION - spots.length, (p.fresh - base.fresh) + (p.review - reviews)));
+
+  // A short session is filled with what comes due soonest, then with more from the open steps.
+  if (spots.length < SESSION && p.kind !== 'start') {
+    const soon = notDue();
+    // While the bases are favoured, what they still owe of their half comes first.
+    const owed = Math.round(SESSION * BASE_SHARE) - spots.filter((x) => x.session.base).length;
+    const order = base.review + base.fresh + base.more > 0 ? [...soon.filter(baseItem).slice(0, Math.max(0, owed)), ...soon] : soon;
+    for (const s of order) {
+      if (spots.length >= SESSION) break;
+      add(s.source.find(s.key), s.source, 'more');
+    }
+    deal(steps, SESSION, 'more');
   }
   return spread(spots);
 }

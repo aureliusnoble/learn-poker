@@ -46,7 +46,7 @@ export const CHARTS = VALUE_BY_OPENER.map((v) => makeChart({
   title: `Against ${RAISE[v.id]}`,
   categories: [
     { id: 'value3bet', label: 'Squeeze', tokens: v.default },
-    { id: 'merged', label: 'Optional hands', tokens: v.optional },
+    { id: 'merged', label: 'Optional squeezes', tokens: v.optional },
     { id: 'gap', label: 'Over-call', tokens: [...OVER_CALL_OR_3BET, ...OVER_CALL] },
   ],
 }));
@@ -67,7 +67,7 @@ export const STUDY_CHARTS = VALUE_BY_OPENER
       title: `${seats.join(' or ')} raises, and someone calls`,
       categories: [
         { id: 'value3bet', label: 'Squeeze', tokens: v.default },
-        { id: 'merged', label: 'Optional hands', tokens: v.optional },
+        { id: 'merged', label: 'Optional squeezes', tokens: v.optional },
         { id: 'gap', label: 'Over-call', tokens: [...OVER_CALL_OR_3BET, ...OVER_CALL] },
       ],
     });
@@ -94,12 +94,18 @@ export function describePlay(chart, hand) {
   const cat = chart.categoryOf(hand);
   const where = `against ${RAISE[chart.id]} and a caller`;
   if (cat === 'value3bet') return `Squeeze ${where}.`;
-  if (cat === 'merged') return `An optional hand ${where}: squeeze only when the raiser opens many hands and the caller calls a lot.`;
+  if (cat === 'merged') return `An optional squeeze ${where}: squeeze only when the raiser opens many hands and the caller calls a lot.`;
   if (cat === 'gap') return `Over-call ${where}.`;
   return `Fold ${where}.`;
 }
 
 const PLAYS = ['fold', 'call', '3bet'];
+// Said after the reason when an answer is missed, and only where the rule is
+// exactly one already learned (test/r4-content.test.mjs computes both).
+export const LINKS = {
+  sameRange: 'It is the same range as your 3-bet against this raiser.',
+  sameBehind: 'It is the same rule as for calling a raise.',
+};
 const isOffsuit = (hand) => hand.length === 3 && hand[2] === 'o';
 const isPair = (hand) => hand.length === 2;
 // "Pocket kings are", "K9 suited is".
@@ -166,6 +172,7 @@ export function adviseSqueeze(spot, info = readSpot(spot)) {
       correct: ['3bet'],
       leaks: { fold: 'tight', call: 'passive' },
       why: `${named(hand)} in the squeezing range ${vs} (${value.label}).${behind ? ` The player behind who 3-bets a lot changes nothing: you are raising anyway.` : ''}`,
+      link: LINKS.sameRange,
     };
   }
 
@@ -175,7 +182,7 @@ export function adviseSqueeze(spot, info = readSpot(spot)) {
     const loose = LOOSE_RAISER.has(reads[opener]);
     const weak = info.callers.length > 0 && info.callers.every((s) => WEAK_CALLER.has(reads[s]));
     const strongCaller = info.callers.find((s) => STRONG_CALLER.has(reads[s]));
-    const lead = `${named(hand)} an optional hand ${vs}: squeeze only when the raiser opens many hands and the caller calls a lot.`;
+    const lead = `${named(hand)} an optional squeeze ${vs}: squeeze only when the raiser opens many hands and the caller calls a lot.`;
     if (loose && weak) {
       return {
         ...out,
@@ -222,6 +229,7 @@ export function adviseSqueeze(spot, info = readSpot(spot)) {
         correct: ['fold'],
         leaks: { call: 'loose', '3bet': 'loose' },
         why: `${describeHand(hand)} would over-call, but ${THE[behind]} 3-bets a lot and is still to act. If you call, they can squeeze, and you would have to fold. Fold now.`,
+        link: LINKS.sameBehind,
       };
     }
     return {

@@ -25,7 +25,7 @@ const chartOf = (id) => {
 const THREE_BETTOR = { reads: { BTN: 'aggro3b' }, notes: { BTN: 'Raises a lot: 3-bets often' } };
 const PASSIVE_4BB = { reads: { MP: 'passive' }, notes: { MP: 'Calls a lot: raises only 6% of hands' } };
 const LOOSE_TABLE = { reads: { CO: 'lag', SB: 'rec', BB: 'rec' }, notes: { CO: 'Opens many hands', SB: 'Calls a lot', BB: 'Calls a lot' } };
-const FEW_3BETS = { reads: { BTN: 'nit' }, notes: { BTN: '3-bets few hands' }, stacks: { BTN: 100 } };
+const FEW_3BETS = { reads: { BTN: 'nit' }, notes: { BTN: '3-bets few hands' }, stacks: { BTN: 80 } };
 
 export default [
   {
@@ -234,10 +234,10 @@ export default [
             { id: '3bet', label: '3-bet' },
           ],
           correct: '3bet',
-          why: 'The ladder: against the cutoff, jacks or better 3-bet. In position that is 3.5 times the raise: 10.5bb.',
+          why: 'The ladder: against the cutoff, jacks or better 3-bet. In position that is 3 times the raise: 9bb.',
         },
-        after: at('BTN', 'JJ', [raise('CO'), raise('BTN', 10.5)]),
-        play: '3-bet to 10.5bb',
+        after: at('BTN', 'JJ', [raise('CO'), raise('BTN', 9)]),
+        play: '3-bet to 9bb',
         expect: { by: 'call', play: '3bet' },
       },
     ],
@@ -278,7 +278,7 @@ export default [
             head: 'One other way out',
             spot: at('CO', 'T9s', [raise('UTG')], { reads: { BTN: 'aggro3b' }, notes: { BTN: 'Raises a lot: 3-bets often', UTG: 'Folds a lot to 3-bets' } }),
             text: 'This UTG folds a lot to 3-bets, so you can 3-bet as a bluff instead of folding (chapter 3).',
-            play: '3-bet to 10.5bb',
+            play: '3-bet to 9bb',
           },
         ],
       },
@@ -302,7 +302,7 @@ export default [
       {
         table: false,
         head: 'A 3-bettor behind you',
-        text: 'A call is only worth making if you get to see the flop.',
+        text: 'A call is only worth making if you get to see the flop. Chapters 5 and 6 use the same rule for a raiser still to act.',
         callout: { kind: 'rule', text: RULES.threeBettor },
       },
       {
@@ -479,7 +479,7 @@ export default [
             label: 'MP calls too',
             head: 'A raise and a call',
             spot: at('BTN', '44', [raise('UTG'), call('MP')], { reads: { UTG: 'tag' }, notes: { UTG: 'Opens few hands' }, stacks: { UTG: 100, MP: 60 } }),
-            text: 'With two opponents, check each stack: is there 45bb to win from the raiser, and from the caller? Here there is.',
+            text: 'This is the book\'s own hand: with 45bb to win from the raiser and from the caller, it calls. Its usual list behind a raise and a call folds fours: chapter 6 has it.',
             play: 'Call 3bb',
           },
         ],
@@ -506,25 +506,25 @@ export default [
         callout: { kind: 'rule', title: 'Between 9 and 15 times', text: SET_MINING.between },
       },
       {
-        spot: at('CO', '55', [raise('CO'), raise('BTN', 10.5)], FEW_3BETS),
+        spot: at('CO', '55', [raise('CO'), raise('BTN', 9)], FEW_3BETS),
         head: 'A 3-bet from a player who 3-bets few hands',
-        text: 'You raise with fives, and the button 3-bets to 10.5bb. Calling costs 7.5bb, and there is 100bb to win: about 13 times the call.',
+        text: 'You raise with fives, and the button 3-bets to 9bb. Calling costs 6bb, and there is 80bb to win: about 13 times the call.',
         ask: {
           q: '13 times the call is short of 15 and past 9. What do you do?',
           options: [
             { id: 'fold', label: 'Fold', why: 'By 15 times alone, yes. Past 9 times, the book calls against a player who 3-bets few hands.' },
-            { id: 'call', label: 'Call 7.5bb' },
+            { id: 'call', label: 'Call 6bb' },
           ],
           correct: 'call',
           why: 'This player has aces, kings, queens or ace-king and will not let go of them. That hand pays off a set.',
         },
-        play: 'Call 7.5bb',
+        play: 'Call 6bb',
         base: '3-bets few hands',
         whatIf: [
           {
             label: 'Raises a lot',
             head: 'Not against this player',
-            spot: at('CO', '55', [raise('CO'), raise('BTN', 10.5)], { reads: { BTN: 'aggro3b' }, notes: { BTN: 'Raises a lot: 3-bets often' }, stacks: { BTN: 100 } }),
+            spot: at('CO', '55', [raise('CO'), raise('BTN', 9)], { reads: { BTN: 'aggro3b' }, notes: { BTN: 'Raises a lot: 3-bets often' }, stacks: { BTN: 80 } }),
             text: 'This player 3-bets often, bluffs included. Many of those hands cannot pay off a set. Short of 15 times the call, fold.',
             play: 'Fold',
           },

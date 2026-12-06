@@ -41,10 +41,10 @@ export const LIMP_CHART = makeChart({
   id: 'limped',
   name: 'Your play',
   title: 'With a limper in front',
-  blurb: 'What to do with each hand behind a limper you have no read on. Dark blue raises. Light blue is the optional hands: limp behind, or raise a limper who folds a lot. Green limps behind. The rest fold.',
+  blurb: 'What to do with each hand behind a limper you have no read on. Dark blue raises. Light blue is the optional raises: limp behind, or raise a limper who folds a lot. Green limps behind. The rest fold.',
   categories: [
     { id: 'value', label: 'Raise', tokens: ISO.default },
-    { id: 'merged', label: 'Optional hands', tokens: ISO.optional },
+    { id: 'merged', label: 'Optional raises', tokens: ISO.optional },
     { id: 'weaker', label: 'Limp behind only', tokens: LIMP_ONLY },
   ],
 });
@@ -54,8 +54,8 @@ LIMP_CHART.figure = [`${LIMP_CHART.category('value').pct.toFixed(1)}%`, ' of han
 /** The rule for each tier in a sentence, for the record of a hand on "Your misses". */
 export const TIER_RULE = {
   value: 'Raise.',
-  six: 'One of the six stronger optional hands: limp behind by default, and always raise a limper who folds a lot.',
-  merged: 'An optional hand: limp behind by default. Raising a limper who folds a lot is fine too.',
+  six: 'One of the six stronger optional raises: limp behind by default, and always raise a limper who folds a lot.',
+  merged: 'An optional raise: limp behind by default. Raising a limper who folds a lot is fine too.',
   weaker: 'Limp behind only: it never raises.',
   fold: 'Fold.',
 };
@@ -200,15 +200,15 @@ export function adviseLimped(spot, info = readSpot(spot)) {
   // What is left is an optional raise, a limping hand, or both.
   const six = SIX.has(hand);
   const onlyLimp = ONLY_LIMP.has(hand);
-  const tier = six ? 'one of the six stronger optional hands' : onlyLimp ? 'a limping hand' : 'an optional hand';
+  const tier = six ? 'one of the six stronger optional raises' : onlyLimp ? 'a limping hand' : 'an optional raise';
 
   if (raiserBehind) {
     if (six && !crowd && !oop) {
       return out(['iso'], { limp: 'limpraise', fold: 'tight' },
-        `A player who raises limpers is still to act, so limping is out. ${name} ${be}one of the six stronger optional hands (${SIX_LIST}): raise it yourself.`, APP_LINE);
+        `A player who raises limpers is still to act, so limping is out. ${name} ${be}one of the six stronger optional raises (${SIX_LIST}): raise it yourself.`, APP_LINE);
     }
     return out(['fold'], { limp: 'limpraise', iso: 'wild' },
-      `A player who raises limpers is still to act, so limping is out. ${name} ${be}${tier}${six ? ', but not strong enough to raise here' : ', not one of the six stronger optional hands'}: fold.`, APP_LINE);
+      `A player who raises limpers is still to act, so limping is out. ${name} ${be}${tier}${six ? ', but not strong enough to raise here' : ', not one of the six stronger optional raises'}: fold.`, APP_LINE);
   }
 
   if (crowd || oop || station) {
@@ -216,7 +216,7 @@ export function adviseLimped(spot, info = readSpot(spot)) {
       : oop ? 'Out of position you raise a stronger range: only JJ+ and AQ+ are certain raises.'
         : 'A limper who calls a lot does not fold, so raise only the default range: hands that win at showdown.';
     // Against a station the six need a word: they are the hands a learner most wants to raise.
-    const aside = six && !crowd && !oop ? ` ${name} ${be}one of the six stronger optional hands, but the six raise only against a limper who folds a lot.` : '';
+    const aside = six && !crowd && !oop ? ` ${name} ${be}one of the six stronger optional raises, but the six raise only against a limper who folds a lot.` : '';
     return out([passive], { iso: 'wild', fold: 'tight' },
       `${readLine}${because}${aside} With ${mid}, ${limpWord}${inBlind ? ' and see the flop for free' : onlyLimp || OVER.has(hand) ? ' and try to make something big' : ''}.`);
   }
@@ -229,14 +229,14 @@ export function adviseLimped(spot, info = readSpot(spot)) {
   if (tight) {
     if (six) {
       return out(['iso'], { limp: 'passive', fold: 'tight' },
-        `${readLine}A limper who folds a lot gives up to most raises and flop bets, so add the six stronger optional hands to your raises: ${SIX_LIST}. ${name} ${be}one of them.`);
+        `${readLine}A limper who folds a lot gives up to most raises and flop bets, so add the six stronger optional raises to your raises: ${SIX_LIST}. ${name} ${be}one of them.`);
     }
     return out(['limp', 'iso'], { fold: 'tight' },
-      `${readLine}${name} ${be}an optional hand, but not one of the six stronger ones. Limping behind is the default. Raising is fine too against a limper who folds this much, as long as the players behind you do not call a lot.`);
+      `${readLine}${name} ${be}an optional raise, but not one of the six stronger ones. Limping behind is the default. Raising is fine too against a limper who folds this much, as long as the players behind you do not call a lot.`);
   }
 
-  // Said in full, because the second set of the drill deals these before lesson 3 has named the optional hands.
-  const what = OVER.has(hand) ? 'a limping hand, and the book also marks it as an optional raise' : 'an optional hand: the book lets you raise it or limp behind';
+  // Said in full, because the second set of the drill deals these before lesson 3 has named the optional raises.
+  const what = OVER.has(hand) ? 'a limping hand, and the book also marks it as an optional raise' : 'an optional raise: the book lets you raise it or limp behind';
   return out(['limp', 'iso'], { fold: 'tight' },
     `${name} ${be}${what}. With no read on the limper, limping behind is the default. Raising is fine too in position, and becomes the better play once you know the limper folds a lot.`);
 }
@@ -362,7 +362,7 @@ export function nextLimpSpot(round, theme = 'ALL') {
   else if (kind === 'short') pool = tier === 'raise' ? [...SHOVE_CALL] : [...PLAYABLE].filter((h) => !SHOVE_CALL.has(h));
   else if (tier === 'raise') pool = [...(firm ? STRONG : DEFAULT)];
   else if (firm) pool = [...OVER];
-  // Against a tight limper the six raise and the limp-only hands limp: the other optional hands could do either.
+  // Against a tight limper the six raise and the limp-only hands limp: the other optional raises could do either.
   else if (kind === 'tight') pool = [...SIX, ...SIX, ...ONLY_LIMP];
   else if (kind === 'single') pool = [...OVER];
   else pool = SPEC;

@@ -20,8 +20,11 @@ export const LADDER_CARD = {
   ],
 };
 
-/** Where this app's 3-bet sizes differ from the book's, said once at first use. */
-export const SIZE_DEPARTURE = 'The book prints these two the other way round: 3 times in position, 3.5 times out of position. This app uses the bigger raise in position, on its owner\'s choice.';
+/**
+ * The one rule for position and size. Every chapter that sizes a raise over
+ * another player's bet states it in these words.
+ */
+export const POSITION_RULE = 'Out of position, raise bigger.';
 
 /** Every pre-flop raise size in the app, on one card. Shown on every cheat sheet. */
 export const SIZES_CARD = {
@@ -29,10 +32,11 @@ export const SIZES_CARD = {
   rows: [
     ['Open', '3bb'],
     ['Raise over limpers', '3bb, + 1bb for each limper, + 1bb out of position'],
-    ['3-bet', '3.5 × their raise in position · 3 × out of position'],
+    ['3-bet', '3 × their raise in position · 3.5 × out of position'],
     ['Squeeze', 'Your 3-bet, + 3bb for each caller'],
     ['4-bet', '2.2 × their 3-bet in position · 2.5 × out of position'],
     ['Open into blinds that fold a lot or 3-bet a lot', '2.5bb'],
-    ['Not as the book prints it', '3-bets: the book prints 3 × in position and 3.5 × out. 4-bets and the small open: the book gives a range (2 to 2.2 ×, 2.2 to 2.5 ×, 2bb to 2.5bb) and the app takes the top of it.'],
+    [POSITION_RULE.slice(0, -1), 'Over limpers, in a 3-bet and in a 4-bet'],
+    ['Where the book gives a range', '4-bets (2 to 2.2 ×, 2.2 to 2.5 ×) and the small open (2bb to 2.5bb): the app takes the top of it.'],
   ],
 };
