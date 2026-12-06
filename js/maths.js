@@ -24,8 +24,11 @@
 // answer, so the tests can work the answer out again from the cards alone.
 //
 // What Call or fold never deals: a chance equal to the price, a gap under 3
-// points, or a spot where the rule of 2 and 4 and the book's chart disagree.
-import { DRAWS, PRICES, CHART, RULE } from './data/maths.js';
+// points, a spot where the rule of 2 and 4 and the book's chart disagree, or
+// a read on a price that is bad by more than the book's own case. For each
+// hand it deals only the prices either side of that hand's boundary, so the
+// size of the bet does not give the answer.
+import { DRAWS, PRICES, CHART, RULE, READS } from './data/maths.js';
 import { rankWord, rankPlural } from './ranges.js';
 import { pick, shuffle, weightedPick } from './dom.js';
 import { stat } from './store.js';
@@ -282,7 +285,8 @@ function outsWhy(d, { mixed = false } = {}) {
   const name = drawName(d.kind);
   const sum = def.ace ? `${DRAW[def.draw].name} (${DRAW[def.draw].outs}) and an ace to pair (3)` : name;
   if (!d.dirty) {
-    const clear = mixed && !def.makes.flush ? ' Three suits on the flop: nothing to drop.' : '';
+    // On a round that mixes clean and dirty flops, say why nothing is dropped here.
+    const clear = !mixed ? '' : def.makes.flush ? ' The two on the flop are your own suit: nothing to drop.' : ' Three suits on the flop: nothing to drop.';
     return [`${def.ace ? `${sum}: ${d.outs} outs.` : `${name}: ${d.outs} outs.`}`, `${cardsLine(d)}${clear}`];
   }
   const n = d.dropped.length;
@@ -297,6 +301,9 @@ const topPair = (board) => `He has a pair of ${rankPlural(rankAt(Math.max(...boa
 
 const pct = (n) => `${n}%`;
 const percentOptions = (list) => list.map((n) => ({ id: `p${n}`, label: pct(n) }));
+// A sum is kept on one line: '9 outs × 2 = 18%' never breaks before its answer.
+const NB = ' ';
+const glue = (s) => s.replace(/ ([×÷=]) /g, `${NB}$1${NB}`).replace(/(\d) outs/g, `$1${NB}outs`);
 
 // ---- Name the price
 
@@ -308,16 +315,34 @@ export const BETS = {
   third: { of: [1, 3], name: 'a third of the pot', pots: [30, 60, 90, 150] },
   half: { of: [1, 2], name: 'half the pot', pots: [20, 40, 60, 100, 200] },
   twothirds: { of: [2, 3], name: 'two-thirds of the pot', pots: [30, 60, 90, 150] },
-  threequarters: { of: [3, 4], name: 'three-quarters of the pot', pots: [40, 80, 200] },
   pot: { of: [1, 1], name: 'the whole pot', pots: [10, 30, 50, 80, 100] },
 };
 const betOf = (id, pot) => (pot * BETS[id].of[0]) / BETS[id].of[1];
+
+/**
+ * The price by counting in bets: the pot is so many of his bets; a caller in
+ * front is one more; his bet and your call are two more. Your call is one of
+ * that many: 1 in `parts`. It is the book's sum with every amount divided by
+ * the bet (the book itself reduces each worked sum to 1/3, 1/4, 1/5, 1/7).
+ */
+export function inBets(betId, callers = 0) {
+  const [top, bottom] = BETS[betId].of;
+  const pot = bottom / top;
+  return { pot, parts: pot + callers + 2 };
+}
+const halves = (n) => (Number.isInteger(n) ? String(n) : `${Math.floor(n)}½`);
+/** "Count the pot in his bets: 4. Add two: 6. One in 6 is 17%." */
+function betsLine(betId, callers = 0) {
+  const { pot, parts } = inBets(betId, callers);
+  const answer = Math.round(100 / parts);
+  return `Count the pot in his bets: ${halves(pot)}. Add ${callers ? 'the caller and two' : 'two'}: ${halves(parts)}. One in ${halves(parts)} is ${answer}%.`;
+}
 
 /** The answers of Name the price, in their fixed order. */
 export const PRICE_ANSWERS = [14, 17, 20, 25, 29, 33];
 
 /**
- * The items of Name the price: the four prices to know by heart, and three of
+ * The items of Name the price: the four bet sizes of the lesson, and three of
  * them with a caller in front. (Two-thirds of the pot with a caller is 22%,
  * too close to 20% to tell apart in the head: it is left out.)
  */
@@ -337,7 +362,6 @@ export function priceSpot(key) {
   const bet = betOf(item.bet, pot);
   const total = pot + bet * (item.callers + 2);
   const answer = pricePct(pot, bet, item.callers);
-  const byHeart = PRICES.find((p) => p.id === item.bet);
   return {
     key,
     title: priceTitle(item),
@@ -350,10 +374,8 @@ export function priceSpot(key) {
     question: 'What is the price of your call?',
     options: percentOptions(PRICE_ANSWERS),
     correct: [`p${answer}`],
-    why: item.callers
-      ? [`${bet} ÷ ${total} = ${answer}%.`, `The pot after you call: ${pot}, his bet, the call in front and your call (${bet} each).`]
-      : [`${bet} ÷ ${total} = ${answer}%.`, `The pot after you call: ${pot} + ${bet} + ${bet}. He bets ${BETS[item.bet].name}: always ${byHeart.pct}%.`],
-    sum: { pot, bet, callers: item.callers, total, answer },
+    why: [betsLine(item.bet, item.callers), glue(`The sum in full: ${bet} ÷ ${total} = ${answer}%.`)],
+    sum: { pot, bet, callers: item.callers, total, answer, parts: inBets(item.bet, item.callers).parts },
   };
 }
 
@@ -371,16 +393,23 @@ export const nextPriceSpot = (round) => priceSpot(nextKey(PRICE_DECK.map((x) => 
 // ---- Count the outs
 
 /** The answers of Count the outs, in their fixed order. */
-export const OUTS_ANSWERS = [3, 4, 5, 6, 8, 9];
+export const OUTS_ANSWERS = [3, 4, 5, 6, 8, 9, 12];
 const CLEAN = ['flush', 'oesd', 'over', 'gut'];
 const DIRTY = ['oesd', 'over', 'gut', 'gutAce'];
-/** The items of Count the outs: 'clean:<kind>' and 'dirty:<kind>'. */
-export const OUTS_DECK = [...CLEAN.map((k) => `clean:${k}`), ...DIRTY.map((k) => `dirty:${k}`)];
+/**
+ * The items of Count the outs: 'clean:<kind>' and 'dirty:<kind>'. The book's
+ * flush draw with an ace to pair is a clean flop that comes after the first
+ * round of clean draws: its count depends on what he holds, which the lesson
+ * "Price against chance" teaches.
+ */
+export const OUTS_DECK = [...CLEAN.map((k) => `clean:${k}`), 'clean:flushAce', ...DIRTY.map((k) => `dirty:${k}`)];
 export const OUTS_FILTERS = [
   { value: 'ALL', label: 'Everything' },
-  { value: 'clean', label: 'Clean draws', banner: 'From lesson 2: one draw on each flop. Which is it, and how many outs?' },
-  { value: 'dirty', label: 'Dirty outs', banner: 'From lesson 5: look for two cards of one suit on the flop.' },
+  { value: 'clean', label: 'Clean draws', banner: 'From Outs: one draw on each flop. Which is it, and how many outs?' },
+  { value: 'dirty', label: 'Dirty outs', banner: 'From Dirty outs: are there two cards of a suit you do not hold?' },
 ];
+const FIRST_CLEAN = CLEAN.map((k) => `clean:${k}`);
+const outsKeys = (filter) => (filter === 'clean' ? FIRST_CLEAN : OUTS_DECK);
 
 const outsTitle = (key) => {
   const [how, kind] = String(key).split(':');
@@ -408,9 +437,9 @@ export function outsSpot(key, { mixed = false } = {}) {
 }
 
 export function nextOutsSpot(round, filter = 'ALL') {
+  if (filter === 'clean') return outsSpot(nextKey(FIRST_CLEAN, round, 'outs'));
   const clean = OUTS_DECK.filter((k) => k.startsWith('clean'));
   const dirty = OUTS_DECK.filter((k) => k.startsWith('dirty'));
-  if (filter === 'clean') return outsSpot(nextKey(clean, round, 'outs'));
   // After the dirty-outs lesson a clean flop still comes up, so the suits have to be looked at.
   const share = filter === 'dirty' ? 0.7 : 0.5;
   return outsSpot(nextKey(Math.random() < share ? dirty : clean, round, 'outs'), { mixed: true });
@@ -458,15 +487,15 @@ export function chanceSpot(key) {
     pot,
     bet,
     allIn,
-    story: [`${name}: ${d.outs} outs.`, `On the ${street} he ${allIn ? 'goes all-in' : `bets ${bet}`}.`],
+    story: [`${name}: ${d.outs}${NB}outs.`, `On the ${street} he ${allIn ? 'goes all-in' : `bets${NB}${bet}`}.`],
     question: 'What is your chance of hitting?',
     options: percentOptions(CHANCE_ANSWERS),
     correct: [`p${answer}`],
     why: [
-      `${d.outs} outs × ${times} = ${answer}%.`,
-      street === 'turn' ? `On the turn one card is left${allIn ? ', all-in or not' : ''}: × 2.`
-        : allIn ? 'All-in on the flop: you see two cards for one payment, so × 4.'
-          : 'On the flop with more betting to come, your call buys one card: × 2.',
+      glue(`${d.outs} outs × ${times} = ${answer}%.`),
+      street === 'turn' ? glue(`On the turn one card is left${allIn ? ', all-in or not' : ''}: × 2.`)
+        : allIn ? glue('All-in on the flop: you see two cards for one payment, so × 4.')
+          : glue('On the flop with more betting to come, your call buys one card: × 2.'),
     ],
     sum: { kind, outs: d.outs, street, allIn, answer, cards: d.cards, dropped: [] },
   };
@@ -476,39 +505,32 @@ export const nextChanceSpot = (round) => chanceSpot(nextKey(CHANCE_DECK, round, 
 
 // ---- Call or fold
 
-/** The smallest gap between chance and price that is ever dealt. */
+/** The smallest gap between chance and price that is ever dealt, in whole points. */
 export const MIN_GAP = 3;
 /**
- * The widest gap at which a spot says how he plays when you hit. The book's
- * own example is 24% against 31%; it gives no number for how bad a price
- * implied odds can make up for, so the drill stays close to the example.
+ * How bad a price a read may be asked to make up for. The book gives one
+ * case, a 24% chance against a 31% price (1.29 times the chance), and says
+ * only that what he pays you later must at least make up for the bad price.
+ * So a spot says how he plays only when the price is good, or bad by no more
+ * than the book's own case.
  */
-export const IMPLIED_MAX_GAP = 10;
+export const IMPLIED_MAX_RATIO = 1.3;
 
-// The hands of Call or fold: the four draws, the book's flush draw with an ace
-// to pair, and (after the dirty-outs lesson) the same draws with outs dropped.
-const CALL_HANDS = [
-  { id: 'flush', kind: 'flush', dirty: false },
-  { id: 'oesd', kind: 'oesd', dirty: false },
-  { id: 'over', kind: 'over', dirty: false },
-  { id: 'gut', kind: 'gut', dirty: false },
-  { id: 'flushAce', kind: 'flushAce', dirty: false },
-  { id: 'oesdDirty', kind: 'oesd', dirty: true },
-  { id: 'overDirty', kind: 'over', dirty: true },
-  { id: 'gutDirty', kind: 'gut', dirty: true },
-  { id: 'gutAceDirty', kind: 'gutAce', dirty: true },
-];
-const outsIn = (hand) => KINDS[hand.kind].outs - (hand.dirty ? KINDS[hand.kind].drop : 0);
+// The hands of Call or fold: the four draws and the book's flush draw with an
+// ace to pair. Hands with dirty outs are not dealt here: with gaps this wide,
+// dropping the dirty outs never changes the answer. Count the outs drills them.
+const CALL_HANDS = ['flush', 'oesd', 'over', 'gut', 'flushAce'];
+// The bet sizes dealt, each with and without a caller in front of you.
+const CALL_BETS = ['eighth', 'fifth', 'quarter', 'third', 'half', 'twothirds', 'pot'];
 
 /**
- * One hand against one size of bet, when the two are far enough apart to ask:
- * { hand, bet, outs, chance, price, play }, or null. Not all-in, so the chance
- * is outs × 2 on either street.
+ * One hand against one bet, when the two are far enough apart to ask:
+ * { hand, bet, callers, outs, chance, price, exact, play }, or null. Not
+ * all-in, so the chance is outs × 2 on either street.
  */
-export function callCase(hand, betId) {
-  const outs = outsIn(hand);
-  const [top, bottom] = BETS[betId].of;
-  const exact = (100 * top) / (2 * top + bottom);
+export function callCase(hand, betId, callers = 0) {
+  const outs = KINDS[hand].outs;
+  const exact = 100 / inBets(betId, callers).parts;
   const mine = chance(outs, 'flop', false);
   const cost = Math.round(exact);
   if (Math.abs(mine - cost) < MIN_GAP) return null;
@@ -518,22 +540,32 @@ export function callCase(hand, betId) {
     const chart = chartPct(outs, street, false);
     if (chart == null || (chart > exact ? 'call' : 'fold') !== play || Math.abs(chart - exact) < 1) return null;
   }
-  return { hand, bet: betId, outs, chance: mine, price: cost, play };
+  return { hand, bet: betId, callers, outs, chance: mine, price: cost, exact, play };
 }
 
-const CASES = CALL_HANDS.flatMap((hand) => Object.keys(BETS).map((b) => callCase(hand, b)).filter(Boolean));
+/**
+ * For each hand, only the prices next to its own boundary: the two dearest
+ * it still calls and the two cheapest it folds. The same bet is then a call
+ * with one hand and a fold with another, so the bet alone decides nothing.
+ */
+const CASES = CALL_HANDS.flatMap((hand) => {
+  const all = CALL_BETS.flatMap((b) => [0, 1].map((n) => callCase(hand, b, n))).filter(Boolean);
+  const near = (play, order) => [...new Set(all.filter((c) => c.play === play).map((c) => c.price))].sort(order).slice(0, 2);
+  const keep = new Set([...near('call', (a, b) => b - a), ...near('fold', (a, b) => a - b)]);
+  return all.filter((c) => keep.has(c.price));
+});
 
 /**
  * The items of Call or fold.
- *   '<hand>:<bet>'           on the price alone
- *   '<hand>:<bet>:pays'      the spot says he pays you off when you hit
- *   '<hand>:<bet>:shuts'     the spot says he shuts down when you hit
- * A spot says how he plays only when the price is good, or bad by no more
- * than IMPLIED_MAX_GAP points.
+ *   '<hand>:<bet>:<callers>'           on the price alone
+ *   '<hand>:<bet>:<callers>:pays'      a player who pays you off when you hit
+ *   '<hand>:<bet>:<callers>:quits'     a player who gives up when a draw comes in
+ * A spot says how he plays when the price is good (the answer is call either
+ * way) or bad by no more than IMPLIED_MAX_RATIO (the read decides).
  */
 export const CALL_DECK = CASES.flatMap((c) => {
-  const key = `${c.hand.id}:${c.bet}`;
-  const told = c.play === 'call' || c.price - c.chance <= IMPLIED_MAX_GAP;
+  const key = `${c.hand}:${c.bet}:${c.callers}`;
+  const told = c.play === 'call' || c.exact <= IMPLIED_MAX_RATIO * c.chance;
   const item = (read) => ({
     key: read ? `${key}:${read}` : key,
     ...c,
@@ -541,46 +573,41 @@ export const CALL_DECK = CASES.flatMap((c) => {
     // Good price: call whatever he does later. Bad price: call only when he pays you off.
     answer: c.play === 'call' || read === 'pays' ? 'call' : 'fold',
   });
-  return [item(null), ...(told ? [item('pays'), item('shuts')] : [])];
+  return [item(null), ...(told ? [item('pays'), item('quits')] : [])];
 });
 
 export const CALL_FILTERS = [
   { value: 'ALL', label: 'Everything' },
-  { value: 'price', label: 'On the price alone', banner: 'From lesson 4: price, chance, compare.' },
-  { value: 'implied', label: 'Implied odds', banner: 'From lesson 6: when the price is bad, does he pay you off when you hit?' },
+  { value: 'price', label: 'On the price alone', banner: 'From Price against chance: the price, your chance, compare.' },
+  { value: 'implied', label: 'Implied odds', banner: 'From When a bad price is still a call: is the price only a little short, and will he pay you off?' },
 ];
+const callKeys = (filter) => CALL_DECK.filter((x) => filter !== 'price' || !x.read).map((x) => x.key);
 
-// How he plays when you hit, in the book's cases: a calling station and an
-// aggressive bettor pay; the third shuts down.
-const READS = {
-  pays: [
-    { text: 'Calls a lot: pays you off when you hit', tag: 'Station' },
-    { text: 'Raises a lot: keeps betting when you hit' },
-  ],
-  shuts: [{ text: 'Shuts down when you hit: no more money goes in' }],
-};
+const READ_TITLE = { pays: '. He pays you off', quits: '. He gives up' };
+const callTitle = (item) => `${drawName(item.hand)}. He bets ${BETS[item.bet].name}${item.callers ? ', one caller' : ''}${READ_TITLE[item.read] || ''}`;
 
-const callTitle = (item) => `${drawName(item.hand.kind)}${item.hand.dirty ? ', dirty outs' : ''}. He bets ${BETS[item.bet].name}${
-  item.read === 'pays' ? '. He pays you off' : item.read === 'shuts' ? '. He shuts down' : ''}`;
+/** The last line of the feedback: the comparison, and what the read adds to it. */
+function verdictOf(item) {
+  const good = item.play === 'call';
+  const than = `${item.chance}% is ${good ? 'greater' : 'less'} than ${item.price}%`;
+  if (good) return `${than}: call.${item.read ? ' The price alone is enough, however he plays.' : ''}`;
+  if (item.read === 'pays') return `${than}, but only a little, and he pays you off when you hit: call.`;
+  if (item.read === 'quits') return `${than}, and he stops paying when you hit: fold.`;
+  return `${than}: fold on the price alone.`;
+}
 
 export function callSpot(key) {
   const item = CALL_DECK.find((x) => x.key === key);
   if (!item) return null;
   const street = Math.random() < 0.65 ? 'flop' : 'turn';
-  const d = dealOn(item.hand.kind, item.hand.dirty, street);
+  const d = dealOn(item.hand, false, street);
   const pot = pick(BETS[item.bet].pots);
   const bet = betOf(item.bet, pot);
-  const total = pot + 2 * bet;
-  const def = KINDS[item.hand.kind];
-  const given = def.ace ? topPair(d.board) : null;
+  const total = pot + (2 + item.callers) * bet;
+  const given = KINDS[item.hand].ace ? topPair(d.board) : null;
   const read = item.read ? pick(READS[item.read]) : null;
-  const name = drawName(item.hand.kind);
-  const good = item.play === 'call';
-  const than = `${item.chance}% is ${good ? 'greater' : 'less'} than ${item.price}%`;
-  const verdict = good ? `${than}: call.${item.read === 'shuts' ? ' The price alone is enough.' : ''}`
-    : item.read === 'pays' ? `${than}, but he pays you off when you hit: call.`
-      : item.read === 'shuts' ? `${than}, and he shuts down when you hit: fold.`
-        : `${than}: fold on the price alone.`;
+  const name = drawName(item.hand);
+  const { pot: potBets, parts } = inBets(item.bet, item.callers);
   return {
     key,
     title: callTitle(item),
@@ -588,7 +615,8 @@ export function callSpot(key) {
     hero: { cards: d.hero },
     pot,
     bet,
-    story: [`Pot ${pot}.`, `He bets ${bet}.`, ...(given ? [given] : [])],
+    callers: item.callers,
+    story: [`Pot ${pot}.`, `He bets ${bet}.`, ...(item.callers ? ['Another player calls.'] : []), ...(given ? [given] : [])],
     ...(read ? { read } : {}),
     question: item.read ? 'Call or fold?' : 'On the price alone: call or fold?',
     options: [{ id: 'fold', label: 'Fold' }, { id: 'call', label: `Call ${bet}` }],
@@ -596,35 +624,78 @@ export function callSpot(key) {
     // A wrong answer here is a slip in the sum, not a habit to name.
     leaks: { fold: false, call: false },
     why: [
-      `Price: ${bet} ÷ ${total} = ${item.price}%.`,
-      `Chance: ${name[0].toLowerCase()}${name.slice(1)}${d.dirty ? `, less ${d.dropped.length} dirty` : ''}, ${d.outs} outs × 2 = ${item.chance}%.`,
-      verdict,
+      `Price: the pot is ${halves(potBets)} of his bets${item.callers ? ', a caller' : ''}, add two. One in ${halves(parts)}: ${item.price}%.`,
+      glue(`Chance: ${name[0].toLowerCase()}${name.slice(1)}, ${d.outs} outs × 2 = ${item.chance}%.`),
+      verdictOf(item),
     ],
     sum: {
-      hand: item.hand.id, kind: item.hand.kind, dirty: d.dirty, outs: d.outs, cards: d.cards, dropped: d.dropped,
-      street, pot, bet, total, price: item.price, chance: item.chance, read: item.read, answer: item.answer, given,
+      hand: item.hand, kind: item.hand, dirty: false, outs: d.outs, cards: d.cards, dropped: d.dropped,
+      street, pot, bet, callers: item.callers, total, parts, price: item.price, chance: item.chance, read: item.read, answer: item.answer, given,
     },
   };
 }
 
-const cleanHand = (x) => !x.hand.dirty;
+// What a round is made of. A share is a kind of spot; within it a hand is
+// picked first, so the hand with the most prices does not crowd the others out.
+const KINDS_OF_CALL = {
+  call: (x) => !x.read && x.answer === 'call',
+  fold: (x) => !x.read && x.answer === 'fold',
+  shortPays: (x) => x.read === 'pays' && x.play === 'fold',
+  shortQuits: (x) => x.read === 'quits' && x.play === 'fold',
+  goodQuits: (x) => x.read === 'quits' && x.play === 'call',
+  goodPays: (x) => x.read === 'pays' && x.play === 'call',
+};
+// With a read on the table: the price is a little short about half the time, and when it is good
+// the player shown is mostly the one who gives up, so "gives up" does not mean fold. A player who
+// pays you off always makes it a call (the price is good, or only a little short), so he is shown
+// less often than the one who gives up.
+const WITH_READ = { shortPays: 13, shortQuits: 32, goodQuits: 28, goodPays: 3 };
+const ALONE = { call: 50, fold: 50 };
+const scaled = (mix, to) => Object.fromEntries(Object.entries(mix).map(([k, v]) => [k, (v * to) / Object.values(mix).reduce((a, b) => a + b, 0)]));
+const MIX = {
+  price: ALONE,
+  implied: { ...scaled(ALONE, 34), ...scaled(WITH_READ, 66) },
+  ALL: { ...scaled(ALONE, 50), ...scaled(WITH_READ, 50) },
+};
+// A bet that gives the answer away is dealt less often than one the hand decides: a bet (with the
+// same read, or none) that is always a call or always a fold in the deck counts for less.
+const cell = (x) => `${x.bet}|${x.read || ''}`;
+const ANSWERS_IN = CALL_DECK.reduce((m, x) => m.set(cell(x), (m.get(cell(x)) || new Set()).add(x.answer)), new Map());
+const GIVEAWAY = 0.25;
 
-/** Deals so that calls and folds come about equally, and no hand takes over a round. */
+/** Deals so that calls and folds come about equally and neither the bet nor the read gives the answer. */
 export function nextCallSpot(round, filter = 'ALL') {
-  const all = filter === 'ALL';
-  const told = filter === 'implied' || (all && Math.random() < 0.5);
-  let pool = CALL_DECK.filter((x) => (told ? !!x.read : !x.read) && (filter !== 'price' || cleanHand(x)));
-  if (told) {
-    // Fold only when the price is bad and he shuts down: a little under half the time.
-    const roll = Math.random();
-    pool = pool.filter((x) => (roll < 0.45 ? x.answer === 'fold' : roll < 0.78 ? x.play === 'fold' && x.read === 'pays' : x.play === 'call'));
-  } else {
-    const want = Math.random() < 0.45 ? 'call' : 'fold';
-    pool = pool.filter((x) => x.answer === want);
+  const mix = MIX[filter] || MIX.ALL;
+  const kind = weightedPick(Object.keys(mix), (k) => mix[k]);
+  const pool = CALL_DECK.filter(KINDS_OF_CALL[kind]);
+  const recent = (round && round.recent) || [];
+  const fresh = pool.filter((x) => !recent.slice(-3).includes(x.key));
+  const from = fresh.length ? fresh : pool;
+  // Each hand gets an equal say, however many prices it has.
+  const hands = from.reduce((m, x) => m.set(x.hand, (m.get(x.hand) || 0) + 1), new Map());
+  const item = weightedPick(from, (x) => (boxWeight(stat(TOPIC, 'call', x.key)) * (ANSWERS_IN.get(cell(x)).size > 1 ? 1 : GIVEAWAY)) / hands.get(x.hand));
+  return callSpot(item.key);
+}
+
+// ---- Lists
+
+/** The keys a drill deals on one filter: what today's practice counts as still to meet. */
+export function keysFor(bucket, filter = 'ALL') {
+  if (bucket === 'price') return PRICE_DECK.map((x) => x.key);
+  if (bucket === 'outs') return outsKeys(filter);
+  if (bucket === 'chance') return CHANCE_DECK;
+  if (bucket === 'call') return callKeys(filter);
+  return [];
+}
+
+const SPOT_OF = { price: priceSpot, outs: outsSpot, chance: chanceSpot, call: callSpot };
+/** The spot for a key from any of the four drills, marked with the drill it belongs to. */
+export function spotAt(key) {
+  for (const [bucket, make] of Object.entries(SPOT_OF)) {
+    const spot = make(key);
+    if (spot) return { ...spot, topic: TOPIC, bucket };
   }
-  // One hand first, then one of its bets: the hand with the most prices does not crowd the others out.
-  const hand = pick([...new Set(pool.map((x) => x.hand.id))]);
-  return callSpot(nextKey(pool.filter((x) => x.hand.id === hand).map((x) => x.key), round, 'call'));
+  return null;
 }
 
 /**
@@ -633,7 +704,7 @@ export function nextCallSpot(round, filter = 'ALL') {
  */
 export function itemsOf(bucket) {
   if (bucket === 'price') {
-    return PRICE_DECK.map((x) => ({ key: x.key, title: priceTitle(x), why: `The price is ${pricePct(BETS[x.bet].of[1], BETS[x.bet].of[0], x.callers)}%.` }));
+    return PRICE_DECK.map((x) => ({ key: x.key, title: priceTitle(x), why: betsLine(x.bet, x.callers) }));
   }
   if (bucket === 'outs') {
     return OUTS_DECK.map((key) => {
@@ -646,11 +717,11 @@ export function itemsOf(bucket) {
     return CHANCE_DECK.map((key) => {
       const [kind, street, how] = key.split(':');
       const allIn = how === 'allin';
-      return { key, title: chanceTitle(key), why: `${KINDS[kind].outs} outs × ${street === 'flop' && allIn ? RULE.flopAllIn : RULE[street]} = ${chance(KINDS[kind].outs, street, allIn)}%.` };
+      return { key, title: chanceTitle(key), why: glue(`${KINDS[kind].outs} outs × ${street === 'flop' && allIn ? RULE.flopAllIn : RULE[street]} = ${chance(KINDS[kind].outs, street, allIn)}%.`) };
     });
   }
   if (bucket === 'call') {
-    return CALL_DECK.map((x) => ({ key: x.key, title: callTitle(x), why: `Price ${x.price}%, chance ${x.chance}%: ${x.answer}.` }));
+    return CALL_DECK.map((x) => ({ key: x.key, title: callTitle(x), why: `Price ${x.price}%, chance ${x.chance}%. ${verdictOf(x)}` }));
   }
   return [];
 }

@@ -187,7 +187,13 @@ test('Name the price: the stated price is the formula\'s, for every spot dealt',
     assert.deepEqual(s.options.map((o) => o.label), maths.PRICE_ANSWERS.map((n) => `${n}%`));
     // No other answer on the row is as close to the exact price.
     for (const n of maths.PRICE_ANSWERS) if (n !== answer) assert.ok(Math.abs(n - exact) > Math.abs(answer - exact) + 1.5, `${s.key}: ${n}% is too close`);
-    assert.ok(s.why[0].includes(`${s.bet} ÷ ${s.pot + s.bet * (s.callers + 2)} = ${answer}%`), s.why[0]);
+    // The feedback counts in his bets first, then gives the sum in full.
+    const parts = s.pot / s.bet + s.callers + 2;
+    assert.ok(Math.abs(100 / parts - exact) < 1e-9, `${s.key}: one in ${parts} is the formula's price`);
+    assert.equal(s.sum.parts, parts, s.key);
+    assert.ok(s.why[0].includes(`Count the pot in his bets: ${half(s.pot / s.bet)}.`) && s.why[0].includes(`One in ${half(parts)} is ${answer}%`), s.why[0]);
+    assert.equal(s.why[0].includes('the caller'), s.callers > 0, s.why[0]);
+    assert.ok(unglue(s.why[1]).includes(`${s.bet} ÷ ${s.pot + s.bet * (s.callers + 2)} = ${answer}%`), s.why[1]);
     // The picture shows what the sum uses.
     const info = readSpot(s);
     assert.equal(info.total, s.pot + s.bet * (s.callers + 2));
@@ -196,6 +202,34 @@ test('Name the price: the stated price is the formula\'s, for every spot dealt',
   assert.equal(seen.size, maths.PRICE_DECK.length);
   // Only the four bet sizes of the lesson.
   for (const item of maths.PRICE_DECK) assert.ok(data.PRICES.some((p) => p.id === item.bet), item.key);
+});
+
+// A sum is printed with non-breaking spaces so that it stays on one line.
+const unglue = (text) => text.replace(/\u00a0/g, ' ');
+const half = (n) => (Number.isInteger(n) ? String(n) : `${Math.floor(n)}½`);
+
+test('the price counted in his bets is the book\'s formula: 1 ÷ (pot ÷ bet + callers + 2)', () => {
+  for (const [id, size] of Object.entries(maths.BETS)) {
+    for (const callers of [0, 1, 2]) {
+      const { pot, parts } = maths.inBets(id, callers);
+      assert.equal(parts, pot + callers + 2);
+      for (const chips of size.pots) {
+        const bet = (chips * size.of[0]) / size.of[1];
+        assert.ok(Number.isInteger(bet), `${id}: ${chips}`);
+        assert.equal(pot, chips / bet);
+        assert.ok(Math.abs(1 / parts - maths.price(chips, bet * (callers + 1), bet)) < 1e-12, `${id} ${chips} ${callers}`);
+      }
+    }
+  }
+  // The book's own worked sums, counted the same way: 1/3, 1/4, 1/5, 1/7.
+  for (const p of data.BOOK_PRICES) assert.equal(Math.round(100 / (p.pot / p.bet + p.callers + 2)), p.pct, p.id);
+  // The four sizes of the lesson and the sheet.
+  for (const p of data.PRICES) {
+    const { pot, parts } = maths.inBets(p.id);
+    assert.equal(half(pot), p.bets);
+    assert.equal(half(parts), p.parts);
+    assert.equal(Math.round(100 / parts), p.pct);
+  }
 });
 
 function checkOuts(s) {
@@ -227,11 +261,21 @@ test('Count the outs: the stated count is the count of the cards, and a clean fl
       const [how, kind] = s.key.split(':');
       if (how === 'clean') {
         assert.equal(got.dirty.length, 0, s.key);
-        // One draw and nothing else: every out makes the same thing, and it is the draw's own number.
-        assert.equal(got.makes.size, 1, `${s.key}: ${[...got.makes]}`);
-        assert.equal(got.clean.length, data.drawOf(kind).outs, s.key);
+        if (kind === 'flushAce') {
+          // The book's flush draw with an ace to pair: 9 and 3, on a flop that says what he holds.
+          assert.equal(got.clean.length, 12, s.key);
+          assert.deepEqual([...got.makes].sort(), ['flush', 'pair'], s.key);
+          assert.match(s.story.join(' '), /He has a pair of /, s.key);
+          assert.notEqual(filter, 'clean', 'not before its lesson');
+        } else {
+          // One draw and nothing else: every out makes the same thing, and it is the draw's own number.
+          assert.equal(got.makes.size, 1, `${s.key}: ${[...got.makes]}`);
+          assert.equal(got.clean.length, data.drawOf(kind).outs, s.key);
+        }
+        // On a round that mixes clean and dirty flops the feedback says why nothing is dropped.
+        if (filter !== 'clean') assert.match(s.why.join(' '), /nothing to drop/, s.key);
         // No flush for him to draw to, unless the suit is your own flush draw.
-        if (kind !== 'flush') assert.equal(new Set(s.board.map((c) => c[1])).size, 3, `${s.key}: three suits on the flop`);
+        if (!kind.startsWith('flush')) assert.equal(new Set(s.board.map((c) => c[1])).size, 3, `${s.key}: three suits on the flop`);
         else assert.ok(s.hero.cards.every((c) => c[1] === flopPairSuit(s.board)), s.key);
       } else {
         assert.ok(got.his, `${s.key}: two of a suit you do not hold`);
@@ -242,8 +286,8 @@ test('Count the outs: the stated count is the count of the cards, and a clean fl
       if (got.makes.has('pair') && got.makes.size > 1) assert.match(s.story.join(' '), /He has a pair of /, s.key);
       if (filter === 'clean') assert.equal(how, 'clean');
     }
-    const want = maths.OUTS_DECK.filter((k) => filter !== 'clean' || k.startsWith('clean'));
-    assert.equal(seen.size, want.length, filter);
+    assert.equal(seen.size, maths.keysFor('outs', filter).length, filter);
+    assert.equal(maths.keysFor('outs', filter).length, filter === 'clean' ? 4 : maths.OUTS_DECK.length);
   }
 });
 
@@ -262,41 +306,50 @@ test('Your chance: outs × 2, or × 4 all-in on the flop, on the cards dealt', (
     assert.equal(got.dirty.length, 0);
     assert.equal(got.makes.size, 1);
     assert.deepEqual(s.options.map((o) => o.label), maths.CHANCE_ANSWERS.map((n) => `${n}%`));
-    assert.ok(s.story.join(' ').includes(`${got.clean.length} outs`), 'the outs are given');
+    assert.ok(unglue(s.story.join(' ')).includes(`${got.clean.length} outs`), 'the outs are given');
   }
   assert.equal(seen.size, maths.CHANCE_DECK.length);
 });
 
+const PAYS = data.READS.pays.map((x) => x.text);
+const QUITS = data.READS.quits.map((x) => x.text);
+
 test('Call or fold: price by the formula, chance from the cards, verdict by comparing', () => {
   for (const filter of ['price', 'implied', 'ALL']) {
     const r = round();
-    let calls = 0;
     for (let i = 0; i < N; i++) {
       const s = maths.nextCallSpot(r, filter);
       const got = checkOuts(s);
       assert.ok([3, 4].includes(s.board.length));
       assert.ok(!s.allIn, 'not all-in');
-      const exact = exactPrice(s.pot, s.bet);
+      const callers = s.callers || 0;
+      assert.equal(/Another player calls/.test(s.story.join(' ')), callers > 0, s.key);
+      const exact = exactPrice(s.pot, s.bet, callers);
       const price = Math.round(exact);
       const chance = got.clean.length * 2;
       assert.equal(s.sum.price, price, s.key);
       assert.equal(s.sum.chance, chance, s.key);
+      // The picture shows what the sum uses.
+      assert.equal(Math.round(100 * readSpot(s).price), price, s.key);
       // Never a tie, never a gap under 3 points.
       assert.ok(Math.abs(chance - price) >= maths.MIN_GAP, `${s.key}: ${chance}% against ${price}%`);
       // The book's chart gives the same answer as the rule, on this street.
       const street = s.board.length === 3 ? 'flop' : 'turn';
       const chart = maths.chartPct(got.clean.length, street, false);
       assert.equal(chart > exact, chance > price, `${s.key}: the chart says ${chart}% against ${exact}%`);
+      // Never a dirty out: where dropping them would not change the answer they are not dealt here.
+      assert.equal(got.dirty.length, 0, s.key);
       const onPrice = chance > price ? 'call' : 'fold';
       const read = s.read ? s.read.text : null;
       let want = onPrice;
       if (read) {
-        const pays = /pays you off|keeps betting/.test(read);
-        const shuts = /Shuts down/.test(read);
-        assert.ok(pays !== shuts, read);
+        const pays = PAYS.includes(read);
+        assert.ok(pays !== QUITS.includes(read), read);
+        // The line says what he does, never what it means for you.
+        assert.doesNotMatch(read, /pays|when you hit|implied/i);
         if (pays) want = 'call';
-        // The app says how he plays only when the price is good, or bad by a margin near the book's example.
-        if (onPrice === 'fold') assert.ok(price - chance <= maths.IMPLIED_MAX_GAP, `${s.key}: gap ${price - chance}`);
+        // How he plays is said only when the price is good, or short by no more than the book's own case.
+        if (onPrice === 'fold') assert.ok(exact <= maths.IMPLIED_MAX_RATIO * chance, `${s.key}: ${chance}% against ${exact}%`);
         assert.equal(s.question, 'Call or fold?');
       } else {
         assert.equal(s.question, 'On the price alone: call or fold?');
@@ -305,18 +358,14 @@ test('Call or fold: price by the formula, chance from the cards, verdict by comp
       assert.deepEqual(s.options.map((o) => o.id), ['fold', 'call']);
       assert.equal(s.options[1].label, `Call ${s.bet}`);
       if (got.makes.has('pair') && got.makes.size > 1) assert.match(s.story.join(' '), /He has a pair of /, s.key);
-      // The three lines of the feedback carry the same numbers.
-      assert.ok(s.why[0].includes(`${s.bet} ÷ ${s.pot + 2 * s.bet} = ${price}%`), s.why[0]);
-      assert.ok(s.why[1].includes(`${got.clean.length} outs × 2 = ${chance}%`), s.why[1]);
+      // The three lines of the feedback carry the same numbers, the price counted in his bets.
+      const parts = s.pot / s.bet + callers + 2;
+      assert.ok(s.why[0].includes(`the pot is ${half(s.pot / s.bet)} of his bets`) && s.why[0].includes(`One in ${half(parts)}: ${price}%`), s.why[0]);
+      assert.equal(s.why[0].includes('a caller'), callers > 0, s.why[0]);
+      assert.ok(unglue(s.why[1]).includes(`${got.clean.length} outs × 2 = ${chance}%`), s.why[1]);
       assert.ok(s.why[2].includes(`: ${want}`), s.why[2]);
-      if (filter === 'price') {
-        assert.ok(!s.read, 'the price alone');
-        assert.equal(got.dirty.length, 0, 'dirty outs come after their lesson');
-      }
-      if (filter === 'implied') assert.ok(s.read, s.key);
-      if (want === 'call') calls += 1;
+      if (filter === 'price') assert.ok(!s.read, 'the price alone');
     }
-    assert.ok(calls / N > 0.35 && calls / N < 0.65, `${filter}: ${calls} calls in ${N}`);
   }
 });
 
@@ -324,14 +373,69 @@ test('every item of Call or fold keeps the never-deal rules, on the flop and on 
   for (const item of maths.CALL_DECK) {
     assert.ok(Math.abs(item.chance - item.price) >= maths.MIN_GAP, item.key);
     const [top, bottom] = maths.BETS[item.bet].of;
-    const exact = (100 * top) / (2 * top + bottom);
+    const exact = (100 * top) / ((2 + item.callers) * top + bottom);
+    assert.ok(Math.abs(exact - item.exact) < 1e-9, item.key);
     for (const street of ['flop', 'turn']) {
       const chart = maths.chartPct(item.outs, street, false);
-      assert.ok(chart !== exact);
+      assert.ok(Math.abs(chart - exact) >= 1, `${item.key}: the chart is clear of the price`);
       assert.equal(chart > exact ? 'call' : 'fold', item.play, `${item.key} on the ${street}`);
     }
+    // A read is dealt on a good price (the answer is call either way), or on one short by a little.
+    if (item.read) {
+      assert.ok(item.play === 'call' || exact <= maths.IMPLIED_MAX_RATIO * item.chance, item.key);
+      assert.equal(item.answer, item.play === 'call' || item.read === 'pays' ? 'call' : 'fold', item.key);
+    } else {
+      assert.equal(item.answer, item.play, item.key);
+    }
+    // Every price that is short by a little is dealt both ways, so the read decides it.
+    const short = item.play === 'fold' && exact <= maths.IMPLIED_MAX_RATIO * item.chance;
+    const base = `${item.hand}:${item.bet}:${item.callers}`;
+    assert.equal(maths.CALL_DECK.some((x) => x.key === `${base}:pays`), item.play === 'call' || short, base);
+    assert.equal(maths.CALL_DECK.some((x) => x.key === `${base}:quits`), item.play === 'call' || short, base);
   }
   assert.equal(new Set(maths.CALL_DECK.map((x) => x.key)).size, maths.CALL_DECK.length);
+  // The book's one case (24% against 31%) is inside the bound; a gutshot at 8% against 14% is far outside.
+  assert.ok(31 <= maths.IMPLIED_MAX_RATIO * 24 && 14 > maths.IMPLIED_MAX_RATIO * 8);
+  assert.ok(!maths.CALL_DECK.some((x) => x.hand === 'gut' && x.read));
+  // Every hand that can call has a call and a fold next to its boundary; the same bet is both, with different hands.
+  const plays = (pick) => new Set(maths.CALL_DECK.filter((x) => !x.read && pick(x)).map((x) => x.play)).size;
+  for (const hand of ['flush', 'oesd', 'over', 'flushAce']) assert.equal(plays((x) => x.hand === hand), 2, hand);
+  for (const bet of ['fifth', 'quarter', 'third', 'half']) assert.equal(plays((x) => x.bet === bet), 2, bet);
+  assert.ok(maths.CALL_DECK.some((x) => x.callers === 1) && maths.CALL_DECK.some((x) => x.callers === 0));
+});
+
+test('Call or fold needs the sums: no rule read off the surface is right more than 80% of the time', () => {
+  const M = 12000;
+  const report = [];
+  for (const filter of ['price', 'implied', 'ALL']) {
+    const r = round();
+    const by = { bet: new Map(), read: new Map(), both: new Map() };
+    let calls = 0;
+    for (let i = 0; i < M; i++) {
+      const s = maths.nextCallSpot(r, filter);
+      r.recent.push(s.key);
+      if (r.recent.length > 8) r.recent.shift();
+      const item = maths.CALL_DECK.find((x) => x.key === s.key);
+      const read = !s.read ? 'none' : PAYS.includes(s.read.text) ? 'pays' : 'quits';
+      const seen = { bet: item.bet, read, both: `${item.bet}|${read}` };
+      for (const [name, value] of Object.entries(seen)) {
+        const t = by[name].get(value) || { call: 0, fold: 0 };
+        t[s.correct[0]] += 1;
+        by[name].set(value, t);
+      }
+      if (s.correct[0] === 'call') calls += 1;
+    }
+    // The best a learner could do who answers from that one thing alone: the commoner answer for each value.
+    const best = (table) => [...table.values()].reduce((sum, t) => sum + Math.max(t.call, t.fold), 0) / M;
+    const scores = { bet: best(by.bet), read: best(by.read), both: best(by.both) };
+    report.push(`${filter}: calls ${(100 * calls / M).toFixed(0)}%, bet size alone ${(100 * scores.bet).toFixed(0)}%, read alone ${(100 * scores.read).toFixed(0)}%, both ${(100 * scores.both).toFixed(0)}%`);
+    for (const [name, score] of Object.entries(scores)) assert.ok(score <= 0.8, `${filter}: answering from the ${name} alone is right ${(100 * score).toFixed(1)}% of the time`);
+    assert.ok(calls / M > 0.4 && calls / M < 0.6, `${filter}: ${calls} calls in ${M}`);
+    if (filter === 'price') assert.ok(!by.read.has('pays') && !by.read.has('quits'));
+    // After the implied-odds lesson both kinds of player are met, and so is a spot with no read.
+    else assert.ok(by.read.has('pays') && by.read.has('quits') && by.read.has('none'), filter);
+  }
+  if (process.env.MATHS_REPORT) console.log(report.join('\n'));
 });
 
 // ---- The chapter
@@ -390,7 +494,7 @@ test('every lesson table is a post-flop spot the table can read, and its sums ar
   // The questions whose answer is a sum on the table in front of them.
   const at = (id, head) => lessons.find((l) => l.id === id).steps.find((s) => s.head === head);
   const priceOf = (step) => Math.round(100 * readSpot(step.spot).price);
-  for (const [id, head] of [['m-price', 'A bigger pot'], ['m-price', 'A caller in front'], ['m-price', 'A small bet'], ['m-price', 'Half the pot'], ['m-price', 'Name the price'], ['m-call', 'The same hand, a bigger bet']]) {
+  for (const [id, head] of [['m-price', 'A bigger pot'], ['m-price', 'A caller in front'], ['m-price', 'A small bet'], ['m-price', 'A quarter of the pot'], ['m-price', 'Name the price'], ['m-call', 'The same hand, a bigger bet']]) {
     const step = at(id, head);
     assert.equal(String(priceOf(step)), step.ask.correct, `${id}: ${head}`);
   }
@@ -401,10 +505,13 @@ test('every lesson table is a post-flop spot the table can read, and its sums ar
   assert.equal(String(outsOf(at('m-dirty', 'Count the outs'))), at('m-dirty', 'Count the outs').ask.correct);
   assert.equal(outsOf(at('m-rule', 'On the turn')), 9);
   assert.equal(outsOf(at('m-rule', 'Your chance')) * 4, Number(at('m-rule', 'Your chance').ask.correct));
-  const last = at('m-call', 'All three steps');
+  const last = at('m-call', 'The whole decision');
   assert.ok(outsOf(last) * 2 > priceOf(last));
   assert.equal(last.ask.correct, 'call');
   const hidden = at('m-implied', 'A hidden draw');
   assert.equal(outsOf(hidden) * 2, 16);
-  assert.equal(priceOf(hidden), 25);
+  // A price that is short by a little, as in the drill: 20% against 16%.
+  assert.equal(priceOf(hidden), 20);
+  assert.ok(20 <= maths.IMPLIED_MAX_RATIO * 16);
+  assert.ok(PAYS.includes(hidden.spot.read.text));
 });

@@ -44,7 +44,7 @@ const TOPICS = {
   limp: ['hands', 'spots', 'facts', 'time'],
   squeeze: ['hands', 'spots', 'facts', 'time'],
   blinds: ['steal', 'defend', 'sums', 'spots', 'facts', 'time'],
-  maths: ['price', 'outs', 'chance', 'call', 'time'],
+  maths: ['price', 'outs', 'chance', 'call'],
   sim: ['situations', 'seats', 'leaks', 'time'],
   guide: ['done'],
 };

@@ -25,15 +25,23 @@ export const BOOK_PRICES = [
 ];
 
 /**
- * Four prices to know by heart. The book gives the formula and works two of
- * these as examples (25% and 33%); the other two are worked from the same
- * formula. `of` is the bet as a share of the pot: [top, bottom].
+ * The price in the head: count the pot in his bets, add two (his bet and
+ * your call), and your call is one of that many. It is the book's sum with
+ * every amount divided by the bet; the book itself reduces each of its worked
+ * sums this way (1/3, 1/4, 1/5, 1/7). A caller in front adds one more bet.
+ */
+export const PRICE_TRICK = 'How many of his bets is the pot? Add two. Your price is one in that many.';
+
+/**
+ * Four bet sizes to know: four uses of the trick. The book works two of them
+ * (25% and 33%); the other two come from the same sum. `of` is the bet as a
+ * share of the pot: [top, bottom]; `bets` the pot counted in his bets.
  */
 export const PRICES = [
-  { id: 'quarter', name: 'Quarter pot', bet: 'a quarter of the pot', of: [1, 4], pct: 17 },
-  { id: 'half', name: 'Half pot', bet: 'half the pot', of: [1, 2], pct: 25 },
-  { id: 'twothirds', name: 'Two-thirds pot', bet: 'two-thirds of the pot', of: [2, 3], pct: 29 },
-  { id: 'pot', name: 'Full pot', bet: 'the whole pot', of: [1, 1], pct: 33 },
+  { id: 'quarter', name: 'Quarter pot', bet: 'a quarter of the pot', of: [1, 4], bets: '4', parts: '6', pct: 17 },
+  { id: 'half', name: 'Half pot', bet: 'half the pot', of: [1, 2], bets: '2', parts: '4', pct: 25 },
+  { id: 'twothirds', name: 'Two-thirds pot', bet: 'two-thirds of the pot', of: [2, 3], bets: '1½', parts: '3½', pct: 29 },
+  { id: 'pot', name: 'Full pot', bet: 'the whole pot', of: [1, 1], bets: '1', parts: '3', pct: 33 },
 ];
 
 /** The four draws to know by heart, with why each number is what it is. */
@@ -82,38 +90,60 @@ export const CHART = [
   [15, 31.2, 54.1, '.8:1', 32.3, '2.1:1'],
 ];
 
-/** The comparison. The book says nothing about a chance equal to the price. */
+/**
+ * The comparison: greater, call; less, fold. That is the book's rule. (Its
+ * first example says "at least 33%"; a chance equal to the price is never
+ * dealt, so the app keeps to "greater than".)
+ */
 export const COMPARE = {
   call: 'Chance greater than the price: call.',
   fold: 'Chance less than the price: fold, unless he will pay you off when you hit.',
 };
 
-/** The three steps of the decision. */
+/** The decision: two numbers and one comparison. */
 export const STEPS = [
-  ['1. The price', 'Your call ÷ the pot after you call'],
-  ['2. Your chance', 'Count your outs. × 2, or × 4 all-in on the flop'],
-  ['3. Compare', 'Call if the chance is greater than the price'],
+  ['First, the price', 'Count the pot in his bets and add two: one in that many'],
+  ['Then, your chance', 'Count your outs. × 2, or × 4 all\u2011in on the flop'],
+  ['Last, compare', 'Call if the chance is greater than the price'],
 ];
 
-/** The six situations in which the book says implied odds are good, each with its reason. */
+/** The six situations in which the book says implied odds are good, each with its reasons. */
 export const IMPLIED = [
-  { id: 'aggressive', name: 'He is aggressive', why: 'He keeps betting, for value and as a bluff, even when you hit.' },
-  { id: 'station', name: 'He calls a lot', why: 'A calling station hates to fold and calls with as little as bottom pair.' },
-  { id: 'position', name: 'You are in position', why: 'You act last, so you can always bet when you hit.' },
-  { id: 'multiway', name: 'Several players are in', why: 'It is more likely that someone has a hand strong enough to pay you.' },
-  { id: 'deep', name: 'The stacks are deep', why: 'There is more left to win.' },
-  { id: 'hidden', name: 'Your draw is hidden', why: 'A set, or a straight with a gap in your hand, is hard to see coming.' },
+  { id: 'aggressive', name: 'He is aggressive', why: 'He keeps betting on later rounds, for value and as a bluff, even when you hit.' },
+  { id: 'station', name: 'He calls a lot', why: 'A calling station hates to fold and calls a last bet with as little as bottom pair.' },
+  { id: 'position', name: 'You are in position', why: 'You act last, so you can always bet when you hit, and bluff more easily when you miss.' },
+  { id: 'multiway', name: 'Several players are in', why: 'It is more likely that someone has a hand strong enough to pay you. Best with a hidden monster: a set or a hidden straight.' },
+  { id: 'deep', name: 'The stacks are deep', why: 'There is more left to win. A 3-bet pot is ideal: he is showing great strength before the flop.' },
+  { id: 'hidden', name: 'Your draw is hidden', why: 'A set, or a straight with a gap in your hand, is hard to see coming: eight-six on 5-7-K, or a set of nines on K-2-9.' },
 ];
+
+/** The book's condition for calling at a bad price (p.7), in the app's words. */
+export const IMPLIED_ENOUGH = 'What he pays you later must at least make up for the bad price. The worse the price, the more sure you must be.';
+
+/**
+ * How he plays, as you would see it at a table, in the book's two clear
+ * cases: a calling station and an aggressive bettor pay you off when you hit.
+ * The third gives up. A spot says what he does; the feedback says what it means.
+ */
+export const READS = {
+  pays: [
+    { text: 'Calls a lot: hates to fold', tag: 'Station' },
+    { text: 'Bets a lot: for value and as a bluff' },
+  ],
+  quits: [{ text: 'Gives up when a draw comes in' }],
+};
 
 /**
  * The book's example hands. `outs` is the book's count; `drop` the cards it
  * discounts; `given` what it assumes about the opponent, where it says.
  * `only` names the one draw the book counts, where the hand holds another it
- * leaves out (king-queen is also two overcards to jack-ten-two).
+ * leaves out (king-queen is also two overcards to jack-ten-two). For ace-ten
+ * the book counts the ace without saying what he holds; `given` there is the
+ * app's line, the kind the drill shows whenever a pair is counted as an out.
  */
 export const BOOK_HANDS = {
   overcards: { hero: ['Qd', 'Js'], board: ['4h', '7s', '4d'], outs: 6 },
-  twoDraws: { hero: ['As', 'Tc'], board: ['Qs', 'Jc', '6c'], outs: 5, drop: ['Kc', 'Ac'] },
+  twoDraws: { hero: ['As', 'Tc'], board: ['Qs', 'Jc', '6c'], outs: 5, drop: ['Kc', 'Ac'], given: 'He has a pair of queens.' },
   smallPair: { hero: ['7c', '7h'], board: ['Td', '5s', '2s'], outs: 1, drop: ['7s'], given: 'He has a pair of tens.' },
   dirtyStraight: { hero: ['Ks', 'Qs'], board: ['Jh', 'Th', '2s'], outs: 6, drop: ['Ah', '9h'], only: 'straight' },
   nutFlush: { hero: ['As', '5s'], board: ['7s', '7c', 'Ts'], outs: 12, given: 'He has no ace-ten, three of a kind or full house.' },
@@ -143,25 +173,27 @@ export const POCKET_ACES = { sum: '4/52 × 3/51', pct: 0.452 };
 // ---- The cheat sheet
 
 export const CHEAT = [
-  { title: 'He bets. Call or fold?', rows: STEPS },
+  { title: 'Call or fold: two numbers, one comparison', rows: STEPS },
   {
     title: 'The price (the book: pot odds)',
     rows: [
-      ['The sum', `${PRICE_RULE}: the pot, his bet, any calls in front, and your call`],
-      ...PRICES.map((p) => [`He bets ${p.bet}`, `${p.pct}%`]),
+      ['The trick', PRICE_TRICK.replace(/\.$/, '')],
+      ...[...PRICES].reverse().map((p) => [`He bets ${p.bet}`, `The pot is ${p.bets} of his bets, add two: 1 in ${p.parts}, ${p.pct}%`]),
+      ['A caller in front', 'Add one more'],
+      ['Where it comes from', `${PRICE_RULE}: the pot, his bet, any calls in front and your call`],
     ],
-    note: 'The book gives the sum. The four prices are worked from it.',
   },
   {
     title: 'Outs by heart',
     rows: DRAWS.map((d) => [d.name, `${d.outs} outs. ${d.why}`]),
   },
-  { title: 'The rule of 2 and 4', rows: [...RULE_ROWS, [`${RULE_LOOSE_FROM} outs or more`, '× 2 is a little low and × 4 a little high, by 1 to 3 points. It does not matter']] },
+  { title: 'Your chance (the book: equity)', rows: [...RULE_ROWS, [`${RULE_LOOSE_FROM} outs or more`, '× 2 is a little low and × 4 a little high, by 1 to 3 points. It does not matter']] },
   {
     title: 'Dirty outs',
     rows: [
       ['A card that makes your hand and may make him a better one', 'Do not count it'],
-      ['Two cards of one suit on the flop', 'Drop your outs of that suit'],
+      ['Two cards on the flop of a suit you do not hold', 'Drop your outs of that suit'],
+      ['A rank he is likely to hold', 'Count fewer of those cards'],
       ['Not sure', 'Leave it out'],
     ],
   },
@@ -169,15 +201,27 @@ export const CHEAT = [
     title: 'When a bad price is still a call',
     rows: [
       ['Implied odds', 'What you expect to win on later bets when you hit'],
+      ['How much is enough', IMPLIED_ENOUGH.replace(/\.$/, '')],
       ['He pays you off when you hit', 'Call'],
-      ['He shuts down when you hit', 'Fold'],
-      ...IMPLIED.map((s) => [s.name, s.why]),
+      ['He gives up when you hit', 'Fold'],
+      ...IMPLIED.map((s) => [s.name, s.why.replace(/\.$/, '')]),
     ],
   },
 ];
 
+/** For looking up, not for the table: where the percentages come from. */
+export const BACKGROUND = {
+  title: 'Background',
+  rows: [
+    ['A chance', 'How often a thing happens in 100 tries'],
+    ['Odds as a ratio', 'Calling 10 to win 20 is 2:1. The same thing: 1 in 3, or 33%. The book prefers percentages'],
+    ['Being dealt pocket aces', `${POCKET_ACES.sum} = ${POCKET_ACES.pct}%: 4 aces in 52 cards, then 3 in 51`],
+  ],
+};
+
 export const TRICKS = [
-  'Price, chance, compare. Always in that order.',
+  'The price: the pot in his bets, add two.',
   'The four draws count down: 9, 8, 6, 4.',
   '× 4 needs both: the flop, and all the money in.',
+  'Price, chance, compare. Always in that order.',
 ];

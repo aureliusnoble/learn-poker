@@ -134,7 +134,7 @@ const SEATS = ['UTG', 'MP', 'CO', 'BTN', 'SB', 'BB'];
  * own (round) => spot. `at(key)` rebuilds one item where the drill allows it;
  * without it, the item is found by dealing until it comes up.
  */
-function genSource({ route, topic, bucket, log, gen, at = null, tries = 2500, size = Infinity, sim = null, label = null }) {
+function genSource({ route, topic, bucket, log, gen, at = null, tries = 2500, size = Infinity, sim = null, label = null, keysFor = null }) {
   // Spots found by `prime`, by key.
   let found = new Map();
   const deal = (filter, round) => {
@@ -187,7 +187,12 @@ function genSource({ route, topic, bucket, log, gen, at = null, tries = 2500, si
       return learning || any;
     },
     // New items still to meet. Most drills deal from hundreds; one with few says so with `size`.
-    left: () => Math.max(0, size - Object.keys(bucketOf(topic, bucket)).length),
+    // A source whose filters deal different items says which with `keysFor(filter)`.
+    left: (filter) => {
+      const met = bucketOf(topic, bucket);
+      const keys = keysFor ? keysFor(filter) : null;
+      return keys ? keys.filter((k) => !met[k]).length : Math.max(0, size - Object.keys(met).length);
+    },
     // What an item is called in a list: its hand and seat, or the words the source gives.
     label: label || ((key) => {
       const parts = String(key).split(':');
@@ -203,6 +208,7 @@ const mathsDrill = (route, bucket, size, next, at) => genSource({
   route, topic: maths.TOPIC, bucket, log: `maths/${bucket}`, size,
   gen: (filter) => (round) => next(round, filter),
   at,
+  keysFor: (filter) => maths.keysFor(bucket, filter),
   label: (key) => ({ hand: null, text: maths.labelOf(bucket, key) }),
 });
 
