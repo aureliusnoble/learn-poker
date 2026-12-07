@@ -38,6 +38,7 @@ export function go(route, params = null) {
   // A filter goes into the address; the route may already carry one.
   const to = params && params.filter != null && !route.includes('/') ? address(route, params.filter) : route;
   pending = params;
+  catchUp();
   if (here() === to) window.dispatchEvent(new HashChangeEvent('hashchange'));
   else if (stepsBack(to)) history.go(-stepsBack(to));
   else location.hash = to;
@@ -71,10 +72,39 @@ export function takeParams() {
   return p;
 }
 
+// Each history entry this page load has seen carries its place in `visited`
+// ({ lp: [load, index] } in its state), so an entry the browser added without
+// telling the page is noticed: the same address opened a second time makes a
+// second entry and no hashchange. Without the mark the count of steps back
+// would be one short and land on the copy.
+const LOAD = Math.random().toString(36).slice(2);
+function mark() {
+  try {
+    history.replaceState({ ...(history.state || {}), lp: [LOAD, visited.length - 1] }, '');
+  } catch { /* a page that may not touch its history still works, as before */ }
+}
+/** Where the entry we are on sits in `visited`, or -1 when it has not been seen in this page load. */
+function seenAt() {
+  const lp = typeof history !== 'undefined' && history.state && history.state.lp;
+  return Array.isArray(lp) && lp[0] === LOAD && visited[lp[1]] === here() ? lp[1] : -1;
+}
+/** Takes note of an entry added behind the page's back: it is a new page on top. */
+function catchUp() {
+  if (!visited.length || seenAt() >= 0) return;
+  visited.push(here());
+  mark();
+}
+
 function settle() {
+  const known = seenAt();
+  if (known >= 0) {
+    visited.length = known + 1;
+    return;
+  }
   const at = visited.lastIndexOf(here());
   if (at >= 0) visited.length = at + 1;
   else visited.push(here());
+  mark();
 }
 
 export function watchHistory() {
@@ -83,6 +113,7 @@ export function watchHistory() {
   document.addEventListener('click', (e) => {
     const link = e.target.closest ? e.target.closest('a[href^="#"]') : null;
     if (!link || e.defaultPrevented || e.metaKey || e.ctrlKey) return;
+    catchUp();
     const back = stepsBack(link.getAttribute('href').slice(1) || 'home');
     if (!back) return;
     e.preventDefault();

@@ -9,6 +9,7 @@ import { plan, planWords, nextDue } from './today.js';
 import { installCard } from './install.js';
 import { chaptersReady } from './deal.js';
 import { PLAY_TITLE, PLAY_TEXT } from './play.js';
+import { current as gameInProgress } from './game/saved.js';
 
 const STORAGE_NOTE = {
   account: 'Progress is saved to your account and follows you between devices.',
@@ -75,6 +76,18 @@ function playRow() {
     h('span', { class: 'menu__go', html: ICON.go }));
 }
 
+/** A whole game against the computer's players, or the one already begun. */
+function gameRow() {
+  const kept = gameInProgress();
+  return h('a', { class: 'nextcard nextcard--play', href: kept ? '#game-table' : '#game' },
+    h('span', { class: 'menu__text' },
+      h('span', { class: 'menu__title' }, 'Play a full game'),
+      h('span', { class: 'menu__sub' }, kept
+        ? (!kept.hand ? 'Game in progress' : kept.chips > 0 ? `Game in progress: hand ${kept.hand}, ${kept.chips.toLocaleString('en-US')} chips` : `Your game ended at hand ${kept.hand}: see how you finished`)
+        : 'Every hand from the deal to the river, against computer players, until one has all the chips.')),
+    h('span', { class: 'menu__go', html: ICON.go }));
+}
+
 export function home(root) {
   const main = shell(root, { title: 'Learn Poker' });
   main.classList.add('page--home');
@@ -92,6 +105,7 @@ export function home(root) {
     todayCard(p),
     playRow(),
     p.kind !== 'start' && current ? continueRow(current) : null,
+    gameRow(),
     h('section', { class: 'block' },
       h('h2', { class: 'h2' }, 'Chapters'),
       h('nav', { class: 'menu menu--compact', 'aria-label': 'Chapters' }, CHAPTERS.map((c) => chapterRow(c, { current: c === current })))),
@@ -112,10 +126,13 @@ export function aboutPage(root) {
         h('h2', { class: 'h2' }, 'Your progress'),
         h('p', { class: 'hint' }, STORAGE_NOTE[storageMode()])),
       installCard(),
+      h('section', { class: 'block' },
+        h('h2', { class: 'h2' }, 'The computer players'),
+        h('p', { class: 'hint' }, 'The players in a full game were fitted to hands from the HandHQ collection (25NL and 50NL), taken from the phh-dataset of the University of Toronto Computer Poker Student Research Group, licensed CC BY 4.0.')),
       h('section', { class: 'block block--reset' },
         confirming
           ? h('div', { class: 'confirm' },
-            h('p', null, 'Erase all progress, in every chapter?'),
+            h('p', null, 'Erase all lesson progress, in every chapter? Your past games are kept: they are deleted from the bottom of the Play a full game page.'),
             h('div', { class: 'actions' },
               h('button', { type: 'button', class: 'btn btn--quiet', onclick: () => { confirming = false; draw(); } }, 'Keep it'),
               h('button', { type: 'button', class: 'btn btn--danger', onclick: () => { resetProgress(); confirming = false; draw(); } }, 'Erase')))

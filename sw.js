@@ -1,15 +1,23 @@
 // Offline support. The network is tried first, so a new version shows up as
 // soon as it is published; the cache answers only when the network cannot.
-const CACHE = 'learn-poker-v18';
+const CACHE = 'learn-poker-v22';
 
 // Fetched at install so the app works offline from the first visit.
-// test/ranges.test.mjs fails if a file under js/ or css/ is missing here.
+// test/ranges.test.mjs fails if a file under js/, css/ or fonts/ is missing here.
+// tools/ is not part of the app and is never listed.
 const SHELL = [
   './',
   'manifest.webmanifest',
   'icons/icon.svg',
   'icons/icon-192.png',
   'css/app.css',
+  'fonts/barlow-400.woff2',
+  'fonts/barlow-500.woff2',
+  'fonts/barlow-600.woff2',
+  'fonts/barlow-condensed-600.woff2',
+  'fonts/barlow-condensed-700.woff2',
+  'fonts/OFL-Barlow.txt',
+  'fonts/OFL-Barlow-Condensed.txt',
   'js/app.js',
   'js/chapter.js',
   'js/chapters.js',
@@ -73,11 +81,76 @@ const SHELL = [
   'js/squeeze/pages.js',
   'js/threebet/model.js',
   'js/threebet/pages.js',
+  // Play a game: the pages, the game, the opponents and their tables (1.8 MB), and the two libraries.
+  'js/game/cards.js',
+  'js/game/equity.js',
+  'js/game/hand.js',
+  'js/game/opp/data/alloc.js',
+  'js/game/opp/data/calib.js',
+  'js/game/opp/data/comp.js',
+  'js/game/opp/data/preflop169.js',
+  'js/game/opp/data/sizes.js',
+  'js/game/opp/data/tables.js',
+  'js/game/opp/data/texture.js',
+  'js/game/opp/describe.js',
+  'js/game/opp/policy.js',
+  'js/game/opp/profile.js',
+  'js/game/opp/strength.js',
+  'js/game/opp/tracker.js',
+  'js/game/pages.js',
+  'js/game/results.js',
+  'js/game/rng.js',
+  'js/game/routes.js',
+  'js/game/saved.js',
+  'js/game/schedule.js',
+  'js/game/session.js',
+  'js/game/tablepage.js',
+  'js/game/tableview.js',
+  'js/game/vendor/holdem-core/LICENSE',
+  'js/game/vendor/holdem-core/index.js',
+  'js/game/vendor/README.md',
+  'js/game/vendor/poker-engine/LICENSE',
+  'js/game/vendor/poker-engine/cards.js',
+  'js/game/vendor/poker-engine/deck.js',
+  'js/game/vendor/poker-engine/engine.js',
+  'js/game/vendor/poker-engine/errors.js',
+  'js/game/vendor/poker-engine/evaluator.js',
+  'js/game/vendor/poker-engine/index.js',
+  'js/game/vendor/poker-engine/projections.js',
+  'js/game/vendor/poker-engine/types.js',
+  'js/game/view.js',
 ];
 
+// How often one file is asked for before the install gives up.
+const TRIES = 3;
+
+// Every file must be in the new cache before it is used. A file that cannot be
+// fetched is tried again; if one is still missing the install fails, the new
+// cache is thrown away and the worker and cache already in place carry on, so
+// a bad connection never leaves a cache with holes in it.
+async function fillCache() {
+  const cache = await caches.open(CACHE);
+  const add = async (url) => {
+    for (let n = 1; ; n++) {
+      try {
+        return await cache.add(new Request(url, { cache: 'reload' }));
+      } catch (err) {
+        if (n >= TRIES) throw err;
+        await new Promise((done) => setTimeout(done, 400 * n));
+      }
+    }
+  };
+  try {
+    // a few at a time, so a phone on a poor line is not asked for a hundred files at once
+    for (let k = 0; k < SHELL.length; k += 8) await Promise.all(SHELL.slice(k, k + 8).map(add));
+  } catch (err) {
+    await caches.delete(CACHE);
+    throw err;
+  }
+}
+
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
-  event.waitUntil(caches.open(CACHE).then((cache) => Promise.allSettled(SHELL.map((url) => cache.add(url)))));
+  event.waitUntil(fillCache().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -91,9 +164,7 @@ self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  const ours = url.origin === self.location.origin;
-  const font = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
-  if (!ours && !font) return;
+  if (url.origin !== self.location.origin) return;
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);

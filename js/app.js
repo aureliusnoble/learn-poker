@@ -20,6 +20,7 @@ import { walkthrough } from './walkthrough.js';
 import { learnLimp, limpDrill, limpSpots, progressLimp } from './limp/pages.js';
 import { learnSqueeze, squeezeDrill, squeezeSpots, squeezeTool, progressSqueeze } from './squeeze/pages.js';
 import { learnBlinds, stealDrill, defendDrill, blindSums, blindSpots, progressBlinds } from './blinds/pages.js';
+import { GAME_ROUTES, GAME_PLACE } from './game/routes.js';
 import { learnMaths, priceDrill, outsDrill, chanceDrill, callOrFoldDrill, missedDrill, progressMaths } from './maths/pages.js';
 
 const ROUTES = {
@@ -74,6 +75,8 @@ const ROUTES = {
   'm-call': callOrFoldDrill,
   'm-missed': missedDrill,
   'm-progress': progressMaths,
+  // A game against the computer's players: loaded when first opened (js/game/routes.js).
+  ...GAME_ROUTES,
 };
 
 // Each chapter has a page of its own, each of its lessons a walkthrough, and
@@ -81,7 +84,7 @@ const ROUTES = {
 const SIZE_KINDS = { threebet: ['3bet', '3bet', '4bet'], limp: ['iso'] };
 // Which place of the bottom bar a page belongs to. Pages not listed (lessons,
 // drills, today's practice) are rounds: the bar is hidden while they are open.
-const PLACE = { home: 'home', about: 'home', chapters: 'chapters', progress: 'progress', report: 'progress', trends: 'progress' };
+const PLACE = { home: 'home', about: 'home', chapters: 'chapters', progress: 'progress', report: 'progress', trends: 'progress', ...GAME_PLACE };
 // The history id of each drill, so one opened on a filter keeps that filter's own history.
 const DRILL_LOG = {};
 for (const chapter of CHAPTERS) {
@@ -108,7 +111,7 @@ for (const chapter of CHAPTERS) {
 }
 
 // Pages that only report progress, so they can be redrawn when synced progress arrives.
-const PASSIVE = new Set(Object.keys(PLACE).filter((route) => PLACE[route] !== 'chapters' || route.startsWith('ch-') || route === 'chapters'));
+const PASSIVE = new Set(Object.keys(PLACE).filter((route) => !GAME_PLACE[route] && (PLACE[route] !== 'chapters' || route.startsWith('ch-') || route === 'chapters')));
 
 const root = document.getElementById('app');
 let current = 'home';

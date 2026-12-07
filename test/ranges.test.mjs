@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   expand, POS, POSITIONS, LADDER, ALL_HANDS, NOTE_ROWS, additions, explain, firstSeat, handAt, cellOf,
@@ -83,7 +83,62 @@ test('the service worker precaches every app file', () => {
   const sw = readFileSync(root + 'sw.js', 'utf8');
   const walk = (dir) => readdirSync(root + dir, { withFileTypes: true })
     .flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
-  for (const file of [...walk('js'), ...walk('css')]) assert.ok(sw.includes(`'${file}'`), `${file} is not in sw.js`);
+  for (const file of [...walk('js'), ...walk('css'), ...walk('fonts')]) assert.ok(sw.includes(`'${file}'`), `${file} is not in sw.js`);
+  // and nothing is listed that is not there, or that is not the app (the tools the opponents were made with)
+  const listed = [...sw.slice(sw.indexOf('const SHELL'), sw.indexOf('];')).matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  for (const file of listed) {
+    assert.ok(!file.startsWith('tools/'), `${file} is not part of the app`);
+    if (file !== './') assert.ok(existsSync(root + file), `${file} is listed in sw.js but is not there`);
+  }
+  assert.equal(new Set(listed).size, listed.length, 'no file twice');
+  // the fonts come with the app: nothing is fetched from another site
+  const css = readFileSync(root + 'css/app.css', 'utf8');
+  const html = readFileSync(root + 'index.html', 'utf8');
+  assert.ok(!/https?:\/\/fonts\./.test(css + html + sw));
+  for (const [, file] of css.matchAll(/url\("\.\.\/(fonts\/[^"]+)"\)/g)) assert.ok(listed.includes(file), `${file} is used but not precached`);
+});
+
+test('the service worker installs all of the app or nothing', async () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const source = readFileSync(root + 'sw.js', 'utf8');
+  // The worker run against stand-ins for the browser: `failing` says how many times each file fails first.
+  const install = async (failing) => {
+    const stores = new Map();
+    const asked = new Map();
+    const caches = {
+      open: async (name) => {
+        if (!stores.has(name)) stores.set(name, new Set());
+        return { add: async (request) => {
+          const n = (asked.get(request.url) || 0) + 1;
+          asked.set(request.url, n);
+          if (n <= (failing[request.url] || 0)) throw new TypeError('Failed to fetch');
+          stores.get(name).add(request.url);
+        } };
+      },
+      delete: async (name) => stores.delete(name),
+    };
+    const heard = {};
+    let skipped = false;
+    const self = { addEventListener: (type, fn) => { heard[type] = fn; }, skipWaiting: () => { skipped = true; }, location: { origin: 'https://app.test' } };
+    const quick = (fn) => setTimeout(fn, 0);
+    new Function('self', 'caches', 'Request', 'setTimeout', source)(self, caches, class { constructor(url) { this.url = url; } }, quick);
+    let done = null;
+    heard.install({ waitUntil: (promise) => { done = promise; } });
+    const ok = await done.then(() => true, () => false);
+    return { ok, skipped, stores, asked };
+  };
+  const clean = await install({});
+  const [name] = [...clean.stores.keys()];
+  assert.ok(clean.ok && clean.skipped);
+  assert.ok(clean.stores.get(name).has('js/app.js') && clean.stores.get(name).has('fonts/barlow-400.woff2'));
+  const shaky = await install({ 'js/app.js': 2, 'css/app.css': 1 });
+  assert.ok(shaky.ok && shaky.skipped, 'a file that fails twice is asked for a third time');
+  assert.equal(shaky.asked.get('js/app.js'), 3);
+  assert.ok(shaky.stores.get(name).has('js/app.js'));
+  const broken = await install({ 'js/game/session.js': 99 });
+  assert.equal(broken.ok, false, 'one file missing fails the install');
+  assert.equal(broken.skipped, false, 'so the new worker never takes over');
+  assert.equal(broken.stores.has(name), false, 'and no cache with a hole in it is left behind');
 });
 
 test('dash ranges expand', () => {

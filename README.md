@@ -5,7 +5,7 @@ book, each turned into charts, a table simulator and practice spots.
 
 ## What is in it
 
-**Home** has today's practice, Play hands, then eight chapters in the order they are
+**Home** has today's practice, Play hands (the drill), Play a full game, then eight chapters in the order they are
 best learned. Each chapter has its own page:
 
 - **Learn**: a walkthrough for each concept. It shows the hand developing at the
@@ -31,6 +31,19 @@ Across chapters:
 - **Progress over time**: your score on every exercise, round by round, and
   whether the last 25 answers beat the 25 before.
 - **Size the raise** and **Quick facts**: short recall drills.
+- **Play a full game** (`js/game/`): a whole sit-and-go against computer players,
+  from the first deal until one player has all the chips. It is apart from
+  the lessons: no advice, no scoring. `session.js` runs the game (rules from
+  the vendored poker engine in `js/game/vendor/`, opponents from
+  `js/game/opp/`, which is generated: do not edit it by hand), `pages.js` and
+  `tablepage.js` are the screens (`#game`, `#game-table`, `#game-over/<id>`,
+  `#game-hand/<id>.<n>`), `results.js` the words and numbers they print. The
+  code and its 1.9 MB of opponent data load only when a game is opened. Games
+  are kept in their own `localStorage` keys (`learn-poker:games:v1`,
+  `learn-poker:game:current`, `learn-poker:game:<id>`; see `js/game/saved.js`),
+  not with the progress below. Where the opponents come from, and the scripts
+  that fitted them, is `tools/opponents/` (not part of the app: nothing there
+  is served, cached or bundled).
 
 They share the same tools:
 

@@ -1,3 +1,10 @@
+/* The two type families, served with the app so that it reads the same offline (fonts/, SIL Open Font License; Latin only). */
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 400; font-display: swap; src: url("../fonts/barlow-400.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 500; font-display: swap; src: url("../fonts/barlow-500.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 600; font-display: swap; src: url("../fonts/barlow-600.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Barlow Condensed"; font-style: normal; font-weight: 600; font-display: swap; src: url("../fonts/barlow-condensed-600.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Barlow Condensed"; font-style: normal; font-weight: 700; font-display: swap; src: url("../fonts/barlow-condensed-700.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
 /* Layout: one thumb-width column. A navy baize panel holds the live hand, the
    13x13 chart is the recurring picture, and answers sit at the bottom edge. */
 :root {
@@ -1603,3 +1610,197 @@ a.linkbtn { padding: 4px 0; }
 .pricetab--chart td { width: auto; font-size: 0.9375rem; }
 .pricetab--chart th, .pricetab--chart td { padding: 6px 3px; }
 .pricetab--chart thead th:not(:first-child) { font-size: 0.75rem; }
+
+/* ---- Play a game (js/game): the set-up, the table, a finished game, a hand reviewed */
+
+/* The set-up form: a label, one control, at most one line under it. */
+.gpast__delete { min-height: 44px; margin-top: 8px; }
+.gform { display: grid; gap: 16px; }
+.gform__row { display: grid; gap: 6px; }
+.gform__label { font: 600 1.0625rem/1.2 var(--font-display); letter-spacing: 0.02em; }
+.gform__pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.gform__problem { color: var(--bad-ink); font-size: 0.9375rem; font-weight: 500; }
+.gfield { display: grid; gap: 4px; color: var(--muted); font-size: 0.8125rem; }
+.gfield input, .gselect {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 500 1.125rem/1 var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+.gselect { appearance: none; padding-right: 36px; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 20px) 21px, calc(100% - 14px) 21px; background-size: 6px 6px; background-repeat: no-repeat; }
+.gform .seg__btn { font-size: 0.9375rem; }
+.hero .confirm { border-color: rgb(238 243 251 / 0.3); }
+.hero .confirm .btn { margin-top: 0; }
+.hero .confirm .btn--danger { background: var(--bad); color: #ffffff; }
+.hero .linkbtn { color: var(--felt-muted); min-height: 44px; }
+
+/* The table screen: one screen tall. The table takes the room the words and the buttons leave. */
+.frame.gplay { gap: 4px; overflow-y: auto; }
+.gplay .round__top { min-height: 44px; }
+.gplay .round__close { height: 44px; }
+.gplay__title { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.gplay__title b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 1.125rem/1.1 var(--font-display); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+.gplay__title span { color: var(--muted); font-size: 0.8125rem; line-height: 1.2; }
+.gplay__menu { flex: none; display: grid; place-items: center; width: 48px; height: 44px; margin-right: -10px; border: 0; border-radius: 50%; background: none; color: var(--ink-2); cursor: pointer; }
+.gplay__faces { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--ink-2); font-size: 0.9375rem; cursor: pointer; }
+.gplay__faces input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.gplay__stage { flex: 1 1 0; min-height: 270px; max-height: 660px; margin-block: auto; }
+.gplay__stage .gtable { height: 100%; margin: 0; }
+/* One height whatever is in it (the size row, a result of three lines), so the table above never changes size. */
+.gplay__foot { flex: none; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; height: 196px; padding: 4px 0 10px; }
+.gplay__line { min-height: 1.4em; font-size: 1rem; font-weight: 500; text-align: center; }
+.gplay__controls { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.gplay__controls > * { flex: none; }
+/* Three places that never move: Fold, Check or Call, Bet or Raise. */
+.gplay .gslots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.gslots__two { grid-column: span 2; }
+.gslots .btn { white-space: nowrap; }
+.gplay__hint { min-height: 56px; display: grid; place-items: center; color: var(--muted); font-size: 0.875rem; }
+.gplay .actions { gap: 8px; }
+.gplay .actions .btn { min-width: 0; padding-inline: 6px; font-variant-numeric: tabular-nums; }
+.gplay__hops .btn { min-height: 44px; font-size: 1rem; font-weight: 600; }
+.gplay__hop[aria-disabled] { opacity: 0.4; }
+.gplay--review .gplay__foot { height: 236px; }
+
+/* Sizing a bet: four amounts to start from, then one chip step either way, and the bet said in full. */
+.gsize__presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.gsize__preset { min-height: 44px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: 600 1rem/1 var(--font-display); letter-spacing: 0.03em; cursor: pointer; }
+.gsize__preset.is-on { border-color: var(--accent); background: var(--accent-soft); }
+.gsize__row { display: grid; grid-template-columns: auto 52px minmax(0, 1fr) 52px; gap: 6px; }
+.gsize__row .btn { min-width: 0; }
+.gsize__back { font-size: 1rem; padding-inline: 12px; }
+.gsize__step { font-size: 1.625rem; padding: 0; }
+.gsize__go { font-size: 1.1875rem; white-space: nowrap; }
+
+/* The end of a hand: your result first, then who took what. */
+/* A long result scrolls inside its place: the buttons under it stay where they are. */
+.gplay__controls > .gresult { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.gresult { display: grid; gap: 3px; text-align: center; }
+.gresult__head { font: 700 1.5rem/1.1 var(--font-display); letter-spacing: 0.01em; }
+.gresult__line { color: var(--ink-2); font-size: 0.9375rem; line-height: 1.35; text-wrap: balance; }
+
+/* The table picture. Five opponents' places at most, and yours at the bottom. A
+   seat is a column: cards, the plaque with name and chips, then the chip that
+   says what the seat did, so the middle is left to the board and the pot. */
+.gtable .gseat { transform: none; top: auto; left: auto; gap: 3px; }
+.gtable .gseat--top { left: 50%; top: 1%; transform: translateX(-50%); }
+.gtable .gseat--lup { left: 1%; top: 6.5%; align-items: flex-start; }
+.gtable .gseat--rup { right: 1%; top: 6.5%; align-items: flex-end; }
+.gseat__under { display: flex; align-items: center; gap: 4px; }
+.gseat--rup .gseat__under, .gseat--rlow .gseat__under { flex-direction: row-reverse; }
+.gtable .gseat--llow { left: 1%; top: 52%; align-items: flex-start; }
+.gtable .gseat--rlow { right: 1%; top: 52%; align-items: flex-end; }
+.gtable .gseat--hero { left: 50%; bottom: 0; transform: translateX(-50%); }
+.gtable .tseat__plaque { min-width: 62px; gap: 4px; padding: 5px 8px; }
+.gtable .tseat--hero .tseat__plaque { min-width: 96px; }
+.gtable .tseat__pos { align-items: center; gap: 4px; letter-spacing: 0.03em; }
+.gtable .tseat__stack { font-weight: 600; }
+.gtable .tdealer { position: static; transform: none; width: 16px; height: 16px; font-size: 0.625rem; }
+.gseat__blind { padding: 1px 4px; border-radius: 4px; background: var(--felt); color: var(--felt-ink); font: 700 0.625rem/1.2 var(--font-display); letter-spacing: 0.06em; }
+.tseat--hero .gseat__blind { background: #ffffff; color: #0b1220; }
+.gtable .tseat__backs { margin-bottom: -10px; margin-inline: 8px; }
+.gseat__nocards { height: 11px; }
+.gseat__mucked { margin-bottom: -4px; padding: 2px 6px; border-radius: 5px; background: #0c1a33; color: var(--felt-muted); font: 600 0.6875rem/1.3 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; }
+.gseat__pct { margin-left: 5px; color: var(--warn); font-weight: 700; }
+/* The top seat with its cards face up: cards beside the plaque, so the seat is no taller and stays clear of the pot. */
+.gtable .gseat--top.gseat--open { display: grid; grid-template-columns: auto auto; align-items: center; justify-items: center; column-gap: 3px; }
+.gtable .gseat--top.gseat--open .cards { margin: 0; }
+.gtable .gseat--top.gseat--open .tbet { grid-column: 1 / -1; }
+.tpot--parts.tpot { flex-direction: column; align-items: center; gap: 2px; }
+.tpot__row { display: flex; align-items: baseline; gap: 6px; }
+.gtable .tpot--parts b { font-size: 1rem; }
+.gtable .tbet { position: static; transform: none; }
+.gtable .tbet[data-status="blind"] { background: #0c1a33; }
+.gtable .tbet[data-status="check"], .gtable .tbet[data-status="fold"] { background: #0c1a33; color: var(--felt-muted); box-shadow: none; }
+.gtable .tbet[data-status="check"] { color: var(--felt-ink); }
+.gtable .tbet[data-status="won"] { background: var(--warn); color: var(--warn-ink); }
+.gtable .gseat[data-won] .tseat__plaque { box-shadow: 0 0 0 3px var(--warn), 0 2px 5px rgb(4 12 28 / 0.35); }
+.gtable .gseat[data-status="out"], .gtable .gseat[data-status="away"] { opacity: 0.55; }
+/* An opponent's cards, when they are shown: small, flat, side by side. */
+.gtable .gseat:not(.tseat--hero) .cards { padding: 0; gap: 2px; margin-bottom: -8px; margin-inline: 4px; }
+.gtable .gseat:not(.tseat--hero) .pcard { width: 27px; height: 36px; border-radius: 5px; margin: 0; transform: none; box-shadow: 0 2px 5px rgb(4 12 28 / 0.35); }
+.gtable .gseat:not(.tseat--hero) .pcard__rank { font-size: 1.0625rem; }
+.gtable .gseat:not(.tseat--hero) .pcard__suit { width: 11px; height: 11px; }
+.gtable .gseat[data-status="folded"] .cards { opacity: 0.5; }
+/* The board and the pot keep to the middle whatever the height. */
+.gtable .tpot { left: 50%; top: 28%; flex-direction: row; align-items: baseline; gap: 6px; }
+.gtable .tpot b { font-size: 1.125rem; font-variant-numeric: tabular-nums; }
+.gtable .tboard { left: 50%; top: 43.5%; gap: 4px; }
+.gtable.ptable .tboard .pcard { width: clamp(34px, 11.4cqw, 50px); height: clamp(46px, 15.2cqw, 66px); border-radius: 6px; }
+.gtable.ptable .tboard .pcard__rank { font-size: clamp(1.25rem, 6.4cqw, 1.875rem); }
+.gtable.ptable .tboard .pcard__suit { width: clamp(12px, 3.9cqw, 17px); height: clamp(12px, 3.9cqw, 17px); }
+/* Hearts and clubs differ in lightness as well as hue, as on the lessons' board. */
+.gtable { --suit-c: #0a6630; }
+/* A chance to win, beside a seat. Yours stands to the right of your cards with its caption. */
+.gseat__chance { display: grid; color: var(--felt-ink); font: 700 0.875rem/1 var(--font-display); letter-spacing: 0.03em; font-variant-numeric: tabular-nums; }
+.gseat__chance b { padding: 4px 6px; border-radius: 6px; background: #0c1a33; }
+.tseat--hero .gseat__chance { position: absolute; left: calc(100% + 8px); bottom: 2px; width: 96px; gap: 3px; justify-items: start; padding: 5px 7px; border-radius: 8px; background: #0c1a33; }
+.tseat--hero .gseat__chance b { font-size: 1.25rem; padding: 0; background: none; }
+.gseat__chance small { color: var(--felt-muted); font: 500 0.6875rem/1.15 var(--font-body); letter-spacing: 0; }
+/* The narrowest phones: the chance sits low on the left of your seat with its caption on one line, so it stays
+   on the screen and under the side seats' chips; those chips and the shared cards are a little smaller, and the
+   pot a little lower, so nothing in the middle touches. */
+@media (max-width: 359px) {
+  .tseat--hero .gseat__chance { left: auto; right: calc(100% + 6px); bottom: -3px; width: auto; gap: 2px; padding: 3px 6px; }
+  .tseat--hero .gseat__chance b { font-size: 1rem; }
+  .tseat--hero .gseat__chance small { white-space: nowrap; font-size: 0.625rem; }
+  .gtable.ptable .tboard .pcard { width: clamp(30px, 10cqw, 50px); height: clamp(40px, 13.4cqw, 66px); }
+  .gtable.ptable .tboard .pcard__rank { font-size: clamp(1.125rem, 6cqw, 1.875rem); }
+  .gtable .tboard { top: 44.5%; gap: 3px; }
+  .gtable .gseat:not(.tseat--hero) .tbet { padding-inline: 6px; font-size: 0.75rem; }
+  .gtable .tpot { top: 30%; }
+  .gtable .tpot--parts.tpot { top: 33%; gap: 1px; }
+  .gtable .tpot--parts span { font-size: 0.625rem; letter-spacing: 0.04em; }
+  .gtable .tpot--parts b { font-size: 0.875rem; }
+  .gtable .tpot__row { gap: 4px; }
+}
+.gtable--running { cursor: pointer; }
+/* The seat that just acted: its chip pops in. */
+@media (prefers-reduced-motion: no-preference) {
+  .gtable .tbet--new { animation: gpop 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.3) both; }
+}
+@keyframes gpop { from { opacity: 0; transform: scale(0.6); } 60% { opacity: 1; transform: scale(1.14); } to { opacity: 1; transform: scale(1); } }
+
+/* The options: a sheet from the bottom edge. */
+.gsheet { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
+.gsheet__back { position: absolute; inset: 0; background: rgb(4 12 28 / 0.55); }
+.gsheet__panel { position: relative; display: grid; gap: 14px; width: 100%; max-width: 34rem; max-height: 100%; overflow-y: auto; padding: 18px 16px max(16px, env(safe-area-inset-bottom, 0px)); border-radius: 18px 18px 0 0; background: var(--bg); }
+.gopt { display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
+.gopt input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--accent); }
+.gopt__text { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.gopt__text b { font-weight: 600; }
+.gopt__text small { color: var(--muted); font-size: 0.8125rem; }
+.gopt--pace { cursor: default; }
+.gopt--pace .seg { flex: none; width: 150px; }
+.gsheet__panel .linkbtn { min-height: 44px; display: flex; align-items: center; }
+
+/* A finished game: the chips hand by hand, who the others were, every hand. */
+.gchart { margin: 0; display: grid; gap: 6px; }
+.gchart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.gchart__line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.gchart__dot { fill: var(--accent); stroke: var(--bg); stroke-width: 2; }
+.gchart__base { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.gchart__top { stroke: var(--line); stroke-width: 1; stroke-dasharray: 1 5; }
+.gchart__label { fill: var(--muted); font: 500 11px/1 var(--font-body); font-variant-numeric: tabular-nums; }
+.gpast__peak { color: var(--muted); font-size: 0.8125rem; white-space: nowrap; }
+.gchart__zero { stroke: var(--line); stroke-width: 1.5; }
+.gwho { display: grid; border-top: 1px solid var(--line); }
+.gwho li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.gwho__name { font: 600 1.1875rem/1.1 var(--font-display); letter-spacing: 0.02em; }
+.gwho__place { color: var(--ink-2); font: 600 0.9375rem/1.2 var(--font-display); letter-spacing: 0.03em; }
+.gwho__what { grid-column: 1 / -1; color: var(--ink-2); font-size: 0.9375rem; }
+.ghands { display: grid; border-top: 1px solid var(--line); }
+.ghand { display: grid; grid-template-columns: 4.25rem auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 56px; padding: 6px 0; border-bottom: 1px solid var(--line); text-decoration: none; }
+.ghand__n { color: var(--ink-2); font: 600 1rem/1 var(--font-display); letter-spacing: 0.03em; }
+.ghand__net { display: grid; justify-items: end; gap: 2px; font: 700 1.125rem/1 var(--font-display); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+.ghand__net small { color: var(--muted); font: 500 0.75rem/1 var(--font-body); letter-spacing: 0; }
+.gmini { display: flex; gap: 3px; }
+.gmini .pcard { width: 30px; height: 40px; gap: 0; border-radius: 5px; margin: 0; transform: none; box-shadow: none; }
+.gmini .pcard__rank { font-size: 1.1875rem; }
+.gmini .pcard__suit { width: 12px; height: 12px; }
+.gover__actions { margin-top: 4px; }
