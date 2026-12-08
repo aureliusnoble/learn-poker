@@ -22,8 +22,9 @@ import limp from '../js/data/lessons/limp.js';
 import squeeze from '../js/data/lessons/squeeze.js';
 import blinds from '../js/data/lessons/blinds.js';
 import maths from '../js/data/lessons/maths.js';
+import flop from '../js/data/lessons/flop.js';
 
-const LESSONS = [...table, ...open, ...tb, ...call, ...limp, ...squeeze, ...blinds, ...maths];
+const LESSONS = [...table, ...open, ...tb, ...call, ...limp, ...squeeze, ...blinds, ...maths, ...flop];
 const words = (text) => String(text).replace(/\*\*/g, '').split(/\s+/).filter(Boolean).length;
 const source = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 const strings = (x) => (x == null ? [] : typeof x === 'string' ? [x] : Array.isArray(x) ? x.flatMap(strings) : typeof x === 'object' ? Object.entries(x).filter(([k]) => !['id', 'lesson', 'kind', 'key'].includes(k)).flatMap(([, v]) => strings(v)) : []);
@@ -70,6 +71,8 @@ test('every chapter has one path: a lesson, its drill on that lesson\'s set, and
       const next = chapter.path[i + 1];
       // The sums behind a steal close chapter 7: their drill is more practice, off the path.
       if (!next) return assert.equal(step.lesson, 'bl-steal');
+      // His range (post-flop basics) has no drill and no Practise button: it goes back to the chapter, where Bluffing is next.
+      if (next.lesson) return assert.ok(step.lesson === 'f-range' && !lesson.practice, `${step.lesson} is followed by ${next.lesson}`);
       // What follows a lesson is the drill its own Practise button opens, on the same set.
       assert.equal(next.drill, lesson.practice.route, `${step.lesson} is followed by ${next.drill || next.lesson}`);
       const set = (lesson.practice.params || {}).filter;
@@ -94,7 +97,9 @@ test('a drill is named for the decision it asks, and the same kind of drill has 
   for (const file of ['js/chapters.js', 'js/threebet/pages.js', 'js/coldcall/pages.js', 'js/limp/pages.js', 'js/limp/model.js', 'js/squeeze/pages.js', 'js/blinds/pages.js']) {
     assert.ok(!old.test(source(file)), file);
   }
-  for (const lesson of LESSONS) {
+  // Every lesson has a Practise button but His range (post-flop basics).
+  assert.deepEqual(LESSONS.filter((l) => !l.practice).map((l) => l.id), ['f-range']);
+  for (const lesson of LESSONS.filter((l) => l.practice)) {
     const chapter = CHAPTERS.find((c) => c.id === lesson.chapter);
     const drill = chapter.drills.find((d) => d.route === lesson.practice.route);
     assert.ok(drill, `${lesson.id}: ${lesson.practice.route}`);

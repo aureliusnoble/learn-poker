@@ -22,6 +22,7 @@ import { learnSqueeze, squeezeDrill, squeezeSpots, squeezeTool, progressSqueeze 
 import { learnBlinds, stealDrill, defendDrill, blindSums, blindSpots, progressBlinds } from './blinds/pages.js';
 import { GAME_ROUTES, GAME_PLACE } from './game/routes.js';
 import { learnMaths, priceDrill, outsDrill, chanceDrill, callOrFoldDrill, missedDrill, progressMaths } from './maths/pages.js';
+import * as flop from './flop/pages.js';
 
 const ROUTES = {
   home,
@@ -75,6 +76,15 @@ const ROUTES = {
   'm-call': callOrFoldDrill,
   'm-missed': missedDrill,
   'm-progress': progressMaths,
+  'f-learn': flop.learnFlop,
+  'f-table': flop.tableDrill,
+  'f-texture': flop.textureDrill,
+  'f-hand': flop.handDrill,
+  'f-size': flop.sizeDrill,
+  'f-bluff': flop.bluffDrill,
+  'f-spr': flop.sprDrill,
+  'f-missed': flop.missedDrill,
+  'f-progress': flop.progressFlop,
   // A game against the computer's players: loaded when first opened (js/game/routes.js).
   ...GAME_ROUTES,
 };
@@ -117,8 +127,13 @@ const root = document.getElementById('app');
 let current = 'home';
 let cleanup = null;
 
+// The old address of a drill that has moved: the address is put right, and the page opens.
+const MOVED = { 'f-facts': 'facts-flop' };
+
 function render() {
   if (typeof cleanup === 'function') cleanup();
+  const moved = MOVED[parseAddress(location.hash).route];
+  if (moved) history.replaceState(history.state, '', `#${moved}`);
   const { route: name, filter } = parseAddress(location.hash);
   const params = takeParams();
   // The filter in the address is the one that survives a reload.

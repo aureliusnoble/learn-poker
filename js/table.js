@@ -38,6 +38,18 @@
 //   read:    { text, tag? }                   what is known about him, listed as a read
 // readSpot, tableView, actionLine and readsList all take such a spot; nothing is played
 // out, so the picture is there at once. Amounts are plain chip counts.
+// Post-flop basics (chapter 24) added four fields; a spot without them is drawn as before:
+//   pre:     'You are in the cutoff, ...'    sentence(s) put first in the line
+//   checked: true                             he has checked: "He checks." and a "Check" chip
+//   stacks:  { you: 90, him: 140 }            each stack on its plaque, and in the line
+//   myBet:   15                               your own bet: "You bet 15." and a chip by you
+// For "you check, then he bets", give the whole line as `story`. Four more, each drawn only
+// when given:
+//   acts:    { you: '3-bet', him: 'called' }  each player's last action before the flop, on
+//                                             his plaque: "You · 3-bet", "Him · called"
+//   youChecked: true                          your own check: a "Check" ring by you
+//   raised:  true                             his bet is a raise of yours: "Raise 45" on his chip
+//   gap:     true                             a small gap before the turn and river cards
 //
 // A spot:
 //   players: 4 | 5 | 6                        seats at the table (default 6)
@@ -666,10 +678,13 @@ function readBoard(spot) {
 /** The line under a post-flop table: the street, the pot, his bet, then anything the spot adds. */
 function boardStory(spot, info) {
   if (Array.isArray(spot.story)) return spot.story;
-  const out = [];
+  const out = [].concat(spot.pre || []);
   if (info.street) out.push(`The ${info.street}.`);
   if (info.pot != null) out.push(`Pot ${info.pot}.`);
-  if (info.bet) out.push(info.allIn ? `He goes all-in for ${info.bet}.` : `He bets ${info.bet}.`);
+  if (spot.stacks) out.push(`You have ${spot.stacks.you}, he has ${spot.stacks.him}.`);
+  if (spot.myBet) out.push(`You bet ${spot.myBet}.`);
+  if (spot.checked) out.push('He checks.');
+  if (info.bet) out.push(info.allIn ? `He goes all-in for ${info.bet}.` : spot.raised ? `He raises to ${info.bet}.` : `He bets ${info.bet}.`);
   if (info.inFront) out.push(info.inFront === 1 ? 'Another player calls.' : `${COUNT[info.inFront]} more players call.`);
   return [...out, ...(spot.lines || [])];
 }
@@ -694,21 +709,25 @@ const BOARD_AT = {
 function boardView(spot, info) {
   const mine = (spot.hero && spot.hero.cards) || [];
   const board = spot.board || [];
-  const el = h('div', { class: `ptable ptable--board ptable--plain${board.length ? '' : ' ptable--nocards'}` },
+  const stacks = spot.stacks || null;
+  const el = h('div', { class: `ptable ptable--board${stacks ? '' : ' ptable--plain'}${board.length ? '' : ' ptable--nocards'}` },
     h('div', { class: 'ptable__felt', 'aria-hidden': 'true' }));
   const put = (node, [at, tall]) => { place(node, at, tall); el.append(node); return node; };
+  const stackOf = (you) => (stacks ? h('span', { class: 'tseat__stack' }, String(you ? stacks.you : stacks.him)) : null);
+  // His or your last action before the flop, when the spot gives them: "You · 3-bet".
+  const actOf = (you) => (spot.acts && (you ? spot.acts.you : spot.acts.him) ? h('span', { class: 'tseat__act' }, `· ${you ? spot.acts.you : spot.acts.him}`) : null);
   const seat = (side, name, { cards = null, backs = true, you = false } = {}) => h('div', { class: `tseat tseat--${side}${you ? ' tseat--hero' : ''}`, dataset: { status: you ? 'hero' : 'waiting' } },
     cards || (backs ? h('span', { class: 'tseat__backs', 'aria-hidden': 'true' }, h('i'), h('i')) : null),
-    h('div', { class: 'tseat__plaque' }, h('span', { class: 'tseat__pos' }, you ? h('em', null, name) : h('b', null, name))));
+    h('div', { class: 'tseat__plaque' }, h('span', { class: 'tseat__pos' }, you ? h('em', null, name) : h('b', null, name), actOf(you), stackOf(you))));
   const chip = (text, status) => h('div', { class: 'tbet', dataset: { status } }, text);
 
   if (info.pot != null) {
     put(h('p', { class: 'tpot' }, h('span', null, 'Pot'), h('b', null, String(info.pot))), board.length ? BOARD_AT.pot : BOARD_AT.potAlone);
   }
   if (board.length) {
-    put(cardRow(board, { cls: 'tboard', label: `The ${info.street}: ${cardWords(board)}` }), BOARD_AT.board);
+    put(cardRow(board, { cls: `tboard${spot.gap && board.length > 3 ? ' tboard--gap' : ''}`, label: `The ${info.street}: ${cardWords(board)}` }), BOARD_AT.board);
   }
-  const bet = info.bet ? chip(`${info.allIn ? 'All-in' : 'Bet'} ${info.bet}`, 'raised') : null;
+  const bet = info.bet ? chip(`${info.allIn ? 'All-in' : spot.raised ? 'Raise' : 'Bet'} ${info.bet}`, 'raised') : spot.checked ? chip('Check', 'check') : null;
   const calls = info.inFront ? chip(`${info.inFront > 1 ? `${info.inFront} call` : 'Call'} ${info.bet}`, 'called') : null;
   if (board.length) {
     put(seat('t', HIM, { backs: false }), BOARD_AT.himRim);
@@ -722,11 +741,14 @@ function boardView(spot, info) {
     }
   }
   put(seat('b', 'You', { you: true, backs: false, cards: mine.length ? cardRow(mine, { cls: 'cards', label: `You hold ${cardWords(mine)}` }) : null }), [HERO.seat, HERO.seat]);
+  if (spot.myBet) put(chip(`Bet ${spot.myBet}`, 'raised'), [HERO.chip, HERO.tall.chip]);
+  else if (spot.youChecked) put(chip('Check', 'check'), [HERO.chip, HERO.tall.chip]);
 
   el.setAttribute('role', 'img');
   el.setAttribute('aria-label', [
     board.length ? `The ${info.street}: ${cardWords(board)}.` : null,
     mine.length ? `You hold ${cardWords(mine)}.` : null,
+    spot.acts ? `Before the flop you ${spot.acts.you} and he ${spot.acts.him}.` : null,
     boardStory(spot, info).join(' '),
   ].filter(Boolean).join(' '));
   const settled = Promise.resolve();

@@ -15,6 +15,21 @@
 //   why        the reason, in a sentence or two
 //   size       { when, key, question, options, correct, why }: asked after the
 //              right raise is chosen                                 (optional)
+//              With `follow: true` (post-flop basics) it is not a size but the
+//              second part of one question (How deep: the band, then commit or
+//              not). It is not recorded under table/sizes, a miss is no 'size'
+//              leak, the item is right only when every part is, and the verdict
+//              names the right answer ("Not quite. The play: do not commit.").
+//              A part may carry `then`: the next part, asked once this one is
+//              right (Read the table: who raised, wet or dry, your hand). A miss
+//              ends the spot there. `fact: true` on a part words its verdict as
+//              an answer ("It is dry.") rather than a play.
+//   whyAll     the reason once every part is right, where `why` serves a miss of
+//              the first part alone                                  (optional)
+//   whyMiss    the reason after a wrong answer, in place of `why` (a part may
+//              carry its own)                                         (optional)
+//   quote      true to quote the answer chosen: You chose "You".      (optional)
+//   alsoLog    more history ids the answer is written to             (optional)
 //   leaks      { answerId: leakId } naming the kind of mistake       (optional)
 //   note       a line for the feedback when the spot is an exception  (optional)
 //   shuffle    false to keep written answers in the order given      (optional)
@@ -62,6 +77,30 @@ export function inferLeak(spot, id) {
 }
 
 const keyOf = (s) => s.key || s.id;
+
+/** The part of a question in several parts at depth `n`: 1 is the spot's `size`, 2 its `then`, and so on. */
+export const partAt = (s, n = 1) => {
+  let part = s.size;
+  for (let i = 1; i < n && part && part.then; i++) part = part.then;
+  return part;
+};
+
+/**
+ * An answer to a part of a question in several parts (`size.follow`), where
+ * `result` is { id, at } so far: { next } when it is right and a part comes
+ * after it (asked on the same table), else { done }, the finished result. A
+ * miss ends the spot at the part it was made on.
+ */
+export function followAnswer(spot, result, sizeId) {
+  const at = result.at || 1;
+  const part = partAt(spot, at);
+  const ok = sizeId === part.correct;
+  if (ok && part.then) return { next: { ...result, at: at + 1 } };
+  return { done: { id: result.id, ok, playOk: ok, sizeId, sizeOk: ok, at, leak: null } };
+}
+
+/** Where a round kept through a reload picks up: 'done', 'size' (the part it was on) or 'ask'. */
+export const resumePhase = (phase, spot, result) => (phase === 'done' && result ? 'done' : phase === 'size' && result && spot.size ? 'size' : 'ask');
 
 /**
  * Deals from a fixed list of spots. The whole list goes round before any spot
@@ -165,8 +204,16 @@ export function spotDrill(root, cfg) {
   const playIn = (s, at, id) => {
     const p = phraseIn(s, at, id);
     const size = s.size && s.size.when === id ? s.size.options.find((o) => o.id === s.size.correct) : null;
+    if (size && s.size.follow) {
+      // Every part of the question, in order: "Him, then dry, then medium".
+      const parts = [];
+      for (let part = s.size; part; part = part.then) parts.push(midSentence(part.options.find((o) => o.id === part.correct).label));
+      return [p, ...parts].join(', then ');
+    }
     return size && !/\d/.test(p) ? `${p} to ${size.label}` : p;
   };
+  // The part of a question in several parts that is being asked (1 is `size`, 2 its `then`).
+  const part = () => partAt(spot, (result && result.at) || 1);
   const total = () => cfg.total ?? ROUND;
 
   function start(carry = [], last = null) {
@@ -195,7 +242,7 @@ export function spotDrill(root, cfg) {
     follow = x.follow || null;
     chained = !!x.chained;
     result = x.result || null;
-    phase = x.phase === 'done' && result ? 'done' : x.phase === 'size' && result && spot.size ? 'size' : 'ask';
+    phase = resumePhase(x.phase, spot, result);
     resumed = phase === 'ask' && round.i > 0;
     seat(false);
     const all = labelled(spot, info);
@@ -273,6 +320,16 @@ export function spotDrill(root, cfg) {
 
   function answerSize(sizeId) {
     if (phase !== 'size') return;
+    if (spot.size.follow) {
+      const step = followAnswer(spot, result, sizeId);
+      // A right answer with a part to come asks it, on the same table.
+      if (step.next) {
+        result = step.next;
+        keep();
+        return draw();
+      }
+      return finish(step.done);
+    }
     const sizeOk = sizeId === spot.size.correct;
     record('table', 'sizes', spot.size.key, sizeOk, { countsToday: false });
     finish({ id: result.id, ok: sizeOk, playOk: true, sizeId, sizeOk, leak: sizeOk ? null : 'size' });
@@ -316,7 +373,7 @@ export function spotDrill(root, cfg) {
     draw();
   }
 
-  const logIds = () => (typeof cfg.log === 'function' ? cfg.log(spot) : [cfg.log]);
+  const logIds = () => [...(typeof cfg.log === 'function' ? cfg.log(spot) : [cfg.log]), ...((spot && spot.alsoLog) || [])];
 
   function advance() {
     if (follow) {
@@ -353,7 +410,7 @@ export function spotDrill(root, cfg) {
             s.title ? h('span', { class: 'misses__title' }, s.title) : null,
             h('span', { class: 'misses__play' }, said),
           ],
-          miss && miss.slip && s.size ? `Right play, wrong size. ${s.size.why}` : [].concat(s.why || []).join(' '),
+          miss && miss.slip && s.size ? `Right play, wrong size. ${s.size.why}` : [].concat(s.whyAll || s.why || []).join(' '),
         ];
       },
     });
@@ -362,11 +419,17 @@ export function spotDrill(root, cfg) {
   /** What the frame's feedback needs to say about this answer. */
   function told() {
     const sizeMiss = result.sizeId && !result.sizeOk;
-    const label = (id) => spot.size.options.find((o) => o.id === id).label;
+    const label = (id) => part().options.find((o) => o.id === id).label;
+    // You chose "You": a short answer that reads oddly mid-sentence is quoted (spot.quote).
+    const chosen = (l) => (spot.quote ? `"${l}"` : midSentence(l));
     const extra = (from) => (typeof from.explain === 'function' ? from.explain(result.sizeId || result.id) || '' : '');
     let head;
     let chose = null;
-    if (sizeMiss) {
+    if (sizeMiss && spot.size.follow) {
+      const right = midSentence(label(part().correct));
+      head = verdictText(part().fact ? { ok: false, answer: right } : { ok: false, play: right });
+      chose = `You chose ${midSentence(label(result.sizeId))}.`;
+    } else if (sizeMiss) {
       head = verdictText({ ok: false, size: label(spot.size.correct) });
       chose = `You chose ${label(result.sizeId)}. ${extra(spot.size)}`.trim();
     } else if (result.ok) {
@@ -379,7 +442,7 @@ export function spotDrill(root, cfg) {
         ? verdictText({ ok: false, leak: result.leak, play: right.map(midSentence).join(' or ') })
         : verdictText({ ok: false, leak: result.leak, answer: right.map(midSentence).join(' or ') });
       // A spot that is itself a size question can say what the wrong size would have suited.
-      const mine = midSentence(phrase(result.id));
+      const mine = chosen(phrase(result.id));
       chose = `${mine.length <= 28 ? `You chose ${mine.replace(/\.$/, '')}. ` : ''}${extra(spot)}`.trim();
     } else {
       head = verdictText({ ok: false, leak: result.leak, play: spot.correct.map((id) => playIn(spot, info, id)).join(' or ') });
@@ -394,7 +457,10 @@ export function spotDrill(root, cfg) {
     const said = {
       verdict: head,
       // On a miss, a rule that is the same as one already learned says so (spot.link).
-      why: sizeMiss ? spot.size.why : !result.ok && spot.link ? `${spot.why} ${spot.link}` : spot.why,
+      why: sizeMiss ? part().whyMiss || part().why
+        : result.ok && spot.whyAll ? spot.whyAll
+          : !result.ok && spot.whyMiss ? spot.whyMiss
+            : !result.ok && spot.link ? `${spot.why} ${spot.link}` : spot.why,
       chose: chose || null,
       note: spot.note || null,
       more: tools.length
@@ -411,7 +477,7 @@ export function spotDrill(root, cfg) {
     const sized = done && result.sizeId;
     const limpers = info && info.level === 1 ? info.limpers.length : 0;
     const callers = info && info.level === 2 ? info.callers.length : 0;
-    const question = sizing ? spot.size.question
+    const question = sizing ? part().question
       : spot.question
       || (limpers ? `${limpers === 1 ? 'A limper' : `${limpers} limpers`} in front. What is your play?`
         : callers ? `A raise and ${callers === 1 ? 'a caller' : `${callers} callers`}. What is your play?`
@@ -456,9 +522,9 @@ export function spotDrill(root, cfg) {
     if (done) {
       frame.feedback({
         ...zones,
-        answers: sized ? spot.size.options : choices,
+        answers: sized ? part().options : choices,
         picked: sized ? result.sizeId : result.id,
-        correct: sized ? [spot.size.correct] : spot.correct,
+        correct: sized ? [part().correct] : spot.correct,
         ok: result.ok,
         ...told(),
         onNext: advance,
@@ -470,7 +536,7 @@ export function spotDrill(root, cfg) {
         banner,
         ask: spot.hero ? question : null,
         notes: spot.hero && !sizing ? readsList(spot) : null,
-        answers: sizing ? spot.size.options : choices,
+        answers: sizing ? part().options : choices,
         onPick: sizing ? answerSize : answer,
       });
     }
@@ -479,7 +545,7 @@ export function spotDrill(root, cfg) {
   // At a desk, Enter or Space moves on, and the number keys answer.
   const next = () => (phase === 'done' ? advance() : watcher && watcher.tap ? watcher.tap() : false);
   const nth = (n) => () => {
-    const opts = phase === 'size' ? spot.size.options : phase === 'ask' && !watcher ? choices : [];
+    const opts = phase === 'size' ? part().options : phase === 'ask' && !watcher ? choices : [];
     if (!opts[n]) return false;
     return phase === 'size' ? answerSize(opts[n].id) : answer(opts[n].id);
   };

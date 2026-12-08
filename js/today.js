@@ -168,10 +168,11 @@ function notDue() {
   const out = [];
   for (const source of SOURCES) {
     for (const [key, item] of Object.entries(bucketOf(source.topic, source.bucket))) {
-      if (item && item.n > 0 && ladder(item).due > today && source.has(key)) out.push({ source, key, due: ladder(item).due, known: isKnown(item) });
+      if (item && item.n > 0 && ladder(item).due > today && source.has(key)) out.push({ source, key, due: ladder(item).due, known: isKnown(item), mix: Math.random() });
     }
   }
-  return out.sort((a, b) => (a.known - b.known) || (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
+  // Items due the same day come in no fixed order, as in dueItems, so extra practice is not all from one drill.
+  return out.sort((a, b) => (a.known - b.known) || (a.due < b.due ? -1 : a.due > b.due ? 1 : a.mix - b.mix));
 }
 
 /** "8 to review, 4 new": what a plan holds, in words. */

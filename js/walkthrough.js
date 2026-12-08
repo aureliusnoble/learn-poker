@@ -20,6 +20,7 @@
 //   head     a short heading
 //   text     one or more short paragraphs. **Double stars** mark a new term.
 //   rows     [[label, value]] for things worth lining up
+//   hug      true when every value is short: the value column hugs it (post-flop basics)
 //   callout  { kind: 'term' | 'rule' | 'why' | 'watch' | 'tip', title?, text }
 //   play     the right play here, in words
 //   whatIf   [{ label, head?, spot?, text, play? }]: the same spot with one thing
@@ -27,7 +28,8 @@
 //   ask      { q, options: [{ id, label, why? }], correct, why }: a question. The
 //            way on waits for the answer. An option's own `why` says what is
 //            wrong with that choice in particular. After the answer the step
-//            shows the verdict, one sentence (`why`) and the play.
+//            shows the verdict, one sentence (`why`) and the play. `fact: true`
+//            words a missed answer as "The answer", even when it reads like a play.
 //   after    the table once the question is answered: the play being made
 //   expect   { by, play }: the engine that must agree with `play` (checked by the tests)
 import { h, units } from './dom.js';
@@ -148,7 +150,7 @@ export function walkthrough(root, lesson, { back, route, step = 1, next = null }
         miss ? verdict(false, `${miss.why || 'Not that one.'} Try again.`) : null);
     }
     const head = won ? (tried.length ? 'Right on the second try.' : 'Correct.')
-      : `Not quite. ${answers.every((o) => playLike(o.label)) ? 'The play' : 'The answer'}: ${answer}.`;
+      : `Not quite. ${!ask.fact && answers.every((o) => playLike(o.label)) ? 'The play' : 'The answer'}: ${answer}.`;
     return h('div', { class: 'guide__q guide__q--done' },
       h('p', { class: 'ask ask--asked' }, ask.q),
       verdict(won, head),
@@ -176,7 +178,7 @@ export function walkthrough(root, lesson, { back, route, step = 1, next = null }
       t && !answered ? t.reads : null,
       !v && def.ask ? question() : null,
       !v && solved && def.rows
-        ? h('dl', { class: 'cheat__rows' }, def.rows.map(([k, val]) => h('div', null, h('dt', null, k), h('dd', null, val))))
+        ? h('dl', { class: `cheat__rows${def.hug ? ' cheat__rows--hug' : ''}` }, def.rows.map(([k, val]) => h('div', null, h('dt', null, k), h('dd', null, val))))
         : null,
       solved && play
         ? h('p', { class: `guide__play${v ? ' guide__play--alt' : ''}` }, h('span', null, v ? 'Now the play is' : 'The play'), h('strong', null, play))

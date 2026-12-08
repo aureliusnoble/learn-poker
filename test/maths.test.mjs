@@ -443,8 +443,8 @@ test('Call or fold needs the sums: no rule read off the surface is right more th
 test('the chapter is on the path: six lessons, each followed by its drill, and the mixed drill last', () => {
   const chapter = CHAPTERS.find((c) => c.id === 'maths');
   assert.equal(chapter.title, 'Poker maths');
-  assert.deepEqual(PATH.at(-1).chapters, ['maths']);
-  assert.equal(PATH.at(-1).title, 'The maths');
+  // Post-flop basics added a stage after it: find the maths stage by its title.
+  assert.deepEqual(PATH.find((stage) => stage.title === 'The maths').chapters, ['maths']);
   assert.ok(CHAPTER_LINE.maths);
   assert.deepEqual(lessons.map((l) => l.id), ['m-price', 'm-outs', 'm-rule', 'm-call', 'm-dirty', 'm-implied']);
   const path = pathOf(chapter);

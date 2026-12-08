@@ -5,7 +5,7 @@ book, each turned into charts, a table simulator and practice spots.
 
 ## What is in it
 
-**Home** has today's practice, Play hands (the drill), Play a full game, then eight chapters in the order they are
+**Home** has today's practice, Play hands (the drill), Play a full game, then nine chapters in the order they are
 best learned. Each chapter has its own page:
 
 - **Learn**: a walkthrough for each concept. It shows the hand developing at the
@@ -16,8 +16,10 @@ best learned. Each chapter has its own page:
 
 The chapters: the table, opening ranges, 3-betting, calling a raise (and set
 mining), limpers, a raise and a caller (squeezing and over-calling), the
-blinds (stealing and defending), and poker maths (the price of a call, outs,
-the rule of 2 and 4, and calling with a draw after the flop).
+blinds (stealing and defending), poker maths (the price of a call, outs,
+the rule of 2 and 4, and calling with a draw after the flop), and post-flop
+basics (who raised last, wet or dry, the four kinds of hand, bet sizes,
+bluffing and the SPR).
 
 Across chapters:
 
@@ -90,6 +92,11 @@ Everything taught lives in `js/data/`, written the way the notes read (`66+`,
   know, the rule of 2 and 4, the outs chart as printed, and the book's example hands. The sums and
   the spot generators are in `js/maths.js`; the post-flop table picture is
   part of `js/table.js`.
+- `flop.js`: post-flop basics, as the book gives them: the roles, the book's
+  flops, the four kinds and the two tables, the sizes and their prices, the
+  bluff sums, the SPR bands and commit table, the funnel hand. The rules each
+  drill marks (and what it never deals) and the spot generators are in
+  `js/flop.js`.
 
 Bet sizes are constants in those files. 3-bets are 3 times the raise in
 position and 3.5 times out of position, as the book prints them

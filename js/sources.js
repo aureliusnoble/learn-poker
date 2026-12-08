@@ -22,6 +22,7 @@ import { FACTS as CALL_FACTS } from './data/coldcall.js';
 import { FACTS as LIMP_FACTS } from './data/limpers.js';
 import { FACTS as SQUEEZE_FACTS } from './data/squeeze.js';
 import { FACTS as BLIND_FACTS } from './data/blinds.js';
+import { FACTS as FLOP_FACTS } from './data/flop.js';
 import * as open from './preflop/model.js';
 import * as threebet from './threebet/model.js';
 import * as threebetData from './data/threebet.js';
@@ -34,6 +35,7 @@ import * as squeezeData from './data/squeeze.js';
 import * as blinds from './blinds/model.js';
 import * as blindsData from './data/blinds.js';
 import * as maths from './maths.js';
+import * as flop from './flop.js';
 
 /** Questions in a session of today's practice: a scratch round is this long. */
 const SESSION = 12;
@@ -76,14 +78,25 @@ export const FACT_SETS = [
   { value: 'threebet', label: '3-bets', facts: THREEBET_FACTS },
   { value: 'squeeze', label: 'Squeeze', facts: SQUEEZE_FACTS },
   { value: 'blinds', label: 'Blinds', facts: BLIND_FACTS },
+  { value: 'flop', label: 'Post-flop', facts: FLOP_FACTS },
 ];
 export const ALL_FACTS = FACT_SETS.filter((s) => s.facts)
   .flatMap((s) => s.facts.map((f) => ({ ...f, topic: s.value, bucket: 'facts', key: f.id, title: f.q })));
 
-/** One fact as a question card. The answers come out in a new order each time, so the position is no clue. */
+const NUMBER = /^\d+(\.\d+)?(%|bb)$/;
+
+/**
+ * One fact as a question card. Written answers come out in a new order each
+ * time, so the position is no clue; numbers ("30%", "3bb") go smallest first, as
+ * in every drill. A fact may draw its answer and its wrong ones from longer
+ * lists (`from: { a, wrong }`), so the same four do not always come.
+ */
 export function factSpot(f) {
-  const options = shuffle([{ id: 'a', label: f.a }, ...f.wrong.map((label, i) => ({ id: `w${i}`, label }))]);
-  return { ...f, question: f.q, options, correct: ['a'], shuffle: false, quick: true };
+  const a = f.from ? pick(f.from.a) : f.a;
+  const wrong = f.from ? shuffle(f.from.wrong).slice(0, f.wrong.length) : f.wrong;
+  const all = [{ id: 'a', label: a }, ...wrong.map((label, i) => ({ id: `w${i}`, label }))];
+  const options = all.every((o) => NUMBER.test(o.label)) ? all.sort((x, y) => parseFloat(x.label) - parseFloat(y.label)) : shuffle(all);
+  return { ...f, a, question: f.q, options, correct: ['a'], shuffle: false, quick: true };
 }
 
 // ---- How each drill's items are dealt
@@ -220,6 +233,16 @@ const sized = (spot) => {
   return spot;
 };
 
+/** One drill of post-flop basics: like the maths drills, every item is rebuilt from its key. */
+const flopDrill = (route, bucket, next, at) => genSource({
+  route, topic: flop.TOPIC, bucket, log: `flop/${bucket}`,
+  gen: (filter) => (round) => next(round, filter),
+  at,
+  keysFor: (filter) => flop.keysFor(bucket, filter),
+  label: (key) => ({ hand: null, text: flop.labelOf(bucket, key) }),
+});
+const within = (filters, filter) => (filters.some((f) => f.value === filter) ? filter : 'ALL');
+
 const facts = (id) => listSource({
   route: `facts-${id}`, topic: id, bucket: 'facts', log: `${id}/facts`,
   list: () => ALL_FACTS.filter((f) => f.topic === id),
@@ -335,6 +358,13 @@ export const SOURCES = [
   mathsDrill('m-outs', 'outs', maths.OUTS_DECK.length, (round, filter) => maths.nextOutsSpot(round, maths.OUTS_FILTERS.some((f) => f.value === filter) ? filter : 'ALL'), (key) => maths.outsSpot(key)),
   mathsDrill('m-chance', 'chance', maths.CHANCE_DECK.length, (round) => maths.nextChanceSpot(round), maths.chanceSpot),
   mathsDrill('m-call', 'call', maths.CALL_DECK.length, (round, filter) => maths.nextCallSpot(round, maths.CALL_FILTERS.some((f) => f.value === filter) ? filter : 'ALL'), maths.callSpot),
+  flopDrill('f-table', 'table', (round, filter) => flop.nextTableSpot(round, within(flop.TABLE_FILTERS, filter)), flop.tableSpot),
+  flopDrill('f-texture', 'texture', (round, filter) => flop.nextTextureSpot(round, within(flop.TEXTURE_FILTERS, filter)), flop.textureSpot),
+  flopDrill('f-hand', 'hand', (round, filter) => flop.nextHandSpot(round, within(flop.HAND_FILTERS, filter)), flop.handSpot),
+  flopDrill('f-size', 'size', (round) => flop.nextSizeSpot(round), flop.sizeSpot),
+  flopDrill('f-bluff', 'bluff', (round) => flop.nextBluffSpot(round), flop.bluffSpot),
+  flopDrill('f-spr', 'spr', (round) => flop.nextSprSpot(round), flop.sprSpot),
+  facts('flop'),
 ];
 
 export const sourceFor = (route) => SOURCES.find((s) => s.route === route) || null;

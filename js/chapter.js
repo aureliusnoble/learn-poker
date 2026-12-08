@@ -121,7 +121,8 @@ export const chapterPage = (chapter) => (root) => {
     return row({ route: d.route, title: d.title, text: d.text, right: t.n ? `${t.right} of ${t.n}` : null });
   };
 
-  const extras = sideDrills(chapter);
+  // A path drill on a filter the path does not use (`side`) is listed first.
+  const extras = [...(chapter.side || []), ...sideDrills(chapter)];
   fill(main,
     h('p', { class: 'lede' }, chapter.blurb),
     // Where the chapter sits on the map.

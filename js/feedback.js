@@ -77,13 +77,14 @@ export function rangeLens(chart, hand, { note = null, rest = 'Fold' } = {}) {
 /**
  * The short version of a tutorial: what to know as label and answer pairs,
  * then a few ways to remember it.
- * blocks: [{ title, rows: [[label, answer]] }]
+ * blocks: [{ title, rows: [[label, answer]], hug? }]. `hug`: every answer is short, so its
+ * column hugs it and the labels get the room.
  */
 export function cheatSheet(blocks, tricks = []) {
   return h('div', { class: 'cheat' },
     blocks.map((block) => h('section', { class: 'cheat__block' },
       h('h2', { class: 'h2' }, block.title),
-      h('dl', { class: 'cheat__rows' }, block.rows.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))))),
+      h('dl', { class: `cheat__rows${block.hug ? ' cheat__rows--hug' : ''}` }, block.rows.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v)))))),
     tricks.length
       ? h('section', { class: 'cheat__block' },
         h('h2', { class: 'h2' }, 'Ways to remember it'),

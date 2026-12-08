@@ -127,11 +127,11 @@ export function verdictText({ ok, leak = null, play = null, size = null, answer 
 
 const PASSIVE_FIRST = [/^(fold|no\b|don'?t|do not|not\b)/i, /^(check|call|limp|over-?call|just call|flat)/i, /^(raise|open|3-?bet|4-?bet|squeeze|re-?raise|all-?in|jam|steal|bet|yes\b)/i];
 const SEAT_ORDER = ['UTG', 'UNDER THE GUN', 'MP', 'MIDDLE POSITION', 'CO', 'CUTOFF', 'THE CUTOFF', 'BTN', 'BUTTON', 'THE BUTTON', 'SB', 'SMALL BLIND', 'THE SMALL BLIND', 'BB', 'BIG BLIND', 'THE BIG BLIND'];
-/** True when an answer's wording is a play ("Bluff 3-bet", "Call 3bb"), not a fact. */
-export const playLike = (label) => PASSIVE_FIRST.some((re) => re.test(String(label).trim()))
-  || /\b(fold|call|raise|limp|3-bet|4-bet|squeeze|check)\b/i.test(String(label)) && String(label).length <= 24;
-/** An answer as it reads mid-sentence: 'Raise to 3bb' becomes 'raise to 3bb', 'UTG' stays. */
-export const midSentence = (label) => (/^[A-Z][a-z']/.test(label) ? label[0].toLowerCase() + label.slice(1) : String(label));
+/** True when an answer's wording is a play ("Bluff 3-bet", "Call 3bb"), not a fact ("Less fold equity" is a fact). */
+export const playLike = (label) => !/fold equity/i.test(String(label)) && (PASSIVE_FIRST.some((re) => re.test(String(label).trim()))
+  || /\b(fold|call|raise|limp|3-bet|4-bet|squeeze|check)\b/i.test(String(label)) && String(label).length <= 24);
+/** An answer as it reads mid-sentence: 'Raise to 3bb' becomes 'raise to 3bb', 'A c-bet' 'a c-bet'; 'UTG' and 'A K' stay. */
+export const midSentence = (label) => (/^[A-Z][a-z']|^A [a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : String(label));
 const numberIn = (label) => {
   const m = String(label).replace(',', '').match(/-?\d+(\.\d+)?/);
   return m ? Number(m[0]) : null;

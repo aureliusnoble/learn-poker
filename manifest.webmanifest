@@ -1,7 +1,7 @@
 {
   "name": "Learn Poker",
   "short_name": "Learn Poker",
-  "description": "Short lessons and drills for learning poker: pre-flop ranges and the maths of a call.",
+  "description": "Short lessons and drills for learning poker: pre-flop play, the maths of calling a bet after the flop, and what to read on every flop.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

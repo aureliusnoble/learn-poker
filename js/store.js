@@ -45,6 +45,7 @@ const TOPICS = {
   squeeze: ['hands', 'spots', 'facts', 'time'],
   blinds: ['steal', 'defend', 'sums', 'spots', 'facts', 'time'],
   maths: ['price', 'outs', 'chance', 'call'],
+  flop: ['table', 'texture', 'hand', 'size', 'bluff', 'spr', 'facts', 'time'],
   sim: ['situations', 'seats', 'leaks', 'time'],
   guide: ['done'],
 };
