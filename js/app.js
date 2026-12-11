@@ -77,12 +77,12 @@ const ROUTES = {
   'm-missed': missedDrill,
   'm-progress': progressMaths,
   'f-learn': flop.learnFlop,
-  'f-table': flop.tableDrill,
   'f-texture': flop.textureDrill,
   'f-hand': flop.handDrill,
-  'f-size': flop.sizeDrill,
-  'f-bluff': flop.bluffDrill,
-  'f-spr': flop.sprDrill,
+  'f-three': flop.threeDrill,
+  'f-river': flop.riverDrill,
+  'f-commit': flop.commitDrill,
+  'f-bluff': flop.foldDrill,
   'f-missed': flop.missedDrill,
   'f-progress': flop.progressFlop,
   // A game against the computer's players: loaded when first opened (js/game/routes.js).
@@ -128,11 +128,17 @@ let current = 'home';
 let cleanup = null;
 
 // The old address of a drill that has moved: the address is put right, and the page opens.
-const MOVED = { 'f-facts': 'facts-flop' };
+// Post-flop basics was rebuilt: a drill that is gone leads to the one that took its place.
+// An address with a filter ('f-hand/river') is looked up whole first, then by its route.
+const MOVED = { 'f-facts': 'facts-flop', 'f-table': 'f-three', 'f-size': 'f-three', 'f-spr': 'f-commit', 'f-hand/river': 'f-river' };
+// Its drills no longer have filters: one left in an old address is dropped.
+const NO_FILTER = new Set(['f-texture', 'f-hand', 'f-bluff']);
 
 function render() {
   if (typeof cleanup === 'function') cleanup();
-  const moved = MOVED[parseAddress(location.hash).route];
+  const was = parseAddress(location.hash);
+  const moved = (was.filter != null && MOVED[`${was.route}/${was.filter}`]) || MOVED[was.route]
+    || (was.filter != null && NO_FILTER.has(was.route) ? was.route : null);
   if (moved) history.replaceState(history.state, '', `#${moved}`);
   const { route: name, filter } = parseAddress(location.hash);
   const params = takeParams();

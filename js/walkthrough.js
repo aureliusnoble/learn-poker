@@ -16,6 +16,9 @@
 //   table    false to show no table: for a step that is about words, not action
 //   chart    { lit, also, focus, litAs?, alsoAs? } to show the 13x13 chart in place of the
 //            table. litAs / alsoAs: 'raise' (blue), 'call' (green), 'bluff' (orange), 'base' (grey)
+//            It may also carry `board` (shared cards, set above the chart), `strip` with `at`
+//            (a line of labels under it, one of them the step's own) and `after` (the chart
+//            once the question is answered: any of the fields above, in place of the first)
 //   focus    seats to ring
 //   head     a short heading
 //   text     one or more short paragraphs. **Double stars** mark a new term.
@@ -30,10 +33,11 @@
 //            wrong with that choice in particular. After the answer the step
 //            shows the verdict, one sentence (`why`) and the play. `fact: true`
 //            words a missed answer as "The answer", even when it reads like a play.
+//   bars     { rows, max, marks? }: a few numbers as bars under the words (see bars in components.js)
 //   after    the table once the question is answered: the play being made
 //   expect   { by, play }: the engine that must agree with `play` (checked by the tests)
 import { h, units } from './dom.js';
-import { dealSuits, rangeGrid, withAxes } from './components.js';
+import { dealSuits, rangeGrid, withAxes, cardRow, bars } from './components.js';
 import { readSpot, tableView, spotLine, readsList } from './table.js';
 import { expand } from './ranges.js';
 import { verdict, drillFrame, stepRow, orderAnswers, playLike, midSentence as said } from './drill.js';
@@ -105,7 +109,7 @@ export function walkthrough(root, lesson, { back, route, step = 1, next = null }
     });
     shown = { spot, frames: info.frames.length };
     trail = { id: lesson.id, step: at, shown };
-    seen = { spot, hide, variant, el: view.el, facts: spotLine(spot, info, { hideSeat: hide, depth: !!spot.stacks }), reads: readsList(spot) };
+    seen = { spot, hide, variant, el: view.el, view, facts: spotLine(spot, info, { hideSeat: hide, depth: !!spot.stacks }), reads: readsList(spot) };
     return seen;
   }
 
@@ -122,6 +126,19 @@ export function walkthrough(root, lesson, { back, route, step = 1, next = null }
     grid.el.setAttribute('aria-label', 'The chart of all 169 starting hands');
     return withAxes(grid.el);
   }
+
+  // The chart as the step stands: once its question is answered, `after` takes over.
+  const chartNow = () => (solved && def.chart.after ? { ...def.chart, also: [], focus: null, ...def.chart.after } : def.chart);
+  /** The chart, with the shared cards above it when the step gives a board. */
+  function chartStage(c) {
+    if (!c.board) return chart(c);
+    return h('div', { class: 'rangebox' },
+      c.board.length ? cardRow(c.board, { cls: 'rangebox__board', label: `The board: ${c.board.join(', ')}` }) : h('div', { class: 'rangebox__board' }),
+      chart(c));
+  }
+  /** The line under the chart: every label, the step's own in bold. */
+  const strip = (c) => (c.strip ? h('p', { class: 'factline strip' },
+    c.strip.flatMap((x, i) => [i ? h('span', { class: 'factline__dot' }, ' · ') : null, i === c.at ? h('strong', null, x) : x])) : null);
 
   function pick(id) {
     const right = [].concat(def.ask.correct);
@@ -166,6 +183,9 @@ export function walkthrough(root, lesson, { back, route, step = 1, next = null }
     const spot = (v && v.spot) || (solved && def.after) || base;
     const play = v ? v.play : def.play;
     const t = !def.chart && def.table !== false && spot ? table(spot, moving) : null;
+    // The cards a step is about are ringed at once when it only tells, and with the answer when it asks.
+    if (t && solved && spot.mark) t.view.reveal();
+    const c = def.chart ? chartNow() : null;
     const asking = !v && def.ask && !solved;
     const answered = !v && def.ask && solved;
 
@@ -175,6 +195,7 @@ export function walkthrough(root, lesson, { back, route, step = 1, next = null }
       v ? h('p', { class: 'guide__text' }, rich(v.text))
         // Once the question is answered the words make way for the answer.
         : answered ? null : [].concat(def.text || []).map((x) => h('p', { class: 'guide__text' }, rich(x))),
+      !v && def.bars ? bars(def.bars.rows, def.bars) : null,
       t && !answered ? t.reads : null,
       !v && def.ask ? question() : null,
       !v && solved && def.rows
@@ -217,9 +238,9 @@ export function walkthrough(root, lesson, { back, route, step = 1, next = null }
 
     frame.draw({
       progress: stepRow(at + 1, steps.length),
-      stage: def.chart ? chart(def.chart) : t ? t.el : null,
-      tall: !!def.chart,
-      facts: t ? t.facts : null,
+      stage: c ? chartStage(c) : t ? t.el : null,
+      tall: !!c,
+      facts: c ? strip(c) : t ? t.facts : null,
       body,
       foot,
     });

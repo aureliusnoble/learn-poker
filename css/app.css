@@ -889,6 +889,9 @@ button { font: inherit; color: inherit; }
 .more { border-top: 1px solid var(--line); padding-top: 12px; }
 .more summary { padding: 4px 0; color: var(--ink-2); font-weight: 500; cursor: pointer; }
 .more[open] summary { margin-bottom: 14px; }
+/* Folds one under another (post-flop basics): the whole row is the tap target, 44px tall. */
+.more--row { padding-top: 0; }
+.more--row summary { padding: 11px 0; }
 
 .feedback__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
 .leaks { display: grid; }
@@ -1813,3 +1816,81 @@ a.linkbtn { padding: 4px 0; }
 .gmini .pcard__rank { font-size: 1.1875rem; }
 .gmini .pcard__suit { width: 12px; height: 12px; }
 .gover__actions { margin-top: 4px; }
+
+/* ---- Post-flop basics, rebuilt: four small pictures. */
+
+/* The cards a spot is about (`mark`, js/table.js): ringed once the answer is shown, the others dim. */
+.is-marked .pcard { opacity: 0.55; }
+.is-marked .pcard.is-mark { opacity: 1; outline: 3px solid var(--warn); outline-offset: 1px; }
+
+/* The board alone (`bare`): large flat cards, no felt. A turn or river card stands apart. */
+.bareboard { display: grid; place-items: center; height: 100%; }
+.bareboard__cards { display: flex; justify-content: center; gap: 8px; }
+.bareboard .pcard, .bareboard .pcard + .pcard { width: 76px; height: 104px; margin: 0; transform: none; box-shadow: 0 3px 10px rgb(4 12 28 / 0.25); }
+.bareboard { --suit-c: #0a6630; }
+.bareboard__cards--turn { gap: 6px; }
+.bareboard__cards--turn .pcard, .bareboard__cards--turn .pcard + .pcard { width: 66px; height: 90px; }
+.bareboard__cards--turn .pcard__rank { font-size: 2.375rem; }
+.bareboard__cards--turn .pcard:nth-child(n + 4) { margin-left: 12px; }
+@media (max-width: 340px) {
+  .bareboard__cards--turn .pcard, .bareboard__cards--turn .pcard + .pcard { width: 58px; height: 80px; }
+  .bareboard__cards--turn .pcard:nth-child(n + 4) { margin-left: 8px; }
+}
+
+/* In a lesson the board alone needs less height than a table: the words get the rest. */
+.round--guide .round__main:has(> .round__stage > .bareboard) { --stage-now: 152px; }
+/* Short rows under a lesson's answer sit closer, so four fit with the answer above them. */
+.guide__body .cheat__rows--hug { margin-top: -4px; }
+.guide__body .cheat__rows--hug div { padding: 2px 0; }
+.guide__body .cheat__rows--hug dt { font-size: 0.875rem; }
+.guide__body .cheat__rows--hug dd { font-size: 1rem; }
+
+/* A few numbers as bars (bars in js/components.js), in the grain of the meters. */
+.bars { display: grid; gap: 5px; margin: 0; font-size: 0.875rem; line-height: 1.2; }
+.bars__row { display: grid; grid-template-columns: minmax(0, 9.5em) minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.bars__label { color: var(--ink-2); }
+.bars__value { min-width: 3.1em; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bars__track { position: relative; display: flex; height: 10px; border-radius: 3px; background: var(--surface-2); }
+.bars__fill { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.bars__mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); }
+.bars__row--key { align-items: start; }
+.bars__track--key { height: 1em; background: none; }
+.bars__at { position: absolute; top: 0; transform: translateX(-50%); color: var(--ink-2); font-size: 0.75rem; line-height: 1; white-space: nowrap; }
+.bars__head { margin-top: 4px; color: var(--ink); font-weight: 600; }
+.bars__head:first-child { margin-top: 0; }
+.bars__stack { display: grid; gap: 4px; }
+.bars__stack + .bars__stack { margin-top: 6px; }
+.bars__stack .bars__label { color: var(--ink); font-weight: 600; }
+.bars__stack .bars__track { height: 14px; overflow: hidden; }
+.bars__stack .bars__fill { border-radius: 0; }
+.bars__stack .bars__fill + .bars__fill { box-shadow: -1.5px 0 0 var(--bg); }
+.bars__fill--strong { background: var(--l0); }
+.bars__fill--medium { background: var(--l3); }
+.bars__fill--draw { background: var(--heat2); }
+.bars__fill--weak { background: var(--seen); }
+.bars__note { color: var(--ink-2); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+/* Pots behind: the bar is ruled into blocks, one for each pot. */
+.bars__track--blocks { height: 12px; }
+.bars__track--blocks::after { content: ""; position: absolute; inset: 0; background-image: repeating-linear-gradient(90deg, transparent 0 calc(var(--block) - 1.5px), var(--bg) calc(var(--block) - 1.5px) var(--block)); }
+.bars__track--blocks .bars__fill { border-radius: 3px 0 0 3px; }
+.bars__track--blocks .bars__mark { z-index: 1; }
+.behind { display: grid; gap: 2px; }
+.behind .bars { max-width: 22rem; width: 100%; margin: 0 auto; gap: 1px; }
+.behind .bars__row { grid-template-columns: auto minmax(0, 1fr); }
+.behind .bars__label { font-size: 0.8125rem; }
+
+/* Four answers as two rows of two, each a name with what it means under it. */
+.actions--pairs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.round .actions--pairs .choice { flex-direction: column; gap: 1px; min-height: 58px; padding: 6px 4px; }
+.choice__sub { display: block; color: var(--ink-2); font: 500 0.8125rem/1.15 var(--font-body); letter-spacing: 0; text-transform: none; white-space: normal; text-wrap: balance; }
+
+/* The range chart with the shared cards above it, and the line of streets under it. */
+.rangebox { display: grid; grid-template-rows: 40px minmax(0, 1fr); justify-items: center; gap: 6px; height: 100%; }
+.rangebox__board { display: flex; justify-content: center; align-items: center; gap: 4px; min-height: 40px; }
+.rangebox__board .pcard, .rangebox__board .pcard + .pcard { width: 30px; height: 40px; gap: 0; border-radius: 5px; margin: 0; transform: none; box-shadow: 0 1px 4px rgb(4 12 28 / 0.25); }
+.rangebox__board .pcard__rank { font-size: 1.1875rem; }
+.rangebox__board .pcard__suit { width: 12px; height: 12px; }
+.rangebox > .axes { width: min(100%, var(--stage-now) - 60px); container-type: inline-size; }
+.rangebox > .axes .cell { font-size: 3.1cqw; }
+@container (max-width: 300px) { .rangebox > .axes .cell { font-size: 0; } }
+.strip { font-variant-numeric: tabular-nums; }

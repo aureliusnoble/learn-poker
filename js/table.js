@@ -38,18 +38,22 @@
 //   read:    { text, tag? }                   what is known about him, listed as a read
 // readSpot, tableView, actionLine and readsList all take such a spot; nothing is played
 // out, so the picture is there at once. Amounts are plain chip counts.
-// Post-flop basics (chapter 24) added four fields; a spot without them is drawn as before:
+// Post-flop basics (chapter 24) added the fields below, each drawn only when given; a spot
+// without them is drawn as before. For "you check, then he bets", give the whole line as `story`.
 //   pre:     'You are in the cutoff, ...'    sentence(s) put first in the line
 //   checked: true                             he has checked: "He checks." and a "Check" chip
 //   stacks:  { you: 90, him: 140 }            each stack on its plaque, and in the line
 //   myBet:   15                               your own bet: "You bet 15." and a chip by you
-// For "you check, then he bets", give the whole line as `story`. Four more, each drawn only
-// when given:
 //   acts:    { you: '3-bet', him: 'called' }  each player's last action before the flop, on
 //                                             his plaque: "You · 3-bet", "Him · called"
-//   youChecked: true                          your own check: a "Check" ring by you
 //   raised:  true                             his bet is a raise of yours: "Raise 45" on his chip
 //   gap:     true                             a small gap before the turn and river cards
+//   mark:    ['Qs', 'Jd']                     the cards the spot is about: once the answer is
+//                                             shown (reveal) they are ringed and the others dim
+//   bare:    true                             the shared cards alone, large: no felt, no seats,
+//                                             no pot and no line under them
+//   behind:  true                             with `stacks` and a pot: the smaller stack drawn as
+//                                             pots behind, under the line (potsBehind)
 //
 // A spot:
 //   players: 4 | 5 | 6                        seats at the table (default 6)
@@ -61,7 +65,7 @@
 //   dealt:   true when the cards are out and nobody has acted yet
 // Seats that are not listed and sit between two actions have folded.
 import { h } from './dom.js';
-import { handCards, cardRow } from './components.js';
+import { handCards, cardRow, bars } from './components.js';
 import { describeHand, OPEN_SIZE_BB } from './ranges.js';
 import { OPPONENTS } from './opponents.js';
 
@@ -584,7 +588,23 @@ export const actionText = (spot, info = readSpot(spot), opts = {}) => actionStor
  * It takes the place of the old facts line and fits two lines on a small phone.
  */
 export function actionLine(spot, info = readSpot(spot), opts = {}) {
-  return storyLine(actionStory(spot, info, opts));
+  if (isBoardSpot(spot) && spot.bare) return null;
+  const line = storyLine(actionStory(spot, info, opts));
+  return isBoardSpot(spot) && spot.behind && spot.stacks && spot.pot ? h('div', { class: 'behind' }, line, potsBehind(spot)) : line;
+}
+
+/**
+ * The smaller stack as pots behind: one block is one pot, with a mark at two
+ * pots and at seven. Counting blocks takes the place of a division. The scale
+ * is fixed at ten pots, so the marks never move; a deeper stack is a full bar.
+ */
+export function potsBehind(spot) {
+  const stack = Math.min(spot.stacks.you, spot.stacks.him);
+  const pots = stack / spot.pot;
+  return bars([{ label: 'Pots behind', value: pots }], {
+    max: 10, unit: 1, marks: [{ at: 2, label: '2' }, { at: 7, label: '7' }],
+    label: `The smaller stack is ${stack}: ${Number(pots.toFixed(1))} pots of ${spot.pot} behind.`,
+  });
 }
 
 /** A story (a list of sentences) as the line under the table. */
@@ -710,6 +730,19 @@ function boardView(spot, info) {
   const mine = (spot.hero && spot.hero.cards) || [];
   const board = spot.board || [];
   const stacks = spot.stacks || null;
+  const mark = spot.mark && spot.mark.length ? spot.mark : null;
+  const done = (el) => {
+    const settled = Promise.resolve();
+    el.settled = settled;
+    el.moving = false;
+    // The cards the spot is about are ringed only once the answer is shown.
+    return { el, finish() {}, reveal() { if (mark) el.classList.add('is-marked'); }, settled };
+  };
+  if (spot.bare) {
+    // Only the board matters: the cards alone, large. A turn or river card stands apart.
+    return done(h('div', { class: 'bareboard' },
+      cardRow(board, { cls: `bareboard__cards${board.length > 3 ? ' bareboard__cards--turn' : ''}`, label: `The ${info.street}: ${cardWords(board)}`, mark })));
+  }
   const el = h('div', { class: `ptable ptable--board${stacks ? '' : ' ptable--plain'}${board.length ? '' : ' ptable--nocards'}` },
     h('div', { class: 'ptable__felt', 'aria-hidden': 'true' }));
   const put = (node, [at, tall]) => { place(node, at, tall); el.append(node); return node; };
@@ -725,7 +758,7 @@ function boardView(spot, info) {
     put(h('p', { class: 'tpot' }, h('span', null, 'Pot'), h('b', null, String(info.pot))), board.length ? BOARD_AT.pot : BOARD_AT.potAlone);
   }
   if (board.length) {
-    put(cardRow(board, { cls: `tboard${spot.gap && board.length > 3 ? ' tboard--gap' : ''}`, label: `The ${info.street}: ${cardWords(board)}` }), BOARD_AT.board);
+    put(cardRow(board, { cls: `tboard${spot.gap && board.length > 3 ? ' tboard--gap' : ''}`, label: `The ${info.street}: ${cardWords(board)}`, mark }), BOARD_AT.board);
   }
   const bet = info.bet ? chip(`${info.allIn ? 'All-in' : spot.raised ? 'Raise' : 'Bet'} ${info.bet}`, 'raised') : spot.checked ? chip('Check', 'check') : null;
   const calls = info.inFront ? chip(`${info.inFront > 1 ? `${info.inFront} call` : 'Call'} ${info.bet}`, 'called') : null;
@@ -740,9 +773,8 @@ function boardView(spot, info) {
       put(calls, BOARD_AT.call);
     }
   }
-  put(seat('b', 'You', { you: true, backs: false, cards: mine.length ? cardRow(mine, { cls: 'cards', label: `You hold ${cardWords(mine)}` }) : null }), [HERO.seat, HERO.seat]);
+  put(seat('b', 'You', { you: true, backs: false, cards: mine.length ? cardRow(mine, { cls: 'cards', label: `You hold ${cardWords(mine)}`, mark }) : null }), [HERO.seat, HERO.seat]);
   if (spot.myBet) put(chip(`Bet ${spot.myBet}`, 'raised'), [HERO.chip, HERO.tall.chip]);
-  else if (spot.youChecked) put(chip('Check', 'check'), [HERO.chip, HERO.tall.chip]);
 
   el.setAttribute('role', 'img');
   el.setAttribute('aria-label', [
@@ -751,8 +783,5 @@ function boardView(spot, info) {
     spot.acts ? `Before the flop you ${spot.acts.you} and he ${spot.acts.him}.` : null,
     boardStory(spot, info).join(' '),
   ].filter(Boolean).join(' '));
-  const settled = Promise.resolve();
-  el.settled = settled;
-  el.moving = false;
-  return { el, finish() {}, reveal() {}, settled };
+  return done(el);
 }

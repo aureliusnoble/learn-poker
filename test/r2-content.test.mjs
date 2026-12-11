@@ -40,8 +40,10 @@ test('a lesson step holds one idea: one heading, about 30 words, one callout or 
       if (step.callout) assert.ok(words(step.callout.text) <= 32, `${at}: a long callout`);
       for (const w of step.whatIf || []) assert.ok(words(w.text) <= 40, `${at}: what-if "${w.label}" is long`);
       if (!step.ask) return;
-      // A question stands alone: the rule it leads to has the next step to itself.
-      assert.ok(!step.rows && !step.callout, `${at}: a question with rows or a callout`);
+      // A question stands alone: the rule it leads to has the next step to itself. In post-flop
+      // basics the rule, or a short list, comes under the answer instead: it is shown only once
+      // the question is answered, and the lesson is a step shorter for it.
+      if (lesson.chapter !== 'flop') assert.ok(!step.rows && !step.callout, `${at}: a question with rows or a callout`);
       // The reason is one sentence.
       assert.ok(words(step.ask.why) <= 32, `${at}: the reason runs to ${words(step.ask.why)} words`);
       for (const o of step.ask.options) if (o.why) assert.ok(words(o.why) <= 30, `${at}: "${o.label}" has a long reason`);
@@ -71,8 +73,8 @@ test('every chapter has one path: a lesson, its drill on that lesson\'s set, and
       const next = chapter.path[i + 1];
       // The sums behind a steal close chapter 7: their drill is more practice, off the path.
       if (!next) return assert.equal(step.lesson, 'bl-steal');
-      // His range (post-flop basics) has no drill and no Practise button: it goes back to the chapter, where Bluffing is next.
-      if (next.lesson) return assert.ok(step.lesson === 'f-range' && !lesson.practice, `${step.lesson} is followed by ${next.lesson}`);
+      // Three lessons of post-flop basics have no drill and no Practise button: they go back to the chapter, where the next lesson waits.
+      if (next.lesson) return assert.ok(['f-role', 'f-range', 'f-bluff'].includes(step.lesson) && !lesson.practice, `${step.lesson} is followed by ${next.lesson}`);
       // What follows a lesson is the drill its own Practise button opens, on the same set.
       assert.equal(next.drill, lesson.practice.route, `${step.lesson} is followed by ${next.drill || next.lesson}`);
       const set = (lesson.practice.params || {}).filter;
@@ -97,8 +99,8 @@ test('a drill is named for the decision it asks, and the same kind of drill has 
   for (const file of ['js/chapters.js', 'js/threebet/pages.js', 'js/coldcall/pages.js', 'js/limp/pages.js', 'js/limp/model.js', 'js/squeeze/pages.js', 'js/blinds/pages.js']) {
     assert.ok(!old.test(source(file)), file);
   }
-  // Every lesson has a Practise button but His range (post-flop basics).
-  assert.deepEqual(LESSONS.filter((l) => !l.practice).map((l) => l.id), ['f-range']);
+  // Every lesson has a Practise button but three of post-flop basics (who raised last, his range, bluffing).
+  assert.deepEqual(LESSONS.filter((l) => !l.practice).map((l) => l.id), ['f-role', 'f-range', 'f-bluff']);
   for (const lesson of LESSONS.filter((l) => l.practice)) {
     const chapter = CHAPTERS.find((c) => c.id === lesson.chapter);
     const drill = chapter.drills.find((d) => d.route === lesson.practice.route);

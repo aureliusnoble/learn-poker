@@ -127,9 +127,9 @@ export function verdictText({ ok, leak = null, play = null, size = null, answer 
 
 const PASSIVE_FIRST = [/^(fold|no\b|don'?t|do not|not\b)/i, /^(check|call|limp|over-?call|just call|flat)/i, /^(raise|open|3-?bet|4-?bet|squeeze|re-?raise|all-?in|jam|steal|bet|yes\b)/i];
 const SEAT_ORDER = ['UTG', 'UNDER THE GUN', 'MP', 'MIDDLE POSITION', 'CO', 'CUTOFF', 'THE CUTOFF', 'BTN', 'BUTTON', 'THE BUTTON', 'SB', 'SMALL BLIND', 'THE SMALL BLIND', 'BB', 'BIG BLIND', 'THE BIG BLIND'];
-/** True when an answer's wording is a play ("Bluff 3-bet", "Call 3bb"), not a fact ("Less fold equity" is a fact). */
-export const playLike = (label) => !/fold equity/i.test(String(label)) && (PASSIVE_FIRST.some((re) => re.test(String(label).trim()))
-  || /\b(fold|call|raise|limp|3-bet|4-bet|squeeze|check)\b/i.test(String(label)) && String(label).length <= 24);
+/** True when an answer's wording is a play ("Bluff 3-bet", "Call 3bb"), not a fact. */
+export const playLike = (label) => PASSIVE_FIRST.some((re) => re.test(String(label).trim()))
+  || /\b(fold|call|raise|limp|3-bet|4-bet|squeeze|check)\b/i.test(String(label)) && String(label).length <= 24;
 /** An answer as it reads mid-sentence: 'Raise to 3bb' becomes 'raise to 3bb', 'A c-bet' 'a c-bet'; 'UTG' and 'A K' stay. */
 export const midSentence = (label) => (/^[A-Z][a-z']|^A [a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : String(label));
 const numberIn = (label) => {
@@ -561,10 +561,13 @@ export function drillFrame(root, { back = 'home', unsaved = () => null, quit = (
 
   const choiceRow = (answers, onPick, layout) => {
     // A handful of short answers (seats, sizes) sit in one row; many go in a grid; long ones stack.
+    // `layout` picks one outright: 'pairs' is two columns (four answers as two rows of two).
     const short = answers.length <= 6 && answers.every((o) => String(o.label).length <= 4);
     const kind2 = layout || (wordy(answers) ? 'stack' : answers.length > 4 && !short ? 'grid' : 'row');
+    // An answer may carry a second, smaller line (`sub`): the name above, what it means below.
     return h('div', { class: `actions actions--${kind2}${kind2 === 'grid' ? ` actions--per${answers.length > 12 ? 5 : answers.length === 5 || answers.length === 6 ? 3 : 4}` : ''}` },
-      answers.map((o) => h('button', { type: 'button', class: 'btn choice', disabled: !!o.disabled, onclick: () => onPick(o.id) }, units(o.label))));
+      answers.map((o) => h('button', { type: 'button', class: 'btn choice', disabled: !!o.disabled, onclick: () => onPick(o.id) },
+        units(o.label), o.sub ? h('span', { class: 'choice__sub' }, o.sub) : null)));
   };
 
   /** A question: the ask and any notes in the middle, the answers pinned at the bottom. */

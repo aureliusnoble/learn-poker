@@ -72,21 +72,24 @@ export function takeParams() {
   return p;
 }
 
-// Each history entry this page load has seen carries its place in `visited`
-// ({ lp: [load, index] } in its state), so an entry the browser added without
+// Each history entry this page load has seen carries its place
+// ({ lp: [load, place] } in its state), so an entry the browser added without
 // telling the page is noticed: the same address opened a second time makes a
 // second entry and no hashchange. Without the mark the count of steps back
 // would be one short and land on the copy.
+// The place counts on from the mark the page was loaded on, so after a reload
+// the marks left by the earlier load still say which entries lie behind.
 const LOAD = Math.random().toString(36).slice(2);
+let base = 0; // the place of the first page in `visited`
 function mark() {
   try {
-    history.replaceState({ ...(history.state || {}), lp: [LOAD, visited.length - 1] }, '');
+    history.replaceState({ ...(history.state || {}), lp: [LOAD, base + visited.length - 1] }, '');
   } catch { /* a page that may not touch its history still works, as before */ }
 }
 /** Where the entry we are on sits in `visited`, or -1 when it has not been seen in this page load. */
 function seenAt() {
   const lp = typeof history !== 'undefined' && history.state && history.state.lp;
-  return Array.isArray(lp) && lp[0] === LOAD && visited[lp[1]] === here() ? lp[1] : -1;
+  return Array.isArray(lp) && lp[0] === LOAD && visited[lp[1] - base] === here() ? lp[1] - base : -1;
 }
 /** Takes note of an entry added behind the page's back: it is a new page on top. */
 function catchUp() {
@@ -100,6 +103,14 @@ function settle() {
   if (known >= 0) {
     visited.length = known + 1;
     return;
+  }
+  // An entry marked by an earlier page load (the page was reloaded since) is not
+  // put on top unless its place is the next one: after the back button it lies
+  // behind everything seen since, and the list starts again from it.
+  const lp = history.state && history.state.lp;
+  if (Array.isArray(lp) && lp[0] !== LOAD && lp[1] !== base + visited.length) {
+    visited.length = 0;
+    [, base] = lp;
   }
   const at = visited.lastIndexOf(here());
   if (at >= 0) visited.length = at + 1;

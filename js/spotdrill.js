@@ -15,24 +15,21 @@
 //   why        the reason, in a sentence or two
 //   size       { when, key, question, options, correct, why }: asked after the
 //              right raise is chosen                                 (optional)
-//              With `follow: true` (post-flop basics) it is not a size but the
-//              second part of one question (How deep: the band, then commit or
-//              not). It is not recorded under table/sizes, a miss is no 'size'
-//              leak, the item is right only when every part is, and the verdict
-//              names the right answer ("Not quite. The play: do not commit.").
-//              A part may carry `then`: the next part, asked once this one is
-//              right (Read the table: who raised, wet or dry, your hand). A miss
-//              ends the spot there. `fact: true` on a part words its verdict as
-//              an answer ("It is dry.") rather than a play.
+//              With `follow: true` it is not a size but the second part of one
+//              question (post-flop basics, Three questions on one flop: wet or
+//              dry, how strong, how much). It is not recorded under table/sizes,
+//              a miss is no 'size' leak, and the item is right only when every
+//              part is. A part may carry `then`: the next part, asked once this
+//              one is right. A miss ends the spot there. The ringed cards
+//              (`mark`) go with the later parts: a miss on the first rings none.
 //   whyAll     the reason once every part is right, where `why` serves a miss of
 //              the first part alone                                  (optional)
-//   whyMiss    the reason after a wrong answer, in place of `why` (a part may
-//              carry its own)                                         (optional)
-//   quote      true to quote the answer chosen: You chose "You".      (optional)
-//   alsoLog    more history ids the answer is written to             (optional)
+//   terse      true when the reason itself names the right answer: a miss then
+//              says only "Not quite.", wherever the spot is dealt     (optional)
 //   leaks      { answerId: leakId } naming the kind of mistake       (optional)
 //   note       a line for the feedback when the spot is an exception  (optional)
 //   shuffle    false to keep written answers in the order given      (optional)
+//   layout     'pairs' to set the answers two to a row; a part may carry its own (optional)
 //   factors    [[criterionId, 'for' | 'against' | 'neutral', text]]  (optional)
 //   math       { call, effective } for the set-mining sum            (optional)
 //   lens       { chart, hand } to show the chart with the hand marked (optional)
@@ -250,7 +247,7 @@ export function spotDrill(root, cfg) {
     if (choices.length !== all.length) choices = all;
     if (phase !== 'ask' && view) {
       view.finish();
-      if (phase === 'done') view.reveal();
+      if (phase === 'done') ring();
     }
     draw();
   }
@@ -268,6 +265,10 @@ export function spotDrill(root, cfg) {
     watcher = playout ? {} : null;
     t0 = performance.now();
   }
+
+  // The cards the spot is about are ringed with the answer. In a question of several parts
+  // they go with the later parts: a miss on the first part rings nothing.
+  const ring = () => { if (!(spot.size && spot.size.follow && !result.sizeId)) view.reveal(); };
 
   const keep = () => saveRound(key(), round, {
     spot, second, carried, phase, result, follow, chained, order: choices.map((o) => o.id),
@@ -341,7 +342,7 @@ export function spotDrill(root, cfg) {
     phase = 'done';
     if (view) {
       view.finish();
-      view.reveal();
+      ring();
     }
     const topic = spot.topic || cfg.topic;
     const bucket = spot.bucket || cfg.bucket;
@@ -373,7 +374,7 @@ export function spotDrill(root, cfg) {
     draw();
   }
 
-  const logIds = () => [...(typeof cfg.log === 'function' ? cfg.log(spot) : [cfg.log]), ...((spot && spot.alsoLog) || [])];
+  const logIds = () => (typeof cfg.log === 'function' ? cfg.log(spot) : [cfg.log]);
 
   function advance() {
     if (follow) {
@@ -420,14 +421,12 @@ export function spotDrill(root, cfg) {
   function told() {
     const sizeMiss = result.sizeId && !result.sizeOk;
     const label = (id) => part().options.find((o) => o.id === id).label;
-    // You chose "You": a short answer that reads oddly mid-sentence is quoted (spot.quote).
-    const chosen = (l) => (spot.quote ? `"${l}"` : midSentence(l));
     const extra = (from) => (typeof from.explain === 'function' ? from.explain(result.sizeId || result.id) || '' : '');
     let head;
     let chose = null;
     if (sizeMiss && spot.size.follow) {
       const right = midSentence(label(part().correct));
-      head = verdictText(part().fact ? { ok: false, answer: right } : { ok: false, play: right });
+      head = verdictText({ ok: false, play: right });
       chose = `You chose ${midSentence(label(result.sizeId))}.`;
     } else if (sizeMiss) {
       head = verdictText({ ok: false, size: label(spot.size.correct) });
@@ -442,7 +441,7 @@ export function spotDrill(root, cfg) {
         ? verdictText({ ok: false, leak: result.leak, play: right.map(midSentence).join(' or ') })
         : verdictText({ ok: false, leak: result.leak, answer: right.map(midSentence).join(' or ') });
       // A spot that is itself a size question can say what the wrong size would have suited.
-      const mine = chosen(phrase(result.id));
+      const mine = midSentence(phrase(result.id));
       chose = `${mine.length <= 28 ? `You chose ${mine.replace(/\.$/, '')}. ` : ''}${extra(spot)}`.trim();
     } else {
       head = verdictText({ ok: false, leak: result.leak, play: spot.correct.map((id) => playIn(spot, info, id)).join(' or ') });
@@ -457,16 +456,16 @@ export function spotDrill(root, cfg) {
     const said = {
       verdict: head,
       // On a miss, a rule that is the same as one already learned says so (spot.link).
-      why: sizeMiss ? part().whyMiss || part().why
+      why: sizeMiss ? part().why
         : result.ok && spot.whyAll ? spot.whyAll
-          : !result.ok && spot.whyMiss ? spot.whyMiss
-            : !result.ok && spot.link ? `${spot.why} ${spot.link}` : spot.why,
+          : !result.ok && spot.link ? `${spot.why} ${spot.link}` : spot.why,
       chose: chose || null,
       note: spot.note || null,
       more: tools.length
         ? { label: spot.lens && spot.lens.chart ? 'Show chart' : spot.math ? 'Show the sum' : 'Show the reasons', node: tools }
         : null,
     };
+    if (spot.terse && !result.ok) Object.assign(said, { verdict: 'Not quite.', chose: null });
     // A drill may word the reason by the mistake made, and say where it is taught.
     return cfg.tell ? { ...said, ...cfg.tell({ spot, info, result, said }) } : said;
   }
@@ -538,6 +537,7 @@ export function spotDrill(root, cfg) {
         notes: spot.hero && !sizing ? readsList(spot) : null,
         answers: sizing ? part().options : choices,
         onPick: sizing ? answerSize : answer,
+        layout: (sizing ? part().layout : spot.layout) || null,
       });
     }
   }

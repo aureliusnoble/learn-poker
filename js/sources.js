@@ -147,7 +147,7 @@ const SEATS = ['UTG', 'MP', 'CO', 'BTN', 'SB', 'BB'];
  * own (round) => spot. `at(key)` rebuilds one item where the drill allows it;
  * without it, the item is found by dealing until it comes up.
  */
-function genSource({ route, topic, bucket, log, gen, at = null, tries = 2500, size = Infinity, sim = null, label = null, keysFor = null }) {
+function genSource({ route, topic, bucket, log, gen, at = null, tries = 2500, size = Infinity, sim = null, label = null, keysFor = null, has = null }) {
   // Spots found by `prime`, by key.
   let found = new Map();
   const deal = (filter, round) => {
@@ -173,7 +173,8 @@ function genSource({ route, topic, bucket, log, gen, at = null, tries = 2500, si
   }
   return {
     route, topic, bucket, log, sim,
-    has: () => true,
+    // A drill that names its items (`has`) leaves out a key kept from an older version of itself.
+    has: has || (() => true),
     find: (key) => {
       if (at) {
         const spot = safely(() => at(key));
@@ -233,15 +234,19 @@ const sized = (spot) => {
   return spot;
 };
 
-/** One drill of post-flop basics: like the maths drills, every item is rebuilt from its key. */
+/**
+ * One drill of post-flop basics: like the maths drills, every item is rebuilt from its key.
+ * Only the keys the drill deals today are its items: one kept from the first version of the
+ * chapter (a river hand under `hand`, a bet size under `bluff`) is never practised.
+ */
 const flopDrill = (route, bucket, next, at) => genSource({
-  route, topic: flop.TOPIC, bucket, log: `flop/${bucket}`,
-  gen: (filter) => (round) => next(round, filter),
+  route, topic: flop.TOPIC, bucket, log: flop.logFor(bucket),
+  gen: () => (round) => next(round),
   at,
-  keysFor: (filter) => flop.keysFor(bucket, filter),
+  keysFor: () => flop.keysFor(bucket),
+  has: (key) => flop.keysFor(bucket).includes(key),
   label: (key) => ({ hand: null, text: flop.labelOf(bucket, key) }),
 });
-const within = (filters, filter) => (filters.some((f) => f.value === filter) ? filter : 'ALL');
 
 const facts = (id) => listSource({
   route: `facts-${id}`, topic: id, bucket: 'facts', log: `${id}/facts`,
@@ -358,12 +363,12 @@ export const SOURCES = [
   mathsDrill('m-outs', 'outs', maths.OUTS_DECK.length, (round, filter) => maths.nextOutsSpot(round, maths.OUTS_FILTERS.some((f) => f.value === filter) ? filter : 'ALL'), (key) => maths.outsSpot(key)),
   mathsDrill('m-chance', 'chance', maths.CHANCE_DECK.length, (round) => maths.nextChanceSpot(round), maths.chanceSpot),
   mathsDrill('m-call', 'call', maths.CALL_DECK.length, (round, filter) => maths.nextCallSpot(round, maths.CALL_FILTERS.some((f) => f.value === filter) ? filter : 'ALL'), maths.callSpot),
-  flopDrill('f-table', 'table', (round, filter) => flop.nextTableSpot(round, within(flop.TABLE_FILTERS, filter)), flop.tableSpot),
-  flopDrill('f-texture', 'texture', (round, filter) => flop.nextTextureSpot(round, within(flop.TEXTURE_FILTERS, filter)), flop.textureSpot),
-  flopDrill('f-hand', 'hand', (round, filter) => flop.nextHandSpot(round, within(flop.HAND_FILTERS, filter)), flop.handSpot),
-  flopDrill('f-size', 'size', (round) => flop.nextSizeSpot(round), flop.sizeSpot),
-  flopDrill('f-bluff', 'bluff', (round) => flop.nextBluffSpot(round), flop.bluffSpot),
-  flopDrill('f-spr', 'spr', (round) => flop.nextSprSpot(round), flop.sprSpot),
+  flopDrill('f-texture', 'texture', flop.nextTextureSpot, flop.textureSpot),
+  flopDrill('f-hand', 'hand', flop.nextHandSpot, flop.handSpot),
+  flopDrill('f-three', 'three', flop.nextThreeSpot, flop.threeSpot),
+  flopDrill('f-river', 'river', flop.nextRiverSpot, flop.riverSpot),
+  flopDrill('f-commit', 'commit', flop.nextCommitSpot, flop.commitSpot),
+  flopDrill('f-bluff', 'bluff', flop.nextFoldSpot, flop.foldSpot),
   facts('flop'),
 ];
 

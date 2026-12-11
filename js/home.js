@@ -118,7 +118,7 @@ export function aboutPage(root) {
   let confirming = false;
   function draw() {
     fill(main,
-      h('p', { class: 'lede' }, 'Learn Poker teaches pre-flop play, the maths of calling a bet after the flop, and what to read on every flop, from one book: short lessons at the table, then drills that bring each hand back until you know it.'),
+      h('p', { class: 'lede' }, 'Learn Poker teaches pre-flop play, the maths of calling a bet after the flop, and the basics of play after the flop, from one book: short lessons at the table, then drills that bring each hand back until you know it.'),
       h('section', { class: 'block' },
         h('h2', { class: 'h2' }, 'How practice is timed'),
         h('p', { class: 'hint' }, 'A hand you get right comes back after 1 day, then 3, 7, 16 and 35. A miss sends it back to the next day. A hand is known once you have it right on two separate days.')),

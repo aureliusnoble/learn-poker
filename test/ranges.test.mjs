@@ -589,8 +589,8 @@ test('every walkthrough step can be put on the table', () => {
   for (const lesson of WALKS) {
     assert.ok(!ids.has(lesson.id), lesson.id);
     ids.add(lesson.id);
-    // His range (post-flop basics) has no Practise button: it goes back to the chapter.
-    assert.ok(lesson.title && lesson.blurb && (lesson.practice ? lesson.practice.route : lesson.id === 'f-range') && lesson.steps.length >= 5, lesson.id);
+    // Three lessons of post-flop basics have no Practise button: they go back to the chapter. Two of its lessons have four steps.
+    assert.ok(lesson.title && lesson.blurb && (lesson.practice ? lesson.practice.route : ['f-role', 'f-range', 'f-bluff'].includes(lesson.id)) && lesson.steps.length >= (['f-bluff', 'f-stacks'].includes(lesson.id) ? 4 : 5), lesson.id);
     assert.ok(lesson.steps[0].spot || lesson.steps[0].chart, `${lesson.id}: the first step needs a table or a chart`);
     lesson.steps.forEach((step, i) => {
       const at = `${lesson.id} step ${i + 1}`;
@@ -647,7 +647,7 @@ test('every chapter has lessons, drills and somewhere to go', () => {
   for (const c of CHAPTERS) {
     assert.ok(c.lessons.length >= 1 && c.drills.length >= 1 && c.blurb, c.id);
     for (const l of c.lessons) taught.add(l.id);
-    for (const l of c.lessons.filter((x) => x.practice || x.id !== 'f-range')) assert.ok([...c.drills.map((d) => d.route), 'sizes'].includes(l.practice.route), `${l.id} practises ${l.practice.route}`);
+    for (const l of c.lessons.filter((x) => x.practice || !['f-role', 'f-range', 'f-bluff'].includes(x.id))) assert.ok([...c.drills.map((d) => d.route), 'sizes'].includes(l.practice.route), `${l.id} practises ${l.practice.route}`);
   }
   assert.equal(taught.size, WALKS.length);
 });

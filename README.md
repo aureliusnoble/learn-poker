@@ -94,7 +94,8 @@ Everything taught lives in `js/data/`, written the way the notes read (`66+`,
   part of `js/table.js`.
 - `flop.js`: post-flop basics, as the book gives them: the roles, the book's
   flops, the four kinds and the two tables, the sizes and their prices, the
-  bluff sums, the SPR bands and commit table, the funnel hand. The rules each
+  river hands, the bluff sums, the three rows for pots behind (the SPR), the
+  funnel hand, the cheat sheet and the quick facts. The rules each
   drill marks (and what it never deals) and the spot generators are in
   `js/flop.js`.
 

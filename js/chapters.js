@@ -3,8 +3,6 @@
 // answers are kept under (see store.js), so its recent score can be shown.
 // Drills are listed in the order to work through them. One marked `extra` is
 // memory work on the side: it does not count towards finishing the chapter.
-// `side` (post-flop basics) lists a path drill on a filter the path does not
-// use, to show under "More practice" too: { route: 'f-texture/turn', log, title, text }.
 import { lessonsFor } from './data/lessons.js';
 import { stat, logOf, filterLog, logContext } from './store.js';
 import { tick, recent } from './trend.js';
@@ -221,44 +219,38 @@ const DEFS = [
   {
     id: 'flop',
     title: 'Post-flop basics',
-    blurb: 'What to read on every flop before you decide: your role, the board, your hand.',
-    sheet: { route: 'f-learn', text: 'Your options, wet or dry, the four kinds, the sizes, showdown value, his range, bluffing, the SPR' },
+    blurb: 'After the flop: what you have, what it usually does, and how much to bet.',
+    sheet: { route: 'f-learn', text: 'Every rule of the chapter on one page' },
     inOrder: true,
-    // The first part reads the flop; the second sharpens the reads.
+    // The first part is one question: what have I got, and what does it usually do? The second adjusts it.
     parts: [
-      { title: 'Read the flop', hint: 'Work down the list. After these you can read most flops.', steps: 11 },
-      { title: 'Read the player and the stacks', hint: 'Three things that sharpen your reads: his range, bluffs, the stacks.', steps: 5 },
+      { title: 'On every flop', hint: 'Work down the list. After these you can sort your hand on any flop and bet the good ones.', steps: 9 },
+      { title: 'The player and the stacks', hint: 'Three more things to weigh: what he can have, whether he folds, how much is behind.', steps: 4 },
     ],
     path: [
       { lesson: 'f-role' },
-      { drill: 'f-table', filter: 'role', title: 'Read the table: who raised last' },
       { lesson: 'f-texture' },
-      { drill: 'f-texture', filter: 'flop', title: 'Wet or dry: the flop' },
+      { drill: 'f-texture' },
       { lesson: 'f-hands' },
-      { drill: 'f-hand', filter: 'flop', title: 'Strong, medium, draw or weak: the flop' },
+      { drill: 'f-hand' },
       { lesson: 'f-size' },
-      { drill: 'f-size' },
+      { drill: 'f-three' },
       { lesson: 'f-showdown' },
-      { drill: 'f-hand', filter: 'river', title: 'Strong, showdown value or nothing: the river' },
-      // Three questions in a row. Its own history: the answers of step 2 must not tick it.
-      { drill: 'f-table', filter: 'ALL', title: 'Read the table: the whole spot', log: 'flop/read' },
+      { drill: 'f-river' },
       { lesson: 'f-range' },
       { lesson: 'f-bluff' },
-      { drill: 'f-bluff' },
       { lesson: 'f-stacks' },
-      { drill: 'f-spr' },
+      { drill: 'f-commit' },
     ],
     drills: [
-      { route: 'f-table', log: 'flop/table', title: 'Read the table', text: 'One spot: who raised last, the board, then your hand' },
-      { route: 'f-texture', log: 'flop/texture', title: 'Wet or dry', text: 'A flop at a glance: wet or dry?' },
-      { route: 'f-hand', log: 'flop/hand', title: 'Strong, medium, draw or weak', text: 'Your two cards and the board: which kind of hand?' },
-      { route: 'f-size', log: 'flop/size', title: 'Size the bet', text: 'Three-quarters of the pot, and the price it gives him' },
-      { route: 'f-bluff', log: 'flop/bluff', title: 'Bluffs: who folds, how big', text: 'Who folds, which size, and how often a bluff must work' },
-      { route: 'f-spr', log: 'flop/spr', title: 'How deep: the SPR, then commit', text: 'Stacks against the pot: the SPR, then commit or not' },
-      facts('flop', 'The lists and numbers of the chapter, by heart'),
-    ],
-    side: [
-      { route: 'f-texture/turn', log: 'flop/texture@turn', title: 'Wetter or no change', text: 'A dry flop and a turn: did the turn make it wetter?' },
+      { route: 'f-texture', log: 'flop/texture', title: 'Wet or dry?', text: 'Three cards: can he be drawing?' },
+      // Its history keeps the id the first version gave its flop hands, so a tick earned there stands (see logFor in js/flop.js).
+      { route: 'f-hand', log: 'flop/hand@flop', title: 'How strong is your hand?', text: 'Your two cards and the flop: strong, medium, draw or weak' },
+      { route: 'f-three', log: 'flop/three', title: 'Three questions on one flop', text: 'The board, your hand, and how much to bet' },
+      { route: 'f-river', log: 'flop/river', title: 'Bet or check it down?', text: 'The river, and he checks: bet for value, or check it down' },
+      { route: 'f-commit', log: 'flop/commit', title: 'Commit or not?', text: 'Count the pots behind: is the hand worth your whole stack?' },
+      { route: 'f-bluff', log: 'flop/bluff', title: 'Will he fold?', text: 'You missed: how often does this player fold to a bluff?', extra: true },
+      facts('flop', 'The words of the chapter, and a few of its rules'),
     ],
     progress: 'f-progress',
   },
@@ -279,9 +271,7 @@ export const chapterOf = (id) => CHAPTERS.find((c) => c.id === id);
 // Each chapter has one path: lesson 1, its drill, lesson 2, its drill, and so
 // on to the mixed drill. The chapter page draws it and every "next" follows it.
 // A chapter block may give it as
-//   path: [{ lesson: '<id>' } | { drill: '<route>', filter?: '<value>', title?: '<text>', log?: '<id>' }]
-// `log` gives a step a history of its own, where the drill's (and its filter's) would
-// also count answers from another step (post-flop basics, Read the table: the whole spot).
+//   path: [{ lesson: '<id>' } | { drill: '<route>', filter?: '<value>', title?: '<text>' }]
 // Without one it is worked out: the lessons in order, each followed by the
 // drill its `practice.route` names (on that lesson's filter), then any drill
 // that was only met on a filter once more on everything, then the other drills.
@@ -297,13 +287,13 @@ function lessonStep(chapter, id) {
   return lesson ? { kind: 'lesson', id: lesson.id, route: lesson.route, href: lesson.route, title: lesson.title, text: lesson.blurb, lesson } : null;
 }
 
-function drillStep(chapter, route, filter = null, title = null, log = null) {
+function drillStep(chapter, route, filter = null, title = null) {
   const drill = chapter.drills.find((d) => d.route === route);
   if (!drill) return null;
   const on = filter && filter !== 'ALL' ? String(filter) : null;
   return {
     kind: 'drill', route, filter: on, href: drillHref(route, on), title: title || drill.title, text: drill.text,
-    log: log || filterLog(drill.log, on), baseLog: drill.log, drill,
+    log: filterLog(drill.log, on), baseLog: drill.log, drill,
   };
 }
 
@@ -326,7 +316,7 @@ const paths = new Map();
 export function pathOf(chapter) {
   if (!paths.has(chapter.id)) {
     const given = Array.isArray(chapter.path)
-      ? chapter.path.map((s) => (s.lesson ? lessonStep(chapter, s.lesson) : drillStep(chapter, s.drill, s.filter, s.title, s.log))).filter(Boolean)
+      ? chapter.path.map((s) => (s.lesson ? lessonStep(chapter, s.lesson) : drillStep(chapter, s.drill, s.filter, s.title))).filter(Boolean)
       : null;
     paths.set(chapter.id, given && given.length ? given : workedOut(chapter));
   }

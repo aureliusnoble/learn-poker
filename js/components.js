@@ -272,8 +272,48 @@ export function handCards(hand, suits) {
  * row's class ('cards' for a hand held, 'tboard' for the shared cards);
  * `label` is what a screen reader says.
  */
-export function cardRow(list, { cls = 'cards', label = '' } = {}) {
-  return h('div', { class: cls, role: 'img', 'aria-label': label }, list.map((c) => card(c[0], c[1])));
+export function cardRow(list, { cls = 'cards', label = '', mark = null } = {}) {
+  return h('div', { class: cls, role: 'img', 'aria-label': label }, list.map((c) => {
+    const el = card(c[0], c[1]);
+    // `mark` lists the cards a picture is about: they are ringed once it says so (see boardView in table.js).
+    if (mark && mark.includes(c)) el.classList.add('is-mark');
+    return el;
+  }));
+}
+
+/**
+ * A few numbers as bars, in the grain of the meters. Each row is one of:
+ *   { label, value, text? }          one bar, the label before it and `text` after
+ *   { label, parts: [{ value, cls }], note? }   one bar in coloured parts, its label above
+ *                                    and a line of words (`note`) under it
+ *   { head }                         a line of words above the rows that follow
+ * `max` is the value of a full bar. `marks` are lines across every single bar:
+ * [{ at, label? }], the label written once under the bars. `unit` rules each
+ * bar into blocks of that value (pots behind: one block is one pot).
+ */
+export function bars(rows, { max = 100, marks = [], unit = null, label = '' } = {}) {
+  const pct = (v) => `${Math.max(0, Math.min(100, (v / max) * 100))}%`;
+  const lines = () => marks.map((m) => h('i', { class: 'bars__mark', style: `left:${pct(m.at)}` }));
+  const track = (kids) => h('span', { class: `bars__track${unit ? ' bars__track--blocks' : ''}`, style: unit ? `--block:${pct(unit)}` : null }, kids);
+  const said = label || rows.filter((r) => !r.head).map((r) => (r.parts ? `${r.label}. ${r.note || ''}` : `${r.label}: ${r.text || r.value}`)).join('. ');
+  return h('div', { class: 'bars', role: 'img', 'aria-label': said },
+    rows.map((r) => {
+      if (r.head) return h('p', { class: 'bars__head' }, r.head);
+      if (r.parts) {
+        return h('div', { class: 'bars__stack' },
+          h('span', { class: 'bars__label' }, r.label),
+          track(r.parts.map((x) => h('i', { class: `bars__fill bars__fill--${x.cls}`, style: `width:${pct(x.value)}` }))),
+          r.note ? h('span', { class: 'bars__note' }, r.note) : null);
+      }
+      return h('div', { class: 'bars__row' },
+        h('span', { class: 'bars__label' }, r.label),
+        track([h('i', { class: 'bars__fill', style: `width:${pct(r.value)}` }), ...lines()]),
+        r.text ? h('span', { class: 'bars__value' }, r.text) : null);
+    }),
+    marks.some((m) => m.label)
+      ? h('div', { class: 'bars__row bars__row--key' }, h('span', { class: 'bars__label' }), h('span', { class: 'bars__track bars__track--key' },
+        marks.filter((m) => m.label).map((m) => h('span', { class: 'bars__at', style: `left:${pct(m.at)}` }, m.label))), rows.some((r) => r.text) ? h('span', { class: 'bars__value' }) : null)
+      : null);
 }
 
 /** The cut-off question as cards: the known top card, then a mystery kicker. */

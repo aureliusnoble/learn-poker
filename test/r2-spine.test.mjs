@@ -107,8 +107,7 @@ test('every chapter has one path that starts with a lesson, and every step can b
       if (s.kind === 'drill') {
         assert.ok(c.drills.some((d) => d.route === s.route), `${s.route} is one of the chapter's drills`);
         assert.equal(s.href, drillHref(s.route, s.filter));
-        // Read the table: the whole spot (post-flop basics) keeps a history of its own.
-        assert.ok(s.log.startsWith(s.baseLog) || (c.id === 'flop' && s.log === 'flop/read'), s.log);
+        assert.ok(s.log.startsWith(s.baseLog), s.log);
       }
     }
     for (const d of sideDrills(c)) assert.ok(!path.some((s) => s.route === d.route));

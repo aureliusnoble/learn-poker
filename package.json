@@ -2,7 +2,7 @@
   "name": "learn-poker",
   "private": true,
   "type": "module",
-  "description": "Short lessons and drills for learning poker: pre-flop play, the maths of calling a bet after the flop, and what to read on every flop.",
+  "description": "Short lessons and drills for learning poker: pre-flop play, the maths of calling a bet after the flop, and the basics of play after the flop.",
   "scripts": {
     "start": "npx --yes serve -l 4173 .",
     "test": "node --test test/*.test.mjs",
