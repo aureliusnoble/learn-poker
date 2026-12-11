@@ -33,23 +33,24 @@ export default [
         callout: { kind: 'term', title: 'bb', text: 'Everything is counted in big blinds, written bb. A raise to 3bb is three times the big blind.' },
       },
       {
-        focus: ['UTG'],
-        head: 'Who acts first',
-        text: 'The cards are dealt, and the two blinds have bet already. The players act one at a time, clockwise.',
+        ruler: true,
+        head: 'Count back from the button',
+        text: 'Your seat is how far you sit before the button. One before it is the **cutoff** (CO). Two before is **middle position** (MP). Three before is **under the gun** (UTG).',
         ask: {
-          q: 'Who is the first to decide what to do with their cards?',
+          q: 'You sit one seat before the button. Which seat are you in?',
           options: [
-            { id: 'sb', label: 'The small blind', why: 'The small blind has bet already. Its turn comes later, once the others have decided.' },
-            { id: 'utg', label: 'The seat after the big blind' },
-            { id: 'btn', label: 'The button', why: 'The button acts late. Only the two blinds come after it.' },
+            { id: 'UTG', label: 'Under the gun', why: 'Under the gun is three seats before the button.' },
+            { id: 'MP', label: 'Middle position', why: 'Middle position is two seats before the button.' },
+            { id: 'CO', label: 'The cutoff' },
           ],
-          correct: 'utg',
-          why: 'The seat after the big blind goes first, and it is called **under the gun**, or UTG.',
+          correct: 'CO',
+          why: 'Count back: button, one, two, three. That is the button, the cutoff, middle position, under the gun. One before the button is the cutoff.',
         },
       },
       {
-        head: 'Then round the table',
-        text: 'The action runs clockwise from UTG: middle position (MP), the cutoff (CO), the button (BTN), then the blinds.',
+        focus: ['UTG'],
+        head: 'The order before the flop',
+        text: 'The two blinds have bet already, so the seat after the big blind acts first. At this table of six that is under the gun. The action then runs clockwise.',
         ask: {
           q: 'Before the flop, who acts last?',
           options: [
@@ -57,7 +58,7 @@ export default [
             { id: 'bb', label: 'The big blind' },
           ],
           correct: 'bb',
-          why: 'The big blind is the last seat clockwise from UTG, so before the flop it acts last.',
+          why: 'The action starts after the big blind and runs clockwise, so before the flop the big blind acts last.',
         },
       },
       {
@@ -106,23 +107,23 @@ export default [
         spot: { players: 5, hero: { seat: 'CO', hand: 'KQs' }, dealt: true },
         head: 'Smaller tables',
         text: [
-          'With five players there is no UTG seat. The first to act is MP.',
-          'The seats near the button keep their names, so count from the button, not from the first seat.',
+          'With five players the seat three before the button is empty: nobody is under the gun. Every other seat stays the same.',
+          'So at any table, count your seat from the button. Place a player who raises the same way.',
         ],
       },
       {
         spot: { players: 4, hero: { seat: 'BTN', hand: 'KQs' }, dealt: true },
         head: 'Four players',
-        text: 'With four players, MP is gone as well.',
+        text: 'With four players, MP is empty too.',
         ask: {
           q: 'Who acts first before the flop?',
           options: [
-            { id: 'CO', label: 'The cutoff' },
-            { id: 'BTN', label: 'The button', why: 'One seat still sits before the button: the cutoff.' },
-            { id: 'SB', label: 'The small blind', why: 'The small blind acts first after the flop. Before it, the blinds act last.' },
+            { id: 'CO', label: 'Cutoff' },
+            { id: 'BTN', label: 'Button', why: 'One seat still sits before the button: the cutoff.' },
+            { id: 'SB', label: 'Small blind', why: 'The small blind acts first after the flop. Before it, the blinds act last.' },
           ],
           correct: 'CO',
-          why: 'The earliest seats go first, so four players leaves the cutoff, the button and the two blinds.',
+          why: 'Four players leaves the cutoff, the button and the two blinds. The cutoff sits after the big blind, so it acts first.',
         },
       },
       {

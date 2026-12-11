@@ -89,9 +89,9 @@ test('the ways to remember say what the ranges say', () => {
   assert.deepEqual(['UTG', 'MP', 'CO'].map((id) => low(id, 'pairs')), ['66', '55', '22']);
   assert.match(text('Pairs'), /66 and up under the gun, 55 and up in middle position, every pair from the cutoff/);
   assert.deepEqual(LADDER.map((id) => low(id, 'Ks')), ['KJs', 'KTs', 'K9s', 'K7s']);
-  assert.match(text('Suited kings'), /KJ, KT, K9 for the first three seats, then a jump to K7 on the button/);
+  assert.match(text('Suited kings'), /KJ under the gun, KT in middle position, K9 in the cutoff, then a jump to K7 on the button/);
   assert.deepEqual(LADDER.map((id) => low(id, 'Ao')), ['AJo', 'ATo', 'A9o', 'A2o']);
-  assert.match(text('Offsuit aces'), /AJ, AT, A9 for the first three seats, then any ace on the button/);
+  assert.match(text('Offsuit aces'), /AJ under the gun, AT in middle position, A9 in the cutoff, then any ace on the button/);
   assert.deepEqual(LADDER.map((id) => low(id, 'As')), ['ATs', 'A9s', 'A2s', 'A2s']);
   assert.match(text('Suited aces'), /AT under the gun, A9 in middle position, any suited ace from the cutoff/);
   assert.ok(POS.UTG.hands.has('ATs') && !POS.UTG.hands.has('ATo'));

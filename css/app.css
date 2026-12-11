@@ -420,35 +420,28 @@ button { font: inherit; color: inherit; }
 .felt__seat strong { color: var(--felt-ink); font-weight: 600; }
 .felt__hand { font: 600 1.25rem/1.1 var(--font-display); letter-spacing: 0.03em; }
 
-.seats { display: flex; gap: 4px; width: 100%; }
-.seat {
-  flex: 1 1 0;
-  position: relative;
+/* The ruler: seats counted back from the button, the blinds after it. */
+.ruler { display: grid; gap: 3px; width: 100%; max-width: 420px; margin: 0 auto; }
+.round--guide .round__main:has(> .round__stage > .ruler) { --stage-now: 68px; }
+.ruler__seats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; }
+.ruler__seat { display: grid; justify-items: center; gap: 3px; }
+.ruler__n { display: grid; place-items: center; height: 18px; color: var(--ink); font: 700 0.9375rem/1 var(--font-display); }
+.ruler__n--dealer { width: 18px; border-radius: 50%; background: var(--warn); color: var(--warn-ink); font: 700 0.6875rem/1 var(--font-body); }
+.ruler__name {
   display: grid;
   place-items: center;
-  min-height: 30px;
-  border: 1.5px solid rgb(238 243 251 / 0.3);
+  width: 100%;
+  min-height: 26px;
+  border: 1.5px solid var(--ink-2);
   border-radius: 999px;
-  color: var(--felt-muted);
+  color: var(--ink);
   font: 600 0.8125rem/1 var(--font-display);
   letter-spacing: 0.06em;
 }
-.seat--folded { border-style: dashed; opacity: 0.5; }
-.seat--hero { border-color: var(--felt-ink); background: var(--felt-ink); color: var(--felt); }
-.seat__dealer {
-  position: absolute;
-  top: -7px;
-  right: -3px;
-  display: grid;
-  place-items: center;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  background: var(--warn);
-  color: var(--warn-ink);
-  font: 700 0.5625rem/1 var(--font-body);
-  letter-spacing: 0;
-}
+.ruler__seat--blind .ruler__name { border-style: dashed; border-color: var(--muted); color: var(--ink-2); }
+.ruler__ends { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; color: var(--muted); font-size: 0.75rem; line-height: 1.2; text-align: center; }
+.ruler__ends span:first-child { grid-column: 1 / 4; }
+.ruler__ends span:last-child { grid-column: 5 / 7; }
 
 .cards { display: flex; justify-content: center; padding: 4px 0; }
 .pcard {

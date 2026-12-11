@@ -9,7 +9,7 @@ import { shell, ICON } from './components.js';
 import { logOf } from './store.js';
 import { tick, asPct, TICK_ANSWERS, TICK_RIGHT, TICK_RULE } from './trend.js';
 import { CHAPTERS, chapterOf, chapterState, stepState, pathOf, sideDrills, lessonDone, currentChapter, basesDone } from './chapters.js';
-import { PATH, CHAPTER_LINE } from './data/map.js';
+import { PATH, CHAPTER_LINE, ANY_TABLE } from './data/map.js';
 import { dueCount } from './today.js';
 import { KINDS } from './sources.js';
 import { PLAY_TITLE, PLAY_TEXT } from './play.js';
@@ -163,6 +163,7 @@ export function chaptersPage(root) {
   const main = shell(root, { title: 'Your path' });
   const current = currentChapter();
   fill(main,
+    h('p', { class: 'mapline' }, ANY_TABLE),
     PATH.map((stage) => h('section', { class: 'block' },
       h('h2', { class: 'h2' }, stage.title),
       h('p', { class: 'hint' }, stage.hint),

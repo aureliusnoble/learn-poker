@@ -1,10 +1,11 @@
 // Cheat sheet: the rule, then one seat at a time as a chart, as what it adds,
 // and as the lowest hand in each row.
 import { h, fill } from '../dom.js';
-import { shell, segmented, rangeGrid, legend, handTag } from '../components.js';
+import { shell, segmented, rangeGrid, legend, handTag, seatRuler } from '../components.js';
 import { POS, POSITIONS, LADDER, NOTE_ROWS, OPEN_SIZE_BB, additions, rowLabel, sortHands, atSeat } from '../ranges.js';
 import { HOOKS, SHARE_WORDS, SEAT_CODES } from '../data/preflop-ranges.js';
 import { SIZES_CARD } from '../data/cards.js';
+import { ANY_TABLE } from '../data/map.js';
 import { cheatSheet } from '../feedback.js';
 import { go } from '../nav.js';
 import { verdictLine } from './model.js';
@@ -50,6 +51,12 @@ export function learnOpen(root, params = {}) {
             ['The size', `${OPEN_SIZE_BB}bb every time, whatever you hold`],
             ['Small blind', "The cutoff's hands"],
           ].map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v))))),
+
+      // Which seat is yours, at a table of any size.
+      h('section', { class: 'cheat__block' },
+        h('h2', { class: 'h2' }, 'Your seat, counted from the button'),
+        seatRuler(),
+        h('p', { class: 'okey' }, ANY_TABLE)),
 
       // The four lowest hands of each seat as one code, as the lessons teach them.
       cheatSheet([{

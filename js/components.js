@@ -328,14 +328,21 @@ export function rowCards(rowKey, suits) {
 
 // ---- Seats
 
-const TABLE = ['UTG', 'MP', 'CO', 'BTN', 'SB', 'BB'];
+// Each seat and its count back from the dealer button. The blinds are the two seats after it.
+export const RULER = [['UTG', '3'], ['MP', '2'], ['CO', '1'], ['BTN', 'D'], ['SB', ''], ['BB', '']];
 
-/** The six seats in the order they act. Seats before yours have folded. */
-export function seatStrip(heroId) {
-  const at = TABLE.indexOf(heroId);
-  return h('ol', { class: 'seats', 'aria-label': `Your seat: ${heroId}` },
-    TABLE.map((id, i) => h('li', {
-      class: `seat${i === at ? ' seat--hero' : i < at ? ' seat--folded' : ''}`,
-    }, id, id === 'BTN' ? h('span', { class: 'seat__dealer', 'aria-hidden': 'true' }, 'D') : null)),
-  );
+/**
+ * The ruler: a seat is how far it sits before the button, at any table. With
+ * fewer players the seats at the far (left) end are the empty ones.
+ */
+export function seatRuler() {
+  return h('div', {
+    class: 'ruler',
+    role: 'img',
+    'aria-label': 'Seats counted back from the button: the cutoff is one before it, middle position two before, under the gun three before. The small blind and the big blind are the two seats after the button.',
+  },
+  h('ol', { class: 'ruler__seats' }, RULER.map(([id, n]) => h('li', { class: `ruler__seat${n ? '' : ' ruler__seat--blind'}` },
+    h('span', { class: n === 'D' ? 'ruler__n ruler__n--dealer' : 'ruler__n' }, n),
+    h('span', { class: 'ruler__name' }, id)))),
+  h('p', { class: 'ruler__ends' }, h('span', null, 'seats before the button'), h('span', null, 'the blinds')));
 }

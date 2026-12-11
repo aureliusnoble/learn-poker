@@ -34,10 +34,11 @@
 //            shows the verdict, one sentence (`why`) and the play. `fact: true`
 //            words a missed answer as "The answer", even when it reads like a play.
 //   bars     { rows, max, marks? }: a few numbers as bars under the words (see bars in components.js)
+//   ruler    true: the picture is the seats counted back from the button, not the table (see seatRuler in components.js)
 //   after    the table once the question is answered: the play being made
 //   expect   { by, play }: the engine that must agree with `play` (checked by the tests)
 import { h, units } from './dom.js';
-import { dealSuits, rangeGrid, withAxes, cardRow, bars } from './components.js';
+import { dealSuits, rangeGrid, withAxes, cardRow, bars, seatRuler } from './components.js';
 import { readSpot, tableView, spotLine, readsList } from './table.js';
 import { expand } from './ranges.js';
 import { verdict, drillFrame, stepRow, orderAnswers, playLike, midSentence as said } from './drill.js';
@@ -182,7 +183,7 @@ export function walkthrough(root, lesson, { back, route, step = 1, next = null }
     const v = variant == null ? null : def.whatIf[variant];
     const spot = (v && v.spot) || (solved && def.after) || base;
     const play = v ? v.play : def.play;
-    const t = !def.chart && def.table !== false && spot ? table(spot, moving) : null;
+    const t = !def.chart && !def.ruler && def.table !== false && spot ? table(spot, moving) : null;
     // The cards a step is about are ringed at once when it only tells, and with the answer when it asks.
     if (t && solved && spot.mark) t.view.reveal();
     const c = def.chart ? chartNow() : null;
@@ -238,7 +239,7 @@ export function walkthrough(root, lesson, { back, route, step = 1, next = null }
 
     frame.draw({
       progress: stepRow(at + 1, steps.length),
-      stage: c ? chartStage(c) : t ? t.el : null,
+      stage: c ? chartStage(c) : def.ruler ? seatRuler() : t ? t.el : null,
       tall: !!c,
       facts: c ? strip(c) : t ? t.facts : null,
       body,

@@ -391,7 +391,7 @@ export default [
           q: 'Do you raise or fold king-nine suited?',
           options: either('raise', 'One more rank from king-ten is king-nine, so it is the lowest suited king you open.'),
           correct: 'raise',
-          why: 'Suited kings: king-jack, king-ten, king-nine for the first three seats.',
+          why: 'Suited kings: king-jack under the gun, king-ten in middle position, king-nine in the cutoff.',
         },
         after: raised('CO', 'K9s'),
         play: RAISE,

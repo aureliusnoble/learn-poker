@@ -48,7 +48,7 @@ const SEAT_CLUE = {
   BB: 'You are two seats after the button: the big blind.',
   CO: 'You are one seat before the button: the cutoff.',
   MP: 'You are two seats before the button: middle position.',
-  UTG: 'You are three seats before the button and first to act: under the gun.',
+  UTG: 'You are three seats before the button: under the gun.',
 };
 
 /** "Which seat are you in?" for one seat at a table of `n`. */

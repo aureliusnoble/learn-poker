@@ -85,6 +85,9 @@ export const MAP = [
 /** The line under the map once the path drills of chapters 1 to 4 are ticked. */
 export const MAP_READY = 'You know enough to sit at a table. The rest sharpens it.';
 
+/** Which table the charts show, and how they carry to any other: on the map and on the opening cheat sheet. */
+export const ANY_TABLE = 'The charts are drawn for six players. At any table, count your seat from the button.';
+
 /** The chapters whose path drills make up the two bases. */
 export const BASE_CHAPTERS = ['table', 'open', 'threebet', 'coldcall'];
 

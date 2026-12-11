@@ -1,6 +1,7 @@
 // Round 3, workstream Y: the table's words (chips and the action line), the
 // seat maps for four, five and six players, and the frame's tap guard.
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { readSpot, actionText, actionStory, layoutOf, placeOf, SEATS_BY_COUNT } from '../js/table.js';
 import { tapGuard, TAP_GUARD_MS } from '../js/drill.js';
@@ -120,4 +121,52 @@ test('a tap just after the screen changes is ignored', () => {
   guard.changed('feedback');
   assert.equal(guard.blocked(), true);
   assert.equal(TAP_GUARD_MS, 400);
+});
+
+// ---- Seats at any table: the count from the button
+
+test('a seat is taught as its count back from the button, never as its place in the queue', async () => {
+  const { RULER } = await import('../js/components.js');
+  const { ANY_TABLE } = await import('../js/data/map.js');
+  const { seatSpotAt } = await import('../js/sources.js');
+  const { HOOKS, FACTS } = await import('../js/data/preflop-ranges.js');
+  const lesson = (await import('../js/data/lessons/table.js')).default[0];
+  const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+
+  // The ruler: the six seats in order, each early seat with its count, the blinds after the button with none.
+  assert.deepEqual(RULER, [['UTG', '3'], ['MP', '2'], ['CO', '1'], ['BTN', 'D'], ['SB', ''], ['BB', '']]);
+  assert.deepEqual(RULER.map(([id]) => id), SEATS_BY_COUNT[6]);
+  // The count holds at every table size: a smaller table only loses the far end of the ruler.
+  for (const n of [4, 5, 6]) {
+    const seats = SEATS_BY_COUNT[n];
+    assert.deepEqual(seats, RULER.map(([id]) => id).slice(6 - n), `${n} players`);
+    for (const [id, count] of RULER.slice(0, 3)) {
+      if (seats.includes(id)) assert.equal(seats.indexOf('BTN') - seats.indexOf(id), Number(count), `${id} at ${n}`);
+    }
+    assert.deepEqual(seats.slice(-2), ['SB', 'BB']);
+  }
+
+  // Chapter 1 names the three seats by the count, with the ruler as the picture, before it says who acts first.
+  const at = lesson.steps.findIndex((s) => s.ruler);
+  assert.equal(lesson.steps.filter((s) => s.ruler).length, 1);
+  assert.match(lesson.steps[at].text, /One before it is the \*\*cutoff\*\* \(CO\)\. Two before is \*\*middle position\*\* \(MP\)\. Three before is \*\*under the gun\*\* \(UTG\)\./);
+  assert.match(lesson.steps[at].ask.why, /button, one, two, three/);
+  assert.match(lesson.steps[at + 1].text, /At this table of six that is under the gun/);
+  const words = JSON.stringify(lesson);
+  assert.match(words, /at any table, count your seat from the button\. Place a player who raises the same way\./);
+  assert.doesNotMatch(words, /called \*\*under the gun\*\*|clockwise from UTG|from the first seat/);
+  assert.equal(lesson.steps.length, 13);
+
+  // Nothing calls under the gun "first to act" as its definition, or counts "the first three seats".
+  assert.match(seatSpotAt(6, 'UTG').why, /^You are three seats before the button: under the gun\./);
+  for (const file of ['js/sources.js', 'js/data/preflop-ranges.js', 'js/data/lessons/open.js', 'js/data/lessons/table.js']) {
+    assert.doesNotMatch(read(file), /first three seats|and first to act/, file);
+  }
+  assert.ok([...HOOKS.map((k) => k.text), ...FACTS.map((f) => f.why)].every((t) => !/first three/.test(t)));
+
+  // One line says which table the charts show; the map and the opening cheat sheet both read it, and the sheet draws the ruler.
+  assert.equal(ANY_TABLE, 'The charts are drawn for six players. At any table, count your seat from the button.');
+  assert.match(read('js/chapter.js'), /class: 'mapline' \}, ANY_TABLE/);
+  assert.match(read('js/preflop/learn.js'), /seatRuler\(\),\s+h\('p', \{ class: 'okey' \}, ANY_TABLE\)/);
+  assert.match(read('js/walkthrough.js'), /def\.ruler \? seatRuler\(\)/);
 });
