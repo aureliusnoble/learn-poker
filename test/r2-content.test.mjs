@@ -23,8 +23,9 @@ import squeeze from '../js/data/lessons/squeeze.js';
 import blinds from '../js/data/lessons/blinds.js';
 import maths from '../js/data/lessons/maths.js';
 import flop from '../js/data/lessons/flop.js';
+import cbet from '../js/data/lessons/cbet.js';
 
-const LESSONS = [...table, ...open, ...tb, ...call, ...limp, ...squeeze, ...blinds, ...maths, ...flop];
+const LESSONS = [...table, ...open, ...tb, ...call, ...limp, ...squeeze, ...blinds, ...maths, ...flop, ...cbet];
 const words = (text) => String(text).replace(/\*\*/g, '').split(/\s+/).filter(Boolean).length;
 const source = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 const strings = (x) => (x == null ? [] : typeof x === 'string' ? [x] : Array.isArray(x) ? x.flatMap(strings) : typeof x === 'object' ? Object.entries(x).filter(([k]) => !['id', 'lesson', 'kind', 'key'].includes(k)).flatMap(([, v]) => strings(v)) : []);
@@ -42,8 +43,8 @@ test('a lesson step holds one idea: one heading, about 30 words, one callout or 
       if (!step.ask) return;
       // A question stands alone: the rule it leads to has the next step to itself. In post-flop
       // basics the rule, or a short list, comes under the answer instead: it is shown only once
-      // the question is answered, and the lesson is a step shorter for it.
-      if (lesson.chapter !== 'flop') assert.ok(!step.rows && !step.callout, `${at}: a question with rows or a callout`);
+      // the question is answered, and the lesson is a step shorter for it. Continuation betting does the same.
+      if (!['flop', 'cbet'].includes(lesson.chapter)) assert.ok(!step.rows && !step.callout, `${at}: a question with rows or a callout`);
       // The reason is one sentence.
       assert.ok(words(step.ask.why) <= 32, `${at}: the reason runs to ${words(step.ask.why)} words`);
       for (const o of step.ask.options) if (o.why) assert.ok(words(o.why) <= 30, `${at}: "${o.label}" has a long reason`);
@@ -73,8 +74,8 @@ test('every chapter has one path: a lesson, its drill on that lesson\'s set, and
       const next = chapter.path[i + 1];
       // The sums behind a steal close chapter 7: their drill is more practice, off the path.
       if (!next) return assert.equal(step.lesson, 'bl-steal');
-      // Three lessons of post-flop basics have no drill and no Practise button: they go back to the chapter, where the next lesson waits.
-      if (next.lesson) return assert.ok(['f-role', 'f-range', 'f-bluff'].includes(step.lesson) && !lesson.practice, `${step.lesson} is followed by ${next.lesson}`);
+      // Three lessons of post-flop basics and three of continuation betting have no drill and no Practise button: they go back to the chapter, where the next lesson waits.
+      if (next.lesson) return assert.ok(['f-role', 'f-range', 'f-bluff', 'c-plan', 'c-draws', 'c-streets'].includes(step.lesson) && !lesson.practice, `${step.lesson} is followed by ${next.lesson}`);
       // What follows a lesson is the drill its own Practise button opens, on the same set.
       assert.equal(next.drill, lesson.practice.route, `${step.lesson} is followed by ${next.drill || next.lesson}`);
       const set = (lesson.practice.params || {}).filter;
@@ -99,8 +100,9 @@ test('a drill is named for the decision it asks, and the same kind of drill has 
   for (const file of ['js/chapters.js', 'js/threebet/pages.js', 'js/coldcall/pages.js', 'js/limp/pages.js', 'js/limp/model.js', 'js/squeeze/pages.js', 'js/blinds/pages.js']) {
     assert.ok(!old.test(source(file)), file);
   }
-  // Every lesson has a Practise button but three of post-flop basics (who raised last, his range, bluffing).
-  assert.deepEqual(LESSONS.filter((l) => !l.practice).map((l) => l.id), ['f-role', 'f-range', 'f-bluff']);
+  // Every lesson has a Practise button but three of post-flop basics (who raised last, his range, bluffing)
+  // and three of continuation betting (each of its two drills follows the last lesson of its part).
+  assert.deepEqual(LESSONS.filter((l) => !l.practice).map((l) => l.id), ['f-role', 'f-range', 'f-bluff', 'c-plan', 'c-draws', 'c-streets']);
   for (const lesson of LESSONS.filter((l) => l.practice)) {
     const chapter = CHAPTERS.find((c) => c.id === lesson.chapter);
     const drill = chapter.drills.find((d) => d.route === lesson.practice.route);

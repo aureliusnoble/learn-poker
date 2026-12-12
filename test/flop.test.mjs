@@ -960,7 +960,8 @@ test('the path: thirteen stops in two parts, five of them drills, and the lesson
   assert.equal(chapter.title, 'Post-flop basics');
   assert.equal(chapter.blurb, 'After the flop: what you have, what it usually does, and how much to bet.');
   assert.equal(CHAPTER_LINE.flop, 'You raised or you called. Now the flop comes: look at the board, then at your hand.');
-  assert.deepEqual(PATH.at(-1), { title: 'After the flop', hint: 'What you have on the flop, what it usually does, and how much to bet.', chapters: ['flop'] });
+  // The stage holds two chapters since continuation betting was added, and its hint covers both.
+  assert.deepEqual(PATH.at(-1), { title: 'After the flop', hint: 'First what you have and what it usually does. Then when the raiser bets again.', chapters: ['flop', 'cbet'] });
   assert.deepEqual(chapter.parts.map((p) => [p.title, p.steps]), [['On every flop', 9], ['The player and the stacks', 4]]);
   const path = pathOf(chapter);
   assert.equal(path.length, 13);

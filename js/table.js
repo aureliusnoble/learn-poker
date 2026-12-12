@@ -54,6 +54,10 @@
 //                                             no pot and no line under them
 //   behind:  true                             with `stacks` and a pot: the smaller stack drawn as
 //                                             pots behind, under the line (potsBehind)
+// Continuation betting (chapter 25) added one more:
+//   villains: 2 | 3                           that many opponents are left, not one: each is a
+//                                             seat on the rim named "Caller", and a check is
+//                                             said of them all ("They both check.")
 //
 // A spot:
 //   players: 4 | 5 | 6                        seats at the table (default 6)
@@ -655,6 +659,7 @@ export function readsList(spot) {
 export const isBoardSpot = (spot) => !!spot && Array.isArray(spot.board);
 
 const HIM = 'Him';
+const CALLER = 'Caller';
 const STREETS = { 3: 'flop', 4: 'turn', 5: 'river' };
 const SUIT_WORD = { s: 'spades', h: 'hearts', d: 'diamonds', c: 'clubs' };
 const cardWords = (cards) => cards.map((c) => `${c[0]} of ${SUIT_WORD[c[1]]}`).join(', ');
@@ -703,7 +708,7 @@ function boardStory(spot, info) {
   if (info.pot != null) out.push(`Pot ${info.pot}.`);
   if (spot.stacks) out.push(`You have ${spot.stacks.you}, he has ${spot.stacks.him}.`);
   if (spot.myBet) out.push(`You bet ${spot.myBet}.`);
-  if (spot.checked) out.push('He checks.');
+  if (spot.checked) out.push(spot.villains > 1 ? (spot.villains === 2 ? 'They both check.' : `All ${COUNT[spot.villains].toLowerCase()} check.`) : 'He checks.');
   if (info.bet) out.push(info.allIn ? `He goes all-in for ${info.bet}.` : spot.raised ? `He raises to ${info.bet}.` : `He bets ${info.bet}.`);
   if (info.inFront) out.push(info.inFront === 1 ? 'Another player calls.' : `${COUNT[info.inFront]} more players call.`);
   return [...out, ...(spot.lines || [])];
@@ -716,6 +721,8 @@ function boardStory(spot, info) {
 const BOARD_AT = {
   him: [[50, 11.5], [50, 8.5]],
   himRim: [[50, 12], [50, 11]],
+  // Two or three opponents along the rim (`villains`).
+  rim: { 2: [28, 72], 3: [17, 50, 83] },
   bet: [[50, 25.5, 'c'], [50, 22.5, 'c']],
   betRow: [[50, 20], [50, 20.5]],
   board: [[50, 40.5], [50, 40.5]],
@@ -749,9 +756,9 @@ function boardView(spot, info) {
   const stackOf = (you) => (stacks ? h('span', { class: 'tseat__stack' }, String(you ? stacks.you : stacks.him)) : null);
   // His or your last action before the flop, when the spot gives them: "You · 3-bet".
   const actOf = (you) => (spot.acts && (you ? spot.acts.you : spot.acts.him) ? h('span', { class: 'tseat__act' }, `· ${you ? spot.acts.you : spot.acts.him}`) : null);
-  const seat = (side, name, { cards = null, backs = true, you = false } = {}) => h('div', { class: `tseat tseat--${side}${you ? ' tseat--hero' : ''}`, dataset: { status: you ? 'hero' : 'waiting' } },
+  const seat = (side, name, { cards = null, backs = true, you = false, act = true } = {}) => h('div', { class: `tseat tseat--${side}${you ? ' tseat--hero' : ''}`, dataset: { status: you ? 'hero' : 'waiting' } },
     cards || (backs ? h('span', { class: 'tseat__backs', 'aria-hidden': 'true' }, h('i'), h('i')) : null),
-    h('div', { class: 'tseat__plaque' }, h('span', { class: 'tseat__pos' }, you ? h('em', null, name) : h('b', null, name), actOf(you), stackOf(you))));
+    h('div', { class: 'tseat__plaque' }, h('span', { class: 'tseat__pos' }, you ? h('em', null, name) : h('b', null, name), act ? actOf(you) : null, stackOf(you))));
   const chip = (text, status) => h('div', { class: 'tbet', dataset: { status } }, text);
 
   if (info.pot != null) {
@@ -762,7 +769,12 @@ function boardView(spot, info) {
   }
   const bet = info.bet ? chip(`${info.allIn ? 'All-in' : spot.raised ? 'Raise' : 'Bet'} ${info.bet}`, 'raised') : spot.checked ? chip('Check', 'check') : null;
   const calls = info.inFront ? chip(`${info.inFront > 1 ? `${info.inFront} call` : 'Call'} ${info.bet}`, 'called') : null;
-  if (board.length) {
+  const crowd = board.length && BOARD_AT.rim[spot.villains] ? BOARD_AT.rim[spot.villains] : null;
+  if (crowd) {
+    // Several opponents: a seat each along the rim, and one chip for what they all did.
+    for (const x of crowd) put(seat('t', CALLER, { backs: false, act: false }), [[x, BOARD_AT.himRim[0][1]], [x, BOARD_AT.himRim[1][1]]]);
+    if (spot.checked) put(h('div', { class: 'tbets' }, chip(crowd.length === 2 ? 'Both check' : 'All check', 'check')), BOARD_AT.betRow);
+  } else if (board.length) {
     put(seat('t', HIM, { backs: false }), BOARD_AT.himRim);
     if (bet) put(h('div', { class: 'tbets' }, bet, calls), BOARD_AT.betRow);
   } else {
@@ -780,7 +792,7 @@ function boardView(spot, info) {
   el.setAttribute('aria-label', [
     board.length ? `The ${info.street}: ${cardWords(board)}.` : null,
     mine.length ? `You hold ${cardWords(mine)}.` : null,
-    spot.acts ? `Before the flop you ${spot.acts.you} and he ${spot.acts.him}.` : null,
+    spot.acts ? `Before the flop you ${spot.acts.you} and ${crowd ? `${COUNT[crowd.length].toLowerCase()} players` : 'he'} ${spot.acts.him}.` : null,
     boardStory(spot, info).join(' '),
   ].filter(Boolean).join(' '));
   return done(el);

@@ -23,6 +23,7 @@ import { learnBlinds, stealDrill, defendDrill, blindSums, blindSpots, progressBl
 import { GAME_ROUTES, GAME_PLACE } from './game/routes.js';
 import { learnMaths, priceDrill, outsDrill, chanceDrill, callOrFoldDrill, missedDrill, progressMaths } from './maths/pages.js';
 import * as flop from './flop/pages.js';
+import * as cbet from './cbet/pages.js';
 
 const ROUTES = {
   home,
@@ -85,6 +86,10 @@ const ROUTES = {
   'f-bluff': flop.foldDrill,
   'f-missed': flop.missedDrill,
   'f-progress': flop.progressFlop,
+  'c-bet': cbet.betDrill,
+  'c-hand': cbet.handDrill,
+  'c-missed': cbet.missedDrill,
+  'c-progress': cbet.progressCbet,
   // A game against the computer's players: loaded when first opened (js/game/routes.js).
   ...GAME_ROUTES,
 };

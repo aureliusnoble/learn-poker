@@ -584,13 +584,16 @@ import { LESSONS as WALKS } from '../js/data/lessons.js';
 import { CHAPTERS } from '../js/chapters.js';
 import { CHARTS as CALL_CHARTS_BUILT } from '../js/coldcall/model.js';
 
+const NO_DRILL = ['f-role', 'f-range', 'f-bluff', 'c-plan', 'c-draws', 'c-streets'];
+
 test('every walkthrough step can be put on the table', () => {
   const ids = new Set();
   for (const lesson of WALKS) {
     assert.ok(!ids.has(lesson.id), lesson.id);
     ids.add(lesson.id);
-    // Three lessons of post-flop basics have no Practise button: they go back to the chapter. Two of its lessons have four steps.
-    assert.ok(lesson.title && lesson.blurb && (lesson.practice ? lesson.practice.route : ['f-role', 'f-range', 'f-bluff'].includes(lesson.id)) && lesson.steps.length >= (['f-bluff', 'f-stacks'].includes(lesson.id) ? 4 : 5), lesson.id);
+    // Three lessons of post-flop basics and three of continuation betting have no Practise button: they go back to the chapter.
+    // Two lessons of post-flop basics and one of continuation betting have four steps.
+    assert.ok(lesson.title && lesson.blurb && (lesson.practice ? lesson.practice.route : NO_DRILL.includes(lesson.id)) && lesson.steps.length >= (['f-bluff', 'f-stacks', 'c-crowd'].includes(lesson.id) ? 4 : 5), lesson.id);
     assert.ok(lesson.steps[0].spot || lesson.steps[0].chart, `${lesson.id}: the first step needs a table or a chart`);
     lesson.steps.forEach((step, i) => {
       const at = `${lesson.id} step ${i + 1}`;
@@ -647,7 +650,7 @@ test('every chapter has lessons, drills and somewhere to go', () => {
   for (const c of CHAPTERS) {
     assert.ok(c.lessons.length >= 1 && c.drills.length >= 1 && c.blurb, c.id);
     for (const l of c.lessons) taught.add(l.id);
-    for (const l of c.lessons.filter((x) => x.practice || !['f-role', 'f-range', 'f-bluff'].includes(x.id))) assert.ok([...c.drills.map((d) => d.route), 'sizes'].includes(l.practice.route), `${l.id} practises ${l.practice.route}`);
+    for (const l of c.lessons.filter((x) => x.practice || !NO_DRILL.includes(x.id))) assert.ok([...c.drills.map((d) => d.route), 'sizes'].includes(l.practice.route), `${l.id} practises ${l.practice.route}`);
   }
   assert.equal(taught.size, WALKS.length);
 });

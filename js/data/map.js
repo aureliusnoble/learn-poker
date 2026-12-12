@@ -115,8 +115,8 @@ export const PATH = [
   },
   {
     title: 'After the flop',
-    hint: 'What you have on the flop, what it usually does, and how much to bet.',
-    chapters: ['flop'],
+    hint: 'First what you have and what it usually does. Then when the raiser bets again.',
+    chapters: ['flop', 'cbet'],
   },
 ];
 
@@ -131,4 +131,5 @@ export const CHAPTER_LINE = {
   blinds: 'Builds on all three. A steal is your open; a blind 3-bets the same hands as chapter 3, and calls from its own list.',
   maths: 'After the flop. He bets and your hand is not made yet: the price, your chance, and which is greater.',
   flop: 'You raised or you called. Now the flop comes: look at the board, then at your hand.',
+  cbet: 'You raised before the flop. Do you bet again?',
 };

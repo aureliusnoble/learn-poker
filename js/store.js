@@ -46,6 +46,7 @@ const TOPICS = {
   blinds: ['steal', 'defend', 'sums', 'spots', 'facts', 'time'],
   maths: ['price', 'outs', 'chance', 'call'],
   flop: ['texture', 'hand', 'three', 'river', 'commit', 'bluff', 'facts', 'time'],
+  cbet: ['bet', 'hand', 'facts', 'time'],
   sim: ['situations', 'seats', 'leaks', 'time'],
   guide: ['done'],
 };

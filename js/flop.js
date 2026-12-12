@@ -73,7 +73,7 @@ function inOneRun(ranks) {
 }
 
 /** True when five ranks in a row are among these (the ace high and low). */
-function hasStraight(ranks) {
+export function hasStraight(ranks) {
   const set = new Set(ranks);
   if (set.has(14)) set.add(1);
   for (let lo = 1; lo <= 10; lo++) if ([0, 1, 2, 3, 4].every((i) => set.has(lo + i))) return true;
@@ -81,7 +81,7 @@ function hasStraight(ranks) {
 }
 
 /** True when four of these ranks fit in one run of five: one more card makes a straight. */
-function fourToStraight(ranks) {
+export function fourToStraight(ranks) {
   const set = new Set(ranks);
   if (set.has(14)) set.add(1);
   for (let lo = 1; lo <= 10; lo++) if ([0, 1, 2, 3, 4].filter((i) => set.has(lo + i)).length >= 4) return true;
@@ -89,10 +89,10 @@ function fourToStraight(ranks) {
 }
 
 const suitCount = (cards) => cards.reduce((n, c) => ({ ...n, [c[1]]: (n[c[1]] || 0) + 1 }), {});
-const maxSuit = (cards) => Math.max(...Object.values(suitCount(cards)));
+export const maxSuit = (cards) => Math.max(...Object.values(suitCount(cards)));
 
 /** The unseen cards that would give you a straight you do not have yet. */
-function straightOuts(hero, board) {
+export function straightOuts(hero, board) {
   const now = [...hero, ...board].map(rankOf);
   if (hasStraight(now)) return [];
   return unseen(hero, board).filter((c) => hasStraight([...now, rankOf(c)]));
@@ -136,7 +136,7 @@ export function openDrawOn(board) {
 }
 
 /** True when both your cards are of a suit the board has exactly two of: four to a flush. */
-function flushDraw(hero, board) {
+export function flushDraw(hero, board) {
   if (hero[0][1] !== hero[1][1]) return false;
   return board.filter((c) => c[1] === hero[0][1]).length === 2;
 }
@@ -293,7 +293,7 @@ export function handKind(hero, flop) {
 }
 
 /** True when the straight outs are the two ranks at either end of four in a row. The ace also plays low: 2-3-4-5 is open at both ends. */
-function openEnded(hero, board) {
+export function openEnded(hero, board) {
   const ranks = [...new Set(straightOuts(hero, board).map((c) => rankOf(c)))];
   if (ranks.length !== 2) return false;
   const have = new Set([...hero, ...board].map(rankOf));
@@ -352,7 +352,7 @@ function nextKey(keys, round, bucket, avoid = 3) {
  * is ahead in this round, the likelier the other. Never certain, so the next
  * answer cannot be worked out from the last.
  */
-function evenly(round, name) {
+export function evenly(round, name) {
   const [yes, no] = (round && round[name]) || [0, 0];
   const pick1 = Math.random() < Math.max(0.2, Math.min(0.8, 0.5 + 0.2 * (no - yes)));
   if (round) round[name] = [yes + (pick1 ? 1 : 0), no + (pick1 ? 0 : 1)];
@@ -360,7 +360,7 @@ function evenly(round, name) {
 }
 
 /** Tries `make` until it returns something, or throws. */
-function until(make, what, tries = 4000) {
+export function until(make, what, tries = 4000) {
   for (let i = 0; i < tries; i++) {
     const x = make();
     if (x) return x;
@@ -369,13 +369,13 @@ function until(make, what, tries = 4000) {
 }
 
 /** Cards for these ranks with these suits; null if a card would come twice. */
-function cardsOf(ranks, suits) {
+export function cardsOf(ranks, suits) {
   const cards = ranks.map((v, i) => rankAt(v) + suits[i]);
   return new Set(cards).size === cards.length ? cards : null;
 }
 const randomSuits = (n) => Array.from({ length: n }, () => pick(SUITS));
 const rainbowSuits = () => some(SUITS, 3);
-const sortCards = (cards) => [...cards].sort((x, y) => rankOf(y) - rankOf(x));
+export const sortCards = (cards) => [...cards].sort((x, y) => rankOf(y) - rankOf(x));
 
 // ---- Dealing a flop of a texture
 
@@ -523,7 +523,7 @@ function handSuits(r) {
 }
 
 /** Deals your two cards and a flop of one item: { hero, flop, kind }. */
-function dealHand(key) {
+export function dealHand(key) {
   const [kind, sub] = key.split(':');
   return until(() => {
     const r = handRanks(key);
@@ -543,7 +543,7 @@ const semi = (k) => k.sub === 'flush' || !!k.open;
 // ---- Words for a hand
 
 /** One sentence on this hand: what it is, and why it is the kind it is. */
-function handLine(hero, flop, k) {
+export function handLine(hero, flop, k) {
   const [top] = flop.map(rankOf).sort((x, y) => y - x);
   const bigger = (v) => flop.filter((c) => rankOf(c) > v).length;
   const cards = (n) => (n === 1 ? 'one bigger card' : n === 2 ? 'two bigger cards' : 'three bigger cards');
@@ -572,7 +572,7 @@ function playLine(k, t) {
 }
 
 /** The cards that make your hand, for the table to ring. */
-function handMark(hero, flop, k) {
+export function handMark(hero, flop, k) {
   const all = [...hero, ...flop];
   const of = (v) => all.filter((c) => rankOf(c) === v);
   if (k.sub === 'toppair' || k.sub === 'midpair' || k.sub === 'bottom' || k.sub === 'set') return of(k.pair);

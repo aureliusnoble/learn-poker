@@ -254,6 +254,32 @@ const DEFS = [
     ],
     progress: 'f-progress',
   },
+  {
+    id: 'cbet',
+    title: 'Continuation betting',
+    blurb: 'Each of the four kinds of hand has a plan for the player who raised: bet again, or check.',
+    inOrder: true,
+    // The first part is the flop alone. The second follows the hand to the river.
+    parts: [
+      { title: 'On the flop', hint: 'Work down the list. After these you know when the raiser bets the flop.', steps: 4 },
+      { title: 'The turn and the river', hint: 'Look again on each new card, and sometimes bet a street late.', steps: 3 },
+    ],
+    path: [
+      { lesson: 'c-plan' },
+      { lesson: 'c-draws' },
+      { lesson: 'c-crowd' },
+      { drill: 'c-bet' },
+      { lesson: 'c-streets' },
+      { lesson: 'c-later' },
+      { drill: 'c-hand' },
+    ],
+    drills: [
+      { route: 'c-bet', log: 'cbet/bet', title: 'Bet or check?', text: 'You raised. The flop, your hand and who is left: bet or check' },
+      { route: 'c-hand', log: 'cbet/hand', title: 'Play the hand', text: 'One hand from the flop to the river: bet or check on each street' },
+      facts('cbet', 'The new words. To remember: strong bets, medium checks, weak gives up, a draw counts its outs'),
+    ],
+    progress: 'c-progress',
+  },
 ];
 
 

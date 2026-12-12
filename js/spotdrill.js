@@ -40,6 +40,17 @@
 //              be the chapter's own (the simulator's one answer row)          (optional)
 //   easy       true for an obvious hand: it is recorded only if it is on the review
 //              schedule already; a miss still counts as a leak               (optional)
+//   chain      true for one decision of a hand played street by street (continuation
+//              betting, Play the hand), with `next`: the spot of the street after it.
+//              Whatever the answer, the hand goes on to `next` on the same table. The
+//              hand is one item: it is recorded, logged and scored once, on its last
+//              decision, under the first spot's key, and is right only when every
+//              decision was. `recap: { play, why }` words it in a list of misses.
+//              A missed hand is not asked again in the same round. `line` is the answer
+//              the hand goes on with, and the next spot's `storyOther` its story for a
+//              player who tapped the other one.
+//   either     true when the book gives no rule here and both answers are accepted:
+//              the verdict says "Either is fine."                            (optional)
 import { h, shuffle } from './dom.js';
 import { dealSuits, handTag } from './components.js';
 import { record, recordTime, recordLeak, stat, batch, logAnswer, logOf } from './store.js';
@@ -172,6 +183,8 @@ export function spotDrill(root, cfg) {
   let follow = null; // the next decision of the hand on the table, when the action comes back
   let chained = false; // true while that next decision is being asked
   let watcher = null; // the hand being played out before its question, while it is
+  let first = null; // the first decision of a hand played street by street (spot.chain)
+  let slipped = false; // true once a decision of that hand has been missed
   let t0;
 
   const filter = cfg.filter || null;
@@ -238,6 +251,8 @@ export function spotDrill(root, cfg) {
     carried = !!x.carried;
     follow = x.follow || null;
     chained = !!x.chained;
+    first = x.root || spot;
+    slipped = !!x.slipped;
     result = x.result || null;
     phase = resumePhase(x.phase, spot, result);
     resumed = phase === 'ask' && round.i > 0;
@@ -272,6 +287,7 @@ export function spotDrill(root, cfg) {
 
   const keep = () => saveRound(key(), round, {
     spot, second, carried, phase, result, follow, chained, order: choices.map((o) => o.id),
+    ...(spot.chain ? { root: first, slipped } : {}),
   });
 
   function ask() {
@@ -285,6 +301,8 @@ export function spotDrill(root, cfg) {
       round.deck.splice(0, round.deck.length, ...rest);
     }
     chained = false;
+    first = spot;
+    slipped = false;
     put(false);
   }
 
@@ -344,19 +362,27 @@ export function spotDrill(root, cfg) {
       view.finish();
       ring();
     }
-    const topic = spot.topic || cfg.topic;
-    const bucket = spot.bucket || cfg.bucket;
+    // A hand played street by street is one item, kept under its first decision.
+    const chain = !!spot.chain;
+    const item = chain && first ? first : spot;
+    if (chain && !res.ok) slipped = true;
+    const whole = chain ? !slipped : res.ok;
+    const topic = item.topic || cfg.topic;
+    const bucket = item.bucket || cfg.bucket;
     // When the hand goes on (your raise is re-raised), this was its first decision, not its last.
-    follow = !second && res.ok && cfg.follow ? cfg.follow(spot, res, round) || null : null;
+    // A hand played street by street goes on whatever the answer.
+    follow = chain ? spot.next || null : !second && res.ok && cfg.follow ? cfg.follow(spot, res, round) || null : null;
+    // The next street is told as supposed ("Say you bet") when the tap was not what the hand does.
+    if (chain && follow && spot.line && res.id !== spot.line && follow.storyOther) follow = { ...follow, story: follow.storyOther };
     // An obvious hand is not an item of its chapter's drill: it joins the review schedule only
     // if it is on it already. A mistake on one still counts as a leak and in the history.
-    const skip = spot.easy && !stat(topic, bucket, keyOf(spot));
+    const skip = spot.easy && !stat(topic, bucket, keyOf(item));
     batch(() => {
       // The hand is marked on the play. A wrong size is kept against the size, not the hand.
-      if (!skip) record(topic, bucket, keyOf(spot), res.playOk, cfg.fresh === false ? { fresh: false } : {});
+      if (!skip && !(chain && follow)) record(topic, bucket, keyOf(item), chain ? whole : res.playOk, cfg.fresh === false ? { fresh: false } : {});
       if (spot.quick && !second) recordTime(topic, bucket, ms);
       // A hand is one answer in the history, however many decisions it has.
-      if (cfg.log && !second && !follow) logAnswer(logIds(), res.ok ? 1 : 0, round.t);
+      if (cfg.log && !second && !follow) logAnswer(logIds(), whole ? 1 : 0, round.t);
     });
     if (res.leak && !second) {
       recordLeak(res.leak);
@@ -366,22 +392,25 @@ export function spotDrill(root, cfg) {
     }
     if (cfg.onAnswer) cfg.onAnswer(spot, res, round);
     // A hand that goes on is scored once, on its last decision.
-    if (!follow) score(round, keyOf(spot), res.ok, spot.quick ? ms : null, spot, { slip: res.playOk && !res.ok });
+    if (!follow) score(round, keyOf(item), whole, spot.quick ? ms : null, item, { slip: res.playOk && !res.ok });
     // With no second tries, a miss is followed by another hand of its kind (see cfg.seed and cfg.next).
     if (cfg.retry === false) round.retry = [];
+    // A hand played street by street is long: a missed one is not played again in the same round.
+    if (chain) round.retry = round.retry.filter((r) => r.key !== keyOf(item));
     keep();
     // Nothing moves on by itself: the feedback stays until Next is tapped.
     draw();
   }
 
-  const logIds = () => (typeof cfg.log === 'function' ? cfg.log(spot) : [cfg.log]);
+  const logIds = () => (typeof cfg.log === 'function' ? cfg.log(spot.chain && first ? first : spot) : [cfg.log]);
 
   function advance() {
     if (follow) {
       // The action comes back: the same hand, the same table, the next decision.
+      // A second try of a hand played street by street stays a second try to its last street.
+      if (!follow.chain) second = false;
       spot = follow;
       follow = null;
-      second = false;
       carried = false;
       chained = true;
       return put(true);
@@ -402,7 +431,7 @@ export function spotDrill(root, cfg) {
       ...(cfg.summary ? cfg.summary(round) : {}),
       missRow: (s, miss) => {
         const at = s.hero ? readSpot(s) : { toCall: 0, level: 2, callers: [], limpers: [] };
-        const play = s.correct.map((id) => playIn(s, at, id)).join(' or ');
+        const play = s.recap ? s.recap.play : s.correct.map((id) => playIn(s, at, id)).join(' or ');
         const said = play.startsWith('not ') ? `Do ${play}` : play.replace(/^./, (c) => c.toUpperCase());
         return [
           [
@@ -411,7 +440,7 @@ export function spotDrill(root, cfg) {
             s.title ? h('span', { class: 'misses__title' }, s.title) : null,
             h('span', { class: 'misses__play' }, said),
           ],
-          miss && miss.slip && s.size ? `Right play, wrong size. ${s.size.why}` : [].concat(s.whyAll || s.why || []).join(' '),
+          miss && miss.slip && s.size ? `Right play, wrong size. ${s.size.why}` : s.recap ? s.recap.why : [].concat(s.whyAll || s.why || []).join(' '),
         ];
       },
     });
@@ -466,6 +495,11 @@ export function spotDrill(root, cfg) {
         : null,
     };
     if (spot.terse && !result.ok) Object.assign(said, { verdict: 'Not quite.', chose: null });
+    if (spot.either && result.ok) {
+      said.verdict = 'Either is fine.';
+      // The hand goes on one way whatever was tapped: say so when it was the other.
+      if (spot.next && spot.line && result.id !== spot.line) said.why = `${said.why} The hand plays on with a ${spot.line}.`;
+    }
     // A drill may word the reason by the mistake made, and say where it is taught.
     return cfg.tell ? { ...said, ...cfg.tell({ spot, info, result, said }) } : said;
   }

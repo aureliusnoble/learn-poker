@@ -384,7 +384,7 @@ export const CHEAT = {
 
 export const FACTS = [
   { id: 'aggressor', q: 'Who is the aggressor?', a: 'The last player to raise before the flop', wrong: ['The first player to raise', 'The player in position', 'The player with the most chips'], why: 'You raised and he 3-bet: he raised last, so he is the aggressor.' },
-  { id: 'cbet', q: 'What is a c-bet?', a: 'A bet on the flop by the aggressor', wrong: ['A caller bets before the aggressor', 'A bet as big as the pot', 'A raise after a check'], why: 'A continuation bet: he carries on from his raise before the flop.' },
+  { id: 'cbet', q: 'What is a c-bet?', a: 'A bet by the aggressor, carrying on from his raise', wrong: ['A caller bets before the aggressor', 'A bet as big as the pot', 'A raise after a check'], why: 'A continuation bet: he carries on from his raise before the flop.' },
   { id: 'donk', q: 'What is a donk bet?', a: 'A caller bets before the aggressor has acted', wrong: ['The aggressor bets the flop', 'A bet on the river with nothing', 'A raise of a c-bet'], why: 'The caller acts first and bets before the aggressor can c-bet.' },
   { id: 'checkraise', q: 'What is a check/raise?', a: 'A raise after you checked', wrong: ['A raise before the flop', 'A check after you raised', 'A bet into the aggressor'], why: 'You check, he bets, and you raise.' },
   { id: 'protection', q: 'What is a bet for protection?', a: 'A bet that makes draws pay to see the next card', wrong: ['A bet that hides your hand', 'A small bet to see where you stand', 'A bet with a draw'], why: 'Without the bet, a draw sees the next card for nothing.' },

@@ -101,7 +101,8 @@ export function openSteps(chapter = currentChapter()) {
   return (owed.length ? owed : out).map((s) => s.step);
 }
 
-const unmetIn = (steps) => steps.reduce((sum, step) => sum + sourceFor(step.route).left(step.filter), 0);
+// A source of long items (whole hands) gives a session at most `most` of them.
+const unmetIn = (steps) => steps.reduce((sum, step) => sum + Math.min(sourceFor(step.route).left(step.filter), sourceFor(step.route).most || Infinity), 0);
 const baseItem = (d) => isBase(d.source.topic);
 
 /** The share of a session kept for the bases while they are not ticked. */
@@ -154,7 +155,8 @@ export function plan() {
   const review = Math.min(due - base.review, left - hold);
   const fresh = Math.min(left - review, room);
   // A short session is filled with items that are not due yet, then with more from the open steps.
-  const spare = steps.length ? SESSION : Math.max(0, notDue().length - (base.steps.length ? 0 : base.more));
+  // Open steps give as many more as are wanted, unless each gives only its few long items (`most`).
+  const spare = steps.some((s) => !sourceFor(s.route).most) ? SESSION : Math.max(0, notDue().length - (base.steps.length ? 0 : base.more));
   const more = Math.min(left - review - fresh, spare);
   const p = { review: base.review + review, fresh: base.fresh + fresh, more: base.more + more };
   const kind = p.review + p.fresh > 0 ? 'today' : spare || kept ? 'done' : 'start';
@@ -209,8 +211,9 @@ function spread(spots) {
 export function buildSession({ only = null } = {}) {
   const taken = new Set();
   const spots = [];
+  const full = (source) => !!source.most && spots.filter((x) => x.session.route === source.route).length >= source.most;
   const add = (spot, source, kind, filter = null) => {
-    if (!spot) return false;
+    if (!spot || full(source)) return false;
     const id = `${source.topic}/${source.bucket}/${keyOf(spot)}`;
     if (taken.has(id)) return false;
     taken.add(id);
@@ -236,6 +239,8 @@ export function buildSession({ only = null } = {}) {
   }
   for (const d of first) {
     if (reviews >= p.review) break;
+    // A drill that has given its share keeps the rest due: they are not put off.
+    if (full(d.source)) continue;
     if (add(d.source.find(d.key), d.source, 'review')) reviews += 1;
     else putOff(d.source.topic, d.source.bucket, d.key);
   }

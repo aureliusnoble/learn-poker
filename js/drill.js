@@ -780,12 +780,13 @@ function kindRows(kinds, weak) {
  *   leak                 the one line naming the main leak (worked out from round.leaks when left out)
  *   note                 one more line, when there is something worth saying
  *   carried              false when "Again" does not start with the misses
+ *   unit                 what the round counts when not questions: "3 of 6 hands"
  *   kinds                [{ name, right, total, to?: { route, params?, label } }]: a mixed round's
  *                        results by kind of hand. Given, the pass mark goes; the kind with the most
  *                        misses is marked and its `to` (the drill or lesson that teaches it) is the
  *                        one "what next" row.
  */
-export function roundSummary(main, round, { missRow, again, back, note = null, next = [], leak = undefined, carried = true, kinds = null }) {
+export function roundSummary(main, round, { missRow, again, back, note = null, next = [], leak = undefined, carried = true, kinds = null, unit = null }) {
   const mark = passMark(round.total);
   // A mixed round (one with `kinds`) has no pass mark: it is not a test of one thing.
   const passed = !kinds && round.right >= mark;
@@ -799,10 +800,10 @@ export function roundSummary(main, round, { missRow, again, back, note = null, n
   const body = [
     h('section', { class: 'result' },
       h('p', { class: 'eyebrow' }, 'Round complete'),
-      h('p', { class: 'result__score' }, String(round.right), h('span', null, ` of ${round.total}`)),
+      h('p', { class: 'result__score' }, String(round.right), h('span', null, ` of ${round.total}${unit ? ` ${unit}` : ''}`)),
       kinds ? null : h('p', { class: `result__line${passed ? ' result__line--pass' : ''}` },
         passed ? h('span', { class: 'result__tick', html: ICON.check }) : null,
-        passed ? `Passed. ${mark} passes.` : `${mark} passes.`),
+        passed ? `Passed. Pass mark: ${mark}.` : `Pass mark: ${mark}.`),
       line ? h('p', { class: 'result__leak' }, line) : null,
       note ? h('p', { class: 'result__note' }, note) : null),
     kinds && kinds.length ? kindRows(kinds, weak) : null,

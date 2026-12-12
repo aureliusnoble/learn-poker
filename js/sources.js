@@ -23,6 +23,7 @@ import { FACTS as LIMP_FACTS } from './data/limpers.js';
 import { FACTS as SQUEEZE_FACTS } from './data/squeeze.js';
 import { FACTS as BLIND_FACTS } from './data/blinds.js';
 import { FACTS as FLOP_FACTS } from './data/flop.js';
+import { FACTS as CBET_FACTS } from './data/cbet.js';
 import * as open from './preflop/model.js';
 import * as threebet from './threebet/model.js';
 import * as threebetData from './data/threebet.js';
@@ -36,6 +37,7 @@ import * as blinds from './blinds/model.js';
 import * as blindsData from './data/blinds.js';
 import * as maths from './maths.js';
 import * as flop from './flop.js';
+import * as cbet from './cbet.js';
 
 /** Questions in a session of today's practice: a scratch round is this long. */
 const SESSION = 12;
@@ -79,6 +81,7 @@ export const FACT_SETS = [
   { value: 'squeeze', label: 'Squeeze', facts: SQUEEZE_FACTS },
   { value: 'blinds', label: 'Blinds', facts: BLIND_FACTS },
   { value: 'flop', label: 'Post-flop', facts: FLOP_FACTS },
+  { value: 'cbet', label: 'C-bets', facts: CBET_FACTS },
 ];
 export const ALL_FACTS = FACT_SETS.filter((s) => s.facts)
   .flatMap((s) => s.facts.map((f) => ({ ...f, topic: s.value, bucket: 'facts', key: f.id, title: f.q })));
@@ -248,6 +251,20 @@ const flopDrill = (route, bucket, next, at) => genSource({
   label: (key) => ({ hand: null, text: flop.labelOf(bucket, key) }),
 });
 
+/** One drill of continuation betting: every item is rebuilt from its key, on fresh cards or with the suits turned. */
+const cbetDrill = (route, bucket, next, most = null) => ({
+  // `most`: a hand is several decisions long, so one session holds only this many.
+  ...(most ? { most } : {}),
+  ...genSource({
+  route, topic: cbet.TOPIC, bucket, log: cbet.logFor(bucket),
+  gen: () => (round) => next(round),
+  at: (key) => cbet.spotAt(key),
+  keysFor: () => cbet.keysFor(bucket),
+  has: (key) => cbet.keysFor(bucket).includes(key),
+  label: (key) => ({ hand: null, text: cbet.labelOf(bucket, key) }),
+  }),
+});
+
 const facts = (id) => listSource({
   route: `facts-${id}`, topic: id, bucket: 'facts', log: `${id}/facts`,
   list: () => ALL_FACTS.filter((f) => f.topic === id),
@@ -370,6 +387,9 @@ export const SOURCES = [
   flopDrill('f-commit', 'commit', flop.nextCommitSpot, flop.commitSpot),
   flopDrill('f-bluff', 'bluff', flop.nextFoldSpot, flop.foldSpot),
   facts('flop'),
+  cbetDrill('c-bet', 'bet', cbet.nextBetSpot),
+  cbetDrill('c-hand', 'hand', cbet.nextHandSpot, 4),
+  facts('cbet'),
 ];
 
 export const sourceFor = (route) => SOURCES.find((s) => s.route === route) || null;
