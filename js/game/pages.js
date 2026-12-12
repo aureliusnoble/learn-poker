@@ -13,7 +13,7 @@ import { winningCards } from './winning.js';
 import { currentDecision, decisionsOf, gameCounts, accuracy, goodCounts } from './advisor.js';
 import { advisorLine, whyPanel, mistakeHead, countsLine, countsRest, accuracyText } from './advisorview.js';
 import {
-  NAMES, TABLES, tableName, DEFAULT_SETUP, checkSetup, gameOptions, chips, signed, dayWords, ordinal,
+  NAMES, TABLES, tableName, DEFAULT_SETUP, OLD_AMOUNTS, checkSetup, gameOptions, chips, signed, dayWords, ordinal,
   finishWords, finishShort, chipsShort, totals, handLines, chipLine, sayEvent, endWords, winnersOf, together,
 } from './results.js';
 
@@ -27,7 +27,7 @@ const smallCards = (cards) => cardRow(cards, { cls: 'gmini', label: cards.map((c
 
 // The form as it stands, kept while the app is open so that a redraw loses nothing.
 let draft = null;
-const STACKS = [1000, 1500, 3000];
+const STACKS = [100, 200, 400];
 
 /** Starts a game with these settings and opens the table. */
 async function deal(setup) {
@@ -128,7 +128,11 @@ function pastGames(redraw) {
 
 export function setupPage(root) {
   const main = shell(root, { title: 'Play a full game', back: 'home' });
-  if (!draft) draft = { ...DEFAULT_SETUP, ...saved.lastSetup() };
+  if (!draft) {
+    draft = { ...DEFAULT_SETUP, ...saved.lastSetup() };
+    // A set-up left on the old amounts moves to the new ones; one the player chose stays.
+    if (['stack', 'sb', 'bb'].every((k) => draft[k] === OLD_AMOUNTS[k])) Object.assign(draft, { stack: DEFAULT_SETUP.stack, sb: DEFAULT_SETUP.sb, bb: DEFAULT_SETUP.bb });
+  }
   let confirming = false;
   let dealing = false;
   let otherStack = !STACKS.includes(draft.stack);

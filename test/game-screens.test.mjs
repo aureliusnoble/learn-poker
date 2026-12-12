@@ -50,7 +50,7 @@ test('the blinds start where the set-up says and rise from there', () => {
     assert.ok(s.levels[s.levels.length - 1][1] > s.levels[0][1]);
   }
   const options = gameOptions(DEFAULT_SETUP, 'seed');
-  assert.deepEqual([options.players, options.preset, options.startStack, options.sb, options.bb], [6, 'home', 1500, 10, 20]);
+  assert.deepEqual([options.players, options.preset, options.startStack, options.sb, options.bb], [6, 'home', 200, 1, 2]);
   assert.ok(!options.playOut, 'the page finishes the game in slices: the game must not do it all at once');
   // amounts a card room would use: no 8/15, no 575/1,100
   const text = (sb, bb) => scaleSchedule(sb, bb, 10).levels.slice(0, 8).map((l) => l.join('/')).join(' ');
@@ -70,7 +70,7 @@ test('a set-up that cannot be dealt says why', () => {
   assert.equal(checkSetup(DEFAULT_SETUP), null);
   assert.match(checkSetup({ ...DEFAULT_SETUP, sb: 0 }), /whole numbers/);
   assert.match(checkSetup({ ...DEFAULT_SETUP, sb: 30, bb: 20 }), /at least the small blind/);
-  assert.match(checkSetup({ ...DEFAULT_SETUP, stack: 150 }), /at least 200 chips/);
+  assert.match(checkSetup({ ...DEFAULT_SETUP, stack: 15 }), /at least 20 chips/);
   assert.match(checkSetup({ ...DEFAULT_SETUP, stack: 12.5 }), /whole number/);
   assert.match(checkSetup({ ...DEFAULT_SETUP, stack: 5000000 }), /million/);
 });

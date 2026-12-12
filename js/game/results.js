@@ -65,7 +65,9 @@ export function gameOptions(setup, seed) {
   return { seed, players: setup.players, preset: setup.preset, startStack: setup.stack, sb: setup.sb, bb: setup.bb, schedule };
 }
 
-export const DEFAULT_SETUP = { players: 6, preset: 'home', stack: 1500, sb: 10, bb: 20, rise: 10 };
+export const DEFAULT_SETUP = { players: 6, preset: 'home', stack: 200, sb: 1, bb: 2, rise: 10 };
+/** The amounts the game began with before 200 chips and a big blind of 2 became the basis. */
+export const OLD_AMOUNTS = { stack: 1500, sb: 10, bb: 20 };
 
 /** A set-up that can be dealt, or the reason it cannot, in words. */
 export function checkSetup(setup) {
