@@ -1810,11 +1810,63 @@ a.linkbtn { padding: 4px 0; }
 .gmini .pcard__suit { width: 12px; height: 12px; }
 .gover__actions { margin-top: 4px; }
 
+/* ---- The advisor in a full game: one quiet line under the table, a card for a mistake, the why. */
+.gplay__adv { display: none; }
+.gplay--adv .gplay__adv { flex: none; display: block; height: 44px; }
+.gadv { display: grid; place-items: center; height: 100%; }
+.gadv__line { display: flex; align-items: center; justify-content: center; gap: 8px; max-width: 100%; min-height: 44px; margin: 0; padding: 0 4px; border: 0; background: none; color: var(--ink-2); font: 500 0.875rem/1.2 var(--font-body); text-align: left; }
+.gadv__line--open { cursor: pointer; }
+.gadv__text { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.gadv__mark { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #ffffff; background: var(--muted); }
+.gadv__mark svg { width: 14px; height: 14px; }
+.gadv[data-tone="good"] .gadv__mark, .gadv[data-tone="lean"] .gadv__mark { background: var(--good); }
+.gadv[data-tone="bad"] .gadv__mark { background: var(--bad); }
+.gadv[data-tone="good"] .gadv__text, .gadv[data-tone="lean"] .gadv__text { color: var(--good-ink); }
+.gadv[data-tone="bad"] .gadv__text { color: var(--bad-ink); }
+.verdict--guide { color: var(--ink); }
+.gwhy__rowshead { margin: 0 0 2px; font: 600 1rem/1.2 var(--font-display); letter-spacing: 0.02em; }
+.gwhy__rows .cheat__rows dt { font-size: 0.875rem; }
+.gwhy__rows .cheat__rows dd { font-size: 1rem; }
+.gadv__why { flex: none; color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.gplay__controls > .gadvcard { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+/* While the card is up the line's row is empty: the card takes its room, and the table keeps its height. */
+.gplay:has(.gadvcard) > .gplay__adv { display: none; }
+.gplay:has(.gadvcard) .gplay__foot { height: 244px; }
+/* In the hand review the line stands in the foot's free space, and the result has the whole foot. */
+.gplay__foot > .gplay__adv { flex: none; display: block; height: 44px; }
+.gplay__foot > .gplay__adv[hidden] { display: none; }
+.gplay--review .gplay__line:empty { display: none; }
+.gplay--review .gresult__line { font-size: 0.875rem; line-height: 1.3; }
+.gadvcard { display: grid; gap: 4px; padding: 8px 12px; border: 1px solid var(--bad); border-radius: 12px; background: var(--bad-soft); }
+.gplay .gadvcard .verdict { font: 700 1.0625rem/1.2 var(--font-display); letter-spacing: 0.01em; }
+.gadvcard .verdict__icon { width: 22px; height: 22px; }
+.gadvcard .verdict__icon svg { width: 14px; height: 14px; }
+.gadvcard__why { margin: 0; color: var(--ink); font-size: 0.875rem; line-height: 1.3; }
+.gwhy { gap: 12px; }
+.gwhy:focus { outline: none; }
+.gwhy__tools { display: grid; gap: 12px; }
+.gwhy .feedback__source { min-height: 44px; }
+/* The advisor after a game: the count, the mistakes, and the trend across games. */
+.gadvsum__line { margin: 0; font-weight: 600; }
+.gadvsum__sub { margin: 6px 0 0; font: 600 1rem/1.2 var(--font-display); letter-spacing: 0.02em; }
+.gmiss { display: grid; grid-template-columns: 4.25rem auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 56px; padding: 6px 0; border-bottom: 1px solid var(--line); text-decoration: none; }
+.gmiss__what { min-width: 0; color: var(--ink-2); font-size: 0.875rem; line-height: 1.25; }
+.gpast__adv { display: block; white-space: nowrap; }
+.gform__full { display: grid; gap: 6px; margin-top: 4px; }
+.gtrend { margin: 4px 0 12px; display: grid; gap: 4px; }
+.gtrend__title { margin: 6px 0 0; color: var(--ink-2); font: 600 0.875rem/1.2 var(--font-body); }
+.gtrend__chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.gtrend__dot { fill: var(--accent); stroke: var(--bg); stroke-width: 1; }
+.gtrend__last { fill: var(--ink-2); font-weight: 600; }
+
 /* ---- Post-flop basics, rebuilt: four small pictures. */
 
 /* The cards a spot is about (`mark`, js/table.js): ringed once the answer is shown, the others dim. */
 .is-marked .pcard { opacity: 0.55; }
 .is-marked .pcard.is-mark { opacity: 1; outline: 3px solid var(--warn); outline-offset: 1px; }
+/* A side pot's winner is a winner: their cards are not dimmed. Folded cards are dimmed once, not twice. */
+.is-marked .cards--side .pcard { opacity: 1; }
+.is-marked.gtable .gseat[data-status="folded"] .cards { opacity: 1; }
 
 /* The board alone (`bare`): large flat cards, no felt. A turn or river card stands apart. */
 .bareboard { display: grid; place-items: center; height: 100%; }

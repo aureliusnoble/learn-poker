@@ -7,13 +7,28 @@
 // action, a new street, the deal with its blinds. With pace "Auto" a beat
 // follows the last by itself until it is the hero's turn; with "Step" each
 // waits for Next. Nothing moves on past the end of a hand without a tap.
+//
+// With the option "Advisor" on, each move the hero makes before the flop is
+// judged by the lessons (advisor.js) as soon as it is made. The move stands.
+// A right move, one that could go either way and one with no rule leave one
+// quiet line between the table and the buttons, and so does a guide (a play
+// the lessons give without a firm rule); the game goes on. A mistake puts a
+// card in place of the buttons and the game waits there, at either pace,
+// until Carry on; the card is kept with the game, so a reload comes back to
+// it. The line goes when the hero is next asked to act after the flop: it is
+// about the move before the flop, not the one in front of the hero. The move
+// is recorded for practice once, here, when it is made: a reload or a review
+// never records it again.
 import { h, fill } from '../dom.js';
 import { ICON, segmented } from '../components.js';
 import { go } from '../nav.js';
 import { loadData, restoreGame, HERO } from './session.js';
 import { drawTable } from './tableview.js';
 import * as saved from './saved.js';
-import { chips, sayEvent, endWords, winnersOf, together, handsToRise, scaleSchedule, chipLine, usualRaise } from './results.js';
+import { winningCards } from './winning.js';
+import { currentDecision, gameCounts, pendingSpot, usualSize } from './advisor.js';
+import { ADVISOR_OPTION, advisorLine, mistakeCard, whyPanel, recordDecision } from './advisorview.js';
+import { chips, sayEvent, endWords, winnersOf, together, handsToRise, scaleSchedule, chipLine, usualRaise, stepRaise } from './results.js';
 
 const BEAT_MS = 700;
 // After Next or Next hand turns into other buttons, taps are ignored for this long:
@@ -51,6 +66,8 @@ export function gameToFile(kept, game, { abandoned = false } = {}) {
     records: game.history.filter((r) => r.players.some((p) => p.id === HERO)),
   };
   line.peak = Math.max(...chipLine(rest.records, kept.setup.stack));
+  // The advisor's count of the game, whether or not the advisor was shown.
+  try { line.adv = gameCounts(rest.records).counts; } catch { /* the line goes without */ }
   return { line, rest };
 }
 
@@ -67,7 +84,11 @@ export function tablePage(root) {
   let opts = saved.options();
   let line = kept.line || '';
   let raising = null; // { type, min, max, amount } while the raise row is open
-  let sheet = false;
+  let sheet = false; // false, 'options' or 'why'
+  // The mistake whose card is on screen: { hand, k } (the hand's number, the hero's move in it), or null.
+  let card = kept.adv && Number.isFinite(kept.adv.hand) && Number.isFinite(kept.adv.k) ? { hand: kept.adv.hand, k: kept.adv.k } : null;
+  let decision = null; // the hero's latest move before the flop, judged, while the advisor is on
+  let whyFrom = null; // what opened the why, to give the focus back
   let acted = null; // the seat whose action was just shown
   let timer = null;
   let gone = false;
@@ -78,18 +99,21 @@ export function tablePage(root) {
 
   const title = h('div', { class: 'gplay__title' });
   const stage = h('div', { class: 'gplay__stage' });
+  const advice = h('div', { class: 'gplay__adv' });
   const said = h('p', { class: 'gplay__line', 'aria-live': 'polite' });
   const controls = h('div', { class: 'gplay__controls' });
   const layer = h('div', { class: 'gsheet', hidden: true });
   const menu = h('button', { type: 'button', class: 'gplay__menu', 'aria-label': 'Options', html: MENU_ICON, onclick: () => openSheet() });
-  root.replaceChildren(h('div', { class: 'frame round gplay' },
+  const frame = h('div', { class: 'frame round gplay' },
     h('header', { class: 'round__top' },
       h('a', { class: 'round__close', href: '#game', 'aria-label': 'Leave the table', html: ICON.close }),
       title,
       menu),
     stage,
+    advice,
     h('div', { class: 'gplay__foot' }, said, controls),
-    layer));
+    layer);
+  root.replaceChildren(frame);
   fill(title, h('b', null, 'Dealing…'));
 
   const view = () => game.view();
@@ -99,7 +123,18 @@ export function tablePage(root) {
   function keep() {
     const v = view();
     const hero = v.players.find((p) => p.hero);
-    unsaved = !saved.saveCurrent({ ...kept, hand: v.hand, chips: hero ? hero.stack : 0, line, save: game.save() });
+    unsaved = !saved.saveCurrent({ ...kept, hand: v.hand, chips: hero ? hero.stack : 0, line, adv: card, save: game.save() });
+  }
+
+  // The advisor's view of the hand on the table. The card is dropped when its move is no longer the latest.
+  function judgeNow() {
+    decision = null;
+    if (opts.advisor && view().hand > 0) {
+      try { decision = currentDecision(game.events()); } catch { decision = null; }
+      // asked to act after the flop: the line about the move before it would read as advice for this one
+      if (view().heroToAct && view().street > 0) decision = null;
+    }
+    if (card && !(decision && decision.verdict === 'mistake' && card.hand === view().hand && card.k === decision.k)) card = null;
   }
 
   // Takes the next beat of events.
@@ -128,14 +163,33 @@ export function tablePage(root) {
   }
   function schedule() {
     clearTimeout(timer);
-    if (gone || sheet || finishing || opts.pace !== 'auto' || !running(view())) return;
+    if (gone || sheet || card || finishing || opts.pace !== 'auto' || !running(view())) return;
     timer = setTimeout(beat, BEAT_MS);
   }
 
   function act(action) {
     raising = null;
     game.act(action);
-    beat();
+    take();
+    // The move just made, judged: recorded for practice, and a mistake holds the game.
+    if (opts.advisor) {
+      judgeNow();
+      if (decision) {
+        // after the page is drawn: finding whether a drill can deal the item back takes a moment
+        const made = decision;
+        setTimeout(() => { try { recordDecision(made); } catch { /* practice goes without this move */ } }, 0);
+        if (decision.verdict === 'mistake') {
+          card = { hand: view().hand, k: decision.k };
+          guardUntil = Date.now() + GUARD_MS; // its buttons sit where the hero's were
+        }
+      }
+    }
+    settle();
+  }
+  function carryOn() {
+    card = null;
+    guardUntil = Date.now() + GUARD_MS; // Next hand or Raise comes up where Carry on was
+    settle();
   }
 
   // The game is over. If the hero went out with others still playing, they
@@ -162,12 +216,13 @@ export function tablePage(root) {
 
   // ---- The options sheet. It takes a step of history, so the phone's back button closes it.
 
-  function openSheet() {
+  function openSheet(kind = 'options', from = null) {
     if (sheet) return;
-    sheet = true;
+    sheet = kind;
+    whyFrom = from;
     try { history.pushState({ sheet: true }, ''); } catch { /* it still opens and closes by its buttons */ }
     render();
-    const first = layer.querySelector('input, button');
+    const first = layer.querySelector(kind === 'why' ? '.gsheet__panel' : 'input, button');
     if (first) first.focus();
   }
   function closeSheet() {
@@ -177,9 +232,11 @@ export function tablePage(root) {
   }
   function sheetGone() {
     if (!sheet) return;
+    const was = sheet;
     sheet = false;
     render();
-    menu.focus();
+    const back = was === 'why' ? frame.querySelector(whyFrom === 'card' ? '.gadvcard__open' : '.gadv__line--open') : menu;
+    if (back) back.focus();
   }
   const onKey = (e) => { if (e.key === 'Escape' && sheet) closeSheet(); };
   window.addEventListener('popstate', sheetGone);
@@ -213,9 +270,9 @@ export function tablePage(root) {
     }
     const won = {};
     if (v.result) for (const w of winnersOf(v.result)) won[w.id] = w.amount;
-    const el = drawTable(v, { names, players: kept.setup.players, cards, chance, chanceNote, toAct: v.result ? null : game.toAct(), won, acted });
+    const el = drawTable(v, { names, players: kept.setup.players, cards, chance, chanceNote, toAct: v.result ? null : game.toAct(), won, acted, mark: v.result ? winningCards(v) : [] });
     acted = null; // the chip pops in once, not on every redraw
-    if (running(v) && v.hand > 0) {
+    if (running(v) && v.hand > 0 && !card) {
       el.classList.add('gtable--running');
       el.addEventListener('click', hurry);
     }
@@ -230,6 +287,20 @@ export function tablePage(root) {
   const slots = (...three) => h('div', { class: 'actions gslots' }, three);
   const gap = () => h('span', { class: 'gslots__gap', 'aria-hidden': 'true' });
 
+  // Where the raise row starts, and its "Usual": before the flop the lessons' size for a raise at
+  // this table (3bb to open, the limpers sum, the 3-bet, the squeeze, the 4-bet), whatever the hand;
+  // where the lessons size no raise, and after the flop, as before (results.js, usualRaise).
+  function usualSizeNow(v, size) {
+    if (v.street === 0) {
+      try {
+        const seen = pendingSpot(game.events());
+        const sizeBb = seen && seen.spot ? usualSize(seen.spot) : null;
+        if (sizeBb) return Math.max(size.min, Math.min(size.max, Math.round(sizeBb * v.bb)));
+      } catch { /* the plain size below */ }
+    }
+    return usualRaise(v, size);
+  }
+
   function heroControls(v) {
     const legal = v.legal;
     const find = (type) => legal.actions.find((a) => a.type === type);
@@ -237,22 +308,23 @@ export function tablePage(root) {
     if (raising) {
       const set = (amount) => { raising.amount = Math.max(raising.min, Math.min(raising.max, amount)); render(); };
       const label = raising.amount === raising.max ? `All-in ${chips(raising.amount)}` : `${raising.type === 'bet' ? 'Bet' : 'Raise to'} ${chips(raising.amount)}`;
-      const usual = usualRaise(v, size);
+      const usual = usualSizeNow(v, size);
+      const step = (dir) => stepRaise(raising.amount, dir, { bb: v.bb, min: raising.min, max: raising.max });
       const choice = (amount, text) => h('button', { type: 'button', class: amount === raising.amount ? 'gsize__preset is-on' : 'gsize__preset', onclick: () => set(amount) }, text);
       const preset = (name, text) => choice(size.presets.find((p) => p.name === name).amount, text);
       return [
         h('div', { class: 'gsize__presets', role: 'group', 'aria-label': 'Sizes' },
-          preset('min', 'Min'), v.street === 0 ? choice(usual, '3x') : preset('half', '1/2 pot'), preset('pot', 'Pot'), preset('allin', 'All-in')),
+          preset('min', 'Min'), v.street === 0 ? choice(usual, 'Usual') : preset('half', '1/2 pot'), preset('pot', 'Pot'), preset('allin', 'All-in')),
         h('div', { class: 'gsize__row' },
           h('button', { type: 'button', class: 'btn btn--quiet gsize__back', onclick: () => { raising = null; render(); } }, 'Back'),
-          h('button', { type: 'button', class: 'btn btn--quiet gsize__step', 'aria-label': `Less: ${chips(v.bb)} fewer`, disabled: raising.amount <= raising.min, onclick: () => set(raising.amount - v.bb) }, '−'),
+          h('button', { type: 'button', class: 'btn btn--quiet gsize__step', 'aria-label': 'Less: half a big blind fewer', disabled: raising.amount <= raising.min, onclick: () => set(step(-1)) }, '−'),
           h('button', { type: 'button', class: 'btn btn--primary gsize__go', onclick: guarded(() => act({ type: raising.type, amount: raising.amount })) }, label),
-          h('button', { type: 'button', class: 'btn btn--quiet gsize__step', 'aria-label': `More: ${chips(v.bb)} more`, disabled: raising.amount >= raising.max, onclick: () => set(raising.amount + v.bb) }, '+')),
+          h('button', { type: 'button', class: 'btn btn--quiet gsize__step', 'aria-label': 'More: half a big blind more', disabled: raising.amount >= raising.max, onclick: () => set(step(1)) }, '+')),
       ];
     }
     const call = find('call');
     const openSize = guarded(() => {
-      raising = { type: size.type, min: size.min, max: size.max, amount: usualRaise(v, size) };
+      raising = { type: size.type, min: size.min, max: size.max, amount: usualSizeNow(v, size) };
       guardUntil = Date.now() + GUARD_MS; // the size row's buttons sit where Raise was
       render();
     });
@@ -286,7 +358,7 @@ export function tablePage(root) {
     // Skip leads only to the result, never to the hero's buttons
     return h('div', { class: 'actions gslots' },
       folded ? h('button', { type: 'button', class: 'btn btn--primary gslots__two', onclick: hurry }, 'Skip to the result') : [gap(), gap()],
-      opts.pace === 'step' ? button('Next', beat, folded ? 'btn--quiet' : 'btn--primary') : gap());
+      opts.pace === 'step' ? button('Next', guarded(beat), folded ? 'btn--quiet' : 'btn--primary') : gap());
   }
 
   function optionsSheet() {
@@ -300,6 +372,7 @@ export function tablePage(root) {
         h('h2', { class: 'h2' }, 'Options'),
         check('chance', 'Show my chance to win', opts.cards ? 'Against their cards, beside yours.' : 'Against random hands, beside your cards.'),
         check('cards', 'Show their cards', 'The other players’ cards, face up.'),
+        check('advisor', ADVISOR_OPTION.label, ADVISOR_OPTION.note),
         h('div', { class: 'gopt gopt--pace' },
           h('span', { class: 'gopt__text' }, h('b', null, 'Pace'), h('small', null, opts.pace === 'auto' ? 'The others act by themselves.' : 'Each action waits for Next.')),
           segmented([{ value: 'auto', label: 'Auto' }, { value: 'step', label: 'Step' }], opts.pace, (value) => set('pace', value), 'Pace')),
@@ -312,6 +385,7 @@ export function tablePage(root) {
     if (gone) return;
     const v = view();
     if (!v.heroToAct) raising = null;
+    judgeNow();
     topLine(v);
     fill(stage, table(v));
     // at the end of a hand the action that ended it stays in words above the result
@@ -320,9 +394,14 @@ export function tablePage(root) {
     const now = v.result ? 'result' : v.heroToAct ? 'act' : 'wait';
     if (now !== 'wait' && panel && panel !== now) guardUntil = Date.now() + GUARD_MS;
     panel = now;
-    fill(controls, v.result ? resultPanel(v) : v.heroToAct ? heroControls(v) : waitingControls(v));
+    // The advisor's line has its place only while the option is on: with it off the page is as it was.
+    frame.classList.toggle('gplay--adv', !!opts.advisor);
+    fill(advice, opts.advisor ? advisorLine(card ? null : decision, { onWhy: () => openSheet('why', 'line') }) : null);
+    fill(controls, card ? mistakeCard(decision, { onWhy: guarded(() => openSheet('why', 'card')), onDone: guarded(carryOn) })
+      : v.result ? resultPanel(v) : v.heroToAct ? heroControls(v) : waitingControls(v));
     layer.hidden = !sheet;
-    fill(layer, sheet ? optionsSheet() : null);
+    fill(layer, sheet === 'why' && decision ? [h('div', { class: 'gsheet__back', onclick: closeSheet }), whyPanel(decision, { onClose: closeSheet })]
+      : sheet ? optionsSheet() : null);
     schedule();
   }
 

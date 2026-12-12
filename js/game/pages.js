@@ -4,10 +4,14 @@ import { h, fill, shuffle } from '../dom.js';
 import { shell, segmented, cardRow, ICON } from '../components.js';
 import { go } from '../nav.js';
 import { loadData, createGame, restoreGame, replay, newView, applyEvent, trueChances } from './session.js';
+import { HERO } from './hand.js';
 import { freshSeed } from './rng.js';
 import { drawTable } from './tableview.js';
 import { tablePage, gameToFile, fileBroken } from './tablepage.js';
 import * as saved from './saved.js';
+import { winningCards } from './winning.js';
+import { currentDecision, decisionsOf, gameCounts, accuracy, goodCounts } from './advisor.js';
+import { advisorLine, whyPanel, mistakeHead, countsLine, countsRest, accuracyText } from './advisorview.js';
 import {
   NAMES, TABLES, tableName, DEFAULT_SETUP, checkSetup, gameOptions, chips, signed, dayWords, ordinal,
   finishWords, finishShort, chipsShort, totals, handLines, chipLine, sayEvent, endWords, winnersOf, together,
@@ -45,6 +49,50 @@ async function deal(setup) {
 
 let deleting = false;
 
+// The advisor's count of a past game: the one saved on its line when it was filed. A game
+// filed before the advisor has none, and is not judged here: that would be paid on every opening.
+const countsOf = (line) => goodCounts(line.adv);
+// A finished game judged from its hands, once a visit: the game-over page comes back after each hand reviewed.
+const judgedGames = new Map();
+
+const TREND_GAMES = 30;
+// One small line chart of the trend: a value for each game, oldest on the left.
+function trendChart({ values, max, base, baseLabel, topLabel, label, say }) {
+  const W = 328, H = 92, left = 4, right = 30, top = 14, bottom = 8;
+  const x = (k) => left + (W - left - right) * (values.length > 1 ? k / (values.length - 1) : 0.5);
+  const y = (v) => top + (H - top - bottom) * (1 - v / max);
+  const points = values.map((v, k) => `${x(k).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const last = values[values.length - 1];
+  const dots = values.map((v, k) => `<circle class="${k === values.length - 1 ? 'gchart__dot' : 'gtrend__dot'}" cx="${x(k).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${k === values.length - 1 ? 4 : 2.5}"><title>${say(v, k)}</title></circle>`).join('');
+  return h('div', { class: 'gtrend__chart', html: `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">
+    <line class="gchart__zero" x1="${left}" x2="${W - right}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}"/>
+    ${base == null ? '' : `<line class="gchart__base" x1="${left}" x2="${W - right}" y1="${y(base).toFixed(1)}" y2="${y(base).toFixed(1)}"/>`}
+    ${topLabel ? `<line class="gchart__top" x1="${left}" x2="${W - right}" y1="${y(max).toFixed(1)}" y2="${y(max).toFixed(1)}"/>` : ''}
+    <polyline class="gchart__line" points="${points}"/>${dots}
+    ${topLabel ? `<text class="gchart__label" x="${left}" y="10">${topLabel}</text>` : ''}
+    ${baseLabel ? `<text class="gchart__label" x="${W - right + 4}" y="${(y(base) + 4).toFixed(1)}">${baseLabel}</text>` : ''}
+    <text class="gchart__label gtrend__last" x="${W - right + 4}" y="${Math.max(10, Math.min(H - 2, y(last) + 4)).toFixed(1)}">${base != null && Math.abs(y(last) - y(base)) < 11 ? '' : say(last, values.length - 1, true)}</text></svg>` });
+}
+
+// How the games went, one after another: the share of moves by the book, and the chips at the end.
+function trend(lines) {
+  const games = lines.map((g) => ({ g, counts: countsOf(g) })).filter((x) => accuracy(x.counts) != null).slice(0, TREND_GAMES).reverse();
+  if (games.length < 2) return null;
+  const share = games.map((x) => Math.round(accuracy(x.counts) * 100));
+  // chips at the end, in starting stacks: games of different sizes share one scale
+  const ended = games.map((x) => (x.g.ended ?? x.g.stack + x.g.chips) / x.g.stack);
+  const times = (v) => `${Number(v.toFixed(1))}x`;
+  const n = games.length;
+  return h('figure', { class: 'gtrend' },
+    h('h3', { class: 'gtrend__title' }, 'By the book'),
+    trendChart({ values: share, max: 100, base: null, topLabel: '100%', label: `Moves by the book in your last ${n} games, oldest first: ${share.map((v) => `${v}%`).join(', ')}`,
+      say: (v, k, short) => (short ? `${v}%` : `Game ${k + 1} of ${n}: ${v}% by the book`) }),
+    h('h3', { class: 'gtrend__title' }, 'Chips at the end'),
+    trendChart({ values: ended, max: Math.max(...ended, 1), base: 1, baseLabel: 'start', topLabel: Math.max(...ended) >= 1.5 ? `${times(Math.max(...ended))} your chips` : '', label: `Your chips at the end of the same ${n} games, in starting stacks, oldest first: ${ended.map(times).join(', ')}`,
+      say: (v, k, short) => (short ? times(v) : `Game ${k + 1} of ${n}: ended with ${times(v)} the starting chips`) }),
+    h('figcaption', { class: 'hint' }, `Your last ${n} games, oldest on the left. Dashed line: the chips you started with.`));
+}
+
 function pastGames(redraw) {
   const lines = saved.games();
   if (!lines.length) return null;
@@ -56,7 +104,8 @@ function pastGames(redraw) {
     const text = [
       h('span', { class: 'menu__text' },
         h('span', { class: 'menu__title' }, [finishShort(g), chipsShort(g)].filter(Boolean).join(' · ')),
-        h('span', { class: 'menu__sub' }, `${dayWords(g.date)} · ${plural(g.hands, 'hand')} · ${tableName(g.preset)}`)),
+        h('span', { class: 'menu__sub' }, `${dayWords(g.date)} · ${plural(g.hands, 'hand')} · ${tableName(g.preset)}`,
+          accuracy(countsOf(g)) != null ? h('span', { class: 'gpast__adv' }, `${accuracyText(countsOf(g))} by the book`) : null)),
       h('span', { class: 'menu__stat gpast__peak' }, g.peak && !g.abandoned ? `most ${chips(g.peak)}` : ''),
     ];
     return g.full
@@ -66,6 +115,7 @@ function pastGames(redraw) {
   return h('section', { class: 'block' },
     h('h2', { class: 'h2' }, 'Past games'),
     h('p', { class: 'hint' }, sum),
+    trend(lines),
     h('nav', { class: 'menu', 'aria-label': 'Past games' }, lines.map(row)),
     deleting
       ? h('div', { class: 'confirm' },
@@ -161,7 +211,16 @@ export function setupPage(root) {
         draft.rise ? null : 'With blinds fixed a game can run to several hundred hands.'),
       h('p', { class: 'hint' }, 'Everyone starts with the same chips. No re-buy: when your chips are gone, you are out.'),
       problem,
-      go_);
+      go_,
+      // With the advisor on: the table its charts are made for, in one tap. The form's own choices stay as they are.
+      saved.options().advisor && !checkSetup(draft) && !(draft.stack === 100 * draft.bb && !draft.rise) ? h('div', { class: 'gform__full' },
+        h('p', { class: 'hint' }, 'The advisor is on. The lessons assume full stacks: 100 big blinds each.'),
+        h('button', { type: 'button', class: 'btn btn--quiet btn--wide', disabled: dealing, onclick: () => {
+          dealing = true;
+          failed = '';
+          draw();
+          deal({ ...draft, stack: 100 * draft.bb, rise: 0 }).catch((err) => { dealing = false; failed = (err && err.message) || 'The game could not be started.'; draw(); });
+        } }, `Deal full stacks: ${chips(100 * draft.bb)} each, blinds fixed`)) : null);
     check();
     return node;
   }
@@ -212,6 +271,32 @@ export function overPage(root, params) {
     return;
   }
   const lines = handLines(game.records);
+  // The advisor's count and the mistakes, worked out from the hands as they were played.
+  let judged = judgedGames.get(id) || { counts: goodCounts(game.adv) || [0, 0, 0, 0, 0], mistakes: [] };
+  if (!judgedGames.has(id)) {
+    try { judged = gameCounts(game.records); judgedGames.set(id, judged); } catch { /* the page goes without the list */ }
+  }
+  const advisor = () => {
+    const head = countsLine(judged.counts);
+    const none = judged.counts[2] + judged.counts[3] + judged.counts[4];
+    if (!head && !none) return null;
+    const row = (d) => {
+      const dealt = lines.find((l) => l.n === d.n);
+      return h('a', { class: 'gmiss', href: `#game-hand/${id}.${d.n}.${d.k}` },
+        h('span', { class: 'ghand__n' }, `Hand ${d.n}`),
+        dealt ? smallCards(dealt.cards) : h('span', null, d.hand),
+        h('span', { class: 'gmiss__what' }, mistakeHead(d)),
+        h('span', { class: 'menu__go', html: ICON.go }));
+    };
+    return h('section', { class: 'block gadvsum' },
+      h('h2', { class: 'h2' }, 'Advisor'),
+      h('p', { class: 'gadvsum__line' }, head ? `${head} (${accuracyText(judged.counts)}).` : 'No move the lessons have a firm rule for.'),
+      h('p', { class: 'hint' }, countsRest(judged.counts)),
+      judged.mistakes.length
+        ? [h('h3', { class: 'gadvsum__sub' }, judged.mistakes.length === 1 ? 'The mistake' : `The ${judged.mistakes.length} mistakes`),
+          h('nav', { class: 'ghands', 'aria-label': 'Mistakes' }, judged.mistakes.map(row))]
+        : head ? h('p', { class: 'note' }, 'No mistakes before the flop.') : null);
+  };
   // The same settings again, unless a game is already waiting: then that one is shown.
   const again = () => {
     if (saved.current()) return go('game');
@@ -251,6 +336,7 @@ export function overPage(root, params) {
           h('span', { class: 'gwho__name' }, o.name),
           h('span', { class: 'gwho__place' }, o.place ? (o.place === 1 ? 'Won' : `Finished ${ordinal(o.place)}`) : 'Still in'),
           h('span', { class: 'gwho__what' }, `${o.description.charAt(0).toUpperCase()}${o.description.slice(1)}.`))))),
+      lines.length ? advisor() : null,
       lines.length ? hands() : null,
       h('div', { class: 'actions gover__actions' },
         h('button', { type: 'button', class: 'btn btn--primary', onclick: again }, 'Play again'),
@@ -285,7 +371,8 @@ let faceUp = true;
 let reviewed = null;
 
 export function handPage(root, params) {
-  const [id, n] = String(params.filter || '').split('.');
+  // #game-hand/<game>.<hand>, or <game>.<hand>.<k> to open at the hero's k-th move before the flop
+  const [id, n, moveAt] = String(params.filter || '').split('.');
   const game = saved.fullGame(id);
   const record = game && game.records.find((r) => r.hand === Number(n));
   const missing = (words) => {
@@ -310,8 +397,18 @@ export function handPage(root, params) {
   const ends = beatsOf(open);
   let step = 0;
   const chances = {};
+  if (moveAt != null) {
+    // open on the moment that move has just been made
+    try {
+      const d = decisionsOf(open)[Number(moveAt)];
+      if (d) step = Math.max(0, ends.findIndex((end) => end > d.at));
+    } catch { /* from the deal */ }
+  }
+  let why = null; // the decision whose why is open
 
   const stage = h('div', { class: 'gplay__stage' });
+  const advice = h('div', { class: 'gplay__adv' });
+  const layer = h('div', { class: 'gsheet', hidden: true });
   const said = h('p', { class: 'gplay__line', 'aria-live': 'polite' });
   const controls = h('div', { class: 'gplay__controls' });
   const title = h('div', { class: 'gplay__title' }, h('b', null, `Hand ${record.hand} · ${chips(record.sb)}/${chips(record.bb)}`), h('span', null, 'Review'));
@@ -322,7 +419,38 @@ export function handPage(root, params) {
       h('label', { class: 'gplay__faces' },
         h('input', { type: 'checkbox', checked: faceUp, onchange: (e) => { faceUp = e.target.checked; draw(); } }), 'Cards up')),
     stage,
-    h('div', { class: 'gplay__foot' }, said, controls)));
+    // the advisor's line has no row of its own here: it stands in the foot's free space, so the table keeps its height
+    h('div', { class: 'gplay__foot' }, advice, said, controls),
+    layer));
+
+  // The why is a sheet, as at the table: it takes a step of history, so the phone's back button closes it.
+  function openWhy(d) {
+    if (why) return;
+    why = d;
+    try { history.pushState({ sheet: true }, ''); } catch { /* it still opens and closes by its buttons */ }
+    drawWhy();
+    const panel = layer.querySelector('.gsheet__panel');
+    if (panel) panel.focus();
+  }
+  function closeWhy() {
+    if (!why) return;
+    if (history.state && history.state.sheet) history.back(); // comes round to whyGone
+    else whyGone();
+  }
+  function whyGone() {
+    if (!why) return;
+    why = null;
+    drawWhy();
+    const back = advice.querySelector('.gadv__line--open');
+    if (back) back.focus();
+  }
+  function drawWhy() {
+    layer.hidden = !why;
+    fill(layer, why ? [h('div', { class: 'gsheet__back', onclick: closeWhy }), whyPanel(why, { onClose: closeWhy })] : null);
+  }
+  const onKey = (e) => { if (e.key === 'Escape' && why) closeWhy(); };
+  window.addEventListener('popstate', whyGone);
+  document.addEventListener('keydown', onKey);
 
   // Each remaining player's true chance, once per street and set of players.
   function chanceNow(view) {
@@ -355,7 +483,14 @@ export function handPage(root, params) {
       chance = chanceNow(full);
       for (const p of full.players) if (!p.hero && p.cards) cards[p.id] = p.cards;
     }
-    fill(stage, drawTable(view, { names, players: game.players, cards, chance, chanceNote: 'chance to win', toAct: upcoming && upcoming.type === 'action' ? upcoming.id : null, won }));
+    fill(stage, drawTable(view, { names, players: game.players, cards, chance, chanceNote: 'chance to win', toAct: upcoming && upcoming.type === 'action' ? upcoming.id : null, won, mark: view.result ? winningCards(view) : [] }));
+    // The advisor on the hero's latest move before the flop, worked out again from the hand as it was played.
+    let decision = null;
+    try { decision = currentDecision(shown); } catch { decision = null; }
+    // As at the table: gone once the hero is asked to act after the flop. And the result needs the room.
+    if (view.result || (upcoming && upcoming.type === 'action' && upcoming.id === HERO && upcoming.street > 0)) decision = null;
+    advice.hidden = !decision;
+    fill(advice, decision ? advisorLine(decision, { onWhy: () => openWhy(decision) }) : null);
     const me = view.players.find((p) => p.hero);
     const result = view.result ? endWords(view.result, names, game.players, !!(me && me.folded)) : null;
     said.textContent = result ? '' : lastSaid || '';
@@ -370,6 +505,8 @@ export function handPage(root, params) {
       h('div', { class: 'actions gplay__hops' }, link('Previous hand', at - 1), link('Next hand', at + 1)));
   }
   draw();
+  return () => {
+    window.removeEventListener('popstate', whyGone);
+    document.removeEventListener('keydown', onKey);
+  };
 }
-
-

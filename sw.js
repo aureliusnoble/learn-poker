@@ -1,6 +1,6 @@
 // Offline support. The network is tried first, so a new version shows up as
 // soon as it is published; the cache answers only when the network cannot.
-const CACHE = 'learn-poker-v27';
+const CACHE = 'learn-poker-v28';
 
 // Fetched at install so the app works offline from the first visit.
 // test/ranges.test.mjs fails if a file under js/, css/ or fonts/ is missing here.
@@ -90,6 +90,8 @@ const SHELL = [
   'js/threebet/model.js',
   'js/threebet/pages.js',
   // Play a game: the pages, the game, the opponents and their tables (1.8 MB), and the two libraries.
+  'js/game/advisor.js',
+  'js/game/advisorview.js',
   'js/game/cards.js',
   'js/game/equity.js',
   'js/game/hand.js',
@@ -114,6 +116,7 @@ const SHELL = [
   'js/game/session.js',
   'js/game/tablepage.js',
   'js/game/tableview.js',
+  'js/game/winning.js',
   'js/game/vendor/holdem-core/LICENSE',
   'js/game/vendor/holdem-core/index.js',
   'js/game/vendor/README.md',

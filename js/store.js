@@ -254,9 +254,11 @@ export const isDue = (item, day = dayKey()) => !!item && ladder(item).due <= day
  * out of checking a painted chart rather than from a question. `fresh: false`
  * is for an answer given outside today's practice and the chapter drills (the
  * simulator): an item met for the first time there does not use up the day's
- * allowance of new items.
+ * allowance of new items. `dueToday: true` is for a miss made outside
+ * practice (a full game): it is due at once, not tomorrow, so today's
+ * practice asks it.
  */
-export function record(topic, bucket, key, ok, { countsToday = true, fresh = true } = {}) {
+export function record(topic, bucket, key, ok, { countsToday = true, fresh = true, dueToday = false } = {}) {
   const map = state[topic][bucket];
   const now = dayKey();
   const met = !!map[key];
@@ -271,14 +273,15 @@ export function record(topic, bucket, key, ok, { countsToday = true, fresh = tru
       it.g = Math.min((it.g || 0) + 1, INTERVALS.length);
       it.r = now;
       it.d = addDays(now, INTERVALS[it.g - 1]);
-    } else if (!it.d) {
+    } else if (!it.d || it.d <= now) {
+      // (due today or earlier here is a miss filed with `dueToday`, now answered right)
       it.g = it.g || 0;
       it.d = addDays(now, 1);
     }
   } else {
     it.m = now;
     it.g = 0;
-    it.d = addDays(now, 1);
+    it.d = dueToday ? now : addDays(now, 1);
   }
   it.b = Math.min(it.g, MAX_BOX);
   it.t = clock().getTime();

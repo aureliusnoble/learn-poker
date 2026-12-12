@@ -110,7 +110,7 @@ export function asideOf(hand) {
  * phone: the clause about a detail that did not matter joins the reason, and a
  * chapter's own side note is shown only when there is room for it.
  */
-function tell({ spot, result, said }) {
+export function tell({ spot, result, said }) {
   const source = sourceOf(spot);
   const side = (room) => (said.note && said.note.length <= room ? said.note : null);
   // A wrong size is its own mistake: the size rule explains it, in its first sentence.

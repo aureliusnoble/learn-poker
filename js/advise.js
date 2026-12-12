@@ -36,7 +36,7 @@ import { explain as explainOpen, POS, OPEN_SIZE_BB } from './ranges.js';
 import { POSITIONS as OPEN_RANGES } from './data/preflop-ranges.js';
 import { SPOTS as TB_SPOTS } from './data/threebet.js';
 import { CALL_SPOTS, SET_SPOTS, CRITERIA, SET_CRITERIA } from './data/coldcall.js';
-import { SPOTS as LIMP_SPOTS } from './data/limpers.js';
+import { SPOTS as LIMP_SPOTS, SHORT_STACK } from './data/limpers.js';
 import { SPOTS as SQUEEZE_SPOTS } from './data/squeeze.js';
 import { SPOTS as BLIND_SPOTS, STEAL_SEATS } from './data/blinds.js';
 import { makeChart } from './charts.js';
@@ -184,7 +184,8 @@ function limped(spot, info) {
   const reads = spot.reads || {};
   const hand = spot.hero.hand;
   // Lesson 3 is about who limped, the stacks and who is still to act. Lesson 2 is the hands that limp behind.
-  const read = info.limpers.some((s) => limperKind(spot, s)) || !!spot.stacks || !!spot.hero.stack
+  // Stacks are a read only when they change the play: a limper with a short stack.
+  const read = info.limpers.some((s) => limperKind(spot, s)) || info.limpers.some((s) => info.stackOf(s) <= SHORT_STACK.max)
     || info.order.some((s) => behindThreat(reads[s]));
   const cat = LIMP_CHART.categoryOf(hand);
   const spec = cat === 'merged' || cat === 'weaker';
@@ -271,7 +272,10 @@ function written({ spot, deck }) {
 
 function facing(spot, info) {
   const match = adviseFacing(spot, info);
-  return match && WRITTEN.has(match.id) ? written(WRITTEN.get(match.id)) : null;
+  if (!match || !WRITTEN.has(match.id)) return null;
+  const found = written(WRITTEN.get(match.id));
+  // The play is the worked hand's; the size is worked from the 3-bet at this table, which may not be the worked hand's.
+  return found.size && found.size.when === '4bet' ? { ...found, size: fourBetSize(spot) } : found;
 }
 
 /** What the book says to do at this table, or null where it does not say. See the top of this file. */

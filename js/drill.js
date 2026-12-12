@@ -264,6 +264,32 @@ export function verdict(ok, text) {
     h('span', null, text));
 }
 
+/** The lesson that teaches this, as a link. Leaving by it keeps the round. */
+export function sourceLink({ label, route, params = null }) {
+  return h('a', {
+    class: 'feedback__source',
+    href: `#${route}`,
+    onclick: params ? (e) => { e.preventDefault(); go(route, params); } : null,
+  }, h('span', { class: 'feedback__sourcelabel' }, label), h('span', { class: 'feedback__sourcego', html: ICON.go }));
+}
+
+/**
+ * The words of an answer's feedback: the verdict, the reason (one line, or the
+ * mistake and then the rule), a side note, what was chosen, and on the last
+ * line where it is taught and the button for the chart (`toggle`, a node).
+ * Every drill's feedback is this (drillFrame's feedback below), and so is the
+ * advisor's in a full game (js/game/advisorview.js).
+ */
+export function feedbackBody({ ok, verdict: head, why = null, note = null, chose = null, source = null, toggle = null }) {
+  return h('div', { class: 'feedback feedback--open', 'aria-live': 'polite' },
+    verdict(ok, head),
+    [].concat(why || []).filter(Boolean).map((line, i) => h('p', { class: i ? 'feedback__rule feedback__rule--also' : 'feedback__rule' }, line)),
+    note ? h('p', { class: 'feedback__note' }, note) : null,
+    !ok && chose ? h('p', { class: 'feedback__you' }, chose) : null,
+    // Where this is taught, and the chart: the last line, always in the same place.
+    source || toggle ? h('div', { class: 'feedback__last' }, source ? sourceLink(source) : null, toggle) : null);
+}
+
 /** A row that leads somewhere: { route, params?, title, text }. */
 export function nextRow({ route, params = null, title, text }, main = false) {
   return h('a', {
@@ -615,13 +641,7 @@ export function drillFrame(root, { back = 'home', unsaved = () => null, quit = (
       : null;
     const panel = more ? h('div', { class: 'round__more' }, more.node) : null;
     const toggle = more ? h('button', { type: 'button', class: 'disclose', 'aria-expanded': 'false' }, more.label || 'Show chart') : null;
-    const body = h('div', { class: 'feedback feedback--open', 'aria-live': 'polite' },
-      verdict(ok, head),
-      [].concat(why || []).filter(Boolean).map((line, i) => h('p', { class: i ? 'feedback__rule feedback__rule--also' : 'feedback__rule' }, line)),
-      note ? h('p', { class: 'feedback__note' }, note) : null,
-      !ok && chose ? h('p', { class: 'feedback__you' }, chose) : null,
-      // Where this is taught, and the chart: the last line, always in the same place.
-      source || toggle ? h('div', { class: 'feedback__last' }, source ? sourceLink(source) : null, toggle) : null);
+    const body = feedbackBody({ ok, verdict: head, why, note, chose, source, toggle });
     draw({
       ...zones,
       body,
@@ -719,15 +739,6 @@ export function drillFrame(root, { back = 'home', unsaved = () => null, quit = (
     view.el.addEventListener('click', onTable);
     if (empty) wait(view.el.classList.contains('ptable--dealt') ? WATCH_MS.turn : 0);
     return { tap };
-  }
-
-  /** The lesson that teaches this, as a link. Leaving by it keeps the round. */
-  function sourceLink({ label, route, params = null }) {
-    return h('a', {
-      class: 'feedback__source',
-      href: `#${route}`,
-      onclick: params ? (e) => { e.preventDefault(); go(route, params); } : null,
-    }, h('span', { class: 'feedback__sourcelabel' }, label), h('span', { class: 'feedback__sourcego', html: ICON.go }));
   }
 
   const api = { main, top, stage, mid, foot, draw, ask, feedback, watch, sheet, close: leave };

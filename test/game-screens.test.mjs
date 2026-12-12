@@ -216,12 +216,12 @@ const inProgress = (more = {}) => ({ id: 'a', setup: DEFAULT_SETUP, names: {}, h
 test('the options and the last set-up are remembered, apart from the app\'s own progress', () => {
   const fake = fakeStorage();
   saved.useStorage(fake);
-  assert.deepEqual(saved.options(), { chance: false, cards: false, pace: 'auto' });
+  assert.deepEqual(saved.options(), { chance: false, cards: false, pace: 'auto', advisor: false });
   assert.equal(saved.lastSetup(), null);
   saved.setOption('chance', true);
   saved.setOption('pace', 'step');
   saved.saveSetup({ ...DEFAULT_SETUP, players: 4 });
-  assert.deepEqual(saved.options(), { chance: true, cards: false, pace: 'step' });
+  assert.deepEqual(saved.options(), { chance: true, cards: false, pace: 'step', advisor: false });
   assert.equal(saved.lastSetup().players, 4);
   assert.deepEqual([...fake.kept.keys()], ['learn-poker:games:v1']);
   for (const key of fake.kept.keys()) assert.match(key, /^learn-poker:games?:/, 'its own keys');
@@ -329,7 +329,7 @@ test('what is read back is checked: a wrong shape is no game, and never an error
     assert.equal(saved.current(), null);
   }
   put('learn-poker:games:v1', { options: { pace: 'warp', chance: 'yes', cards: true }, setup: { players: 'six' }, games: [line(1), null, 'x', { id: 7 }, line(2, { hands: 'lots' })] });
-  assert.deepEqual(saved.options(), { chance: false, cards: true, pace: 'auto' });
+  assert.deepEqual(saved.options(), { chance: false, cards: true, pace: 'auto', advisor: false });
   assert.equal(saved.lastSetup(), null);
   assert.deepEqual(saved.games().map((g) => g.id), ['g1']);
   for (const bad of [[], { ...line(1), ...rest(), records: 'none' }, { ...line(1), ...rest(), records: [null] }, { ...line(1), ...rest(), opponents: [{}] }, { ...rest() }]) {

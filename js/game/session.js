@@ -12,6 +12,7 @@
 //   game.view() / game.view({ reveal: true })  the table as the hero sees it / with everything shown
 //   game.heroEquity() / game.trueEquity()      the hero's win chance: against random hands / against the real ones
 //   game.save() -> restoreGame(saved)          plain data for storage, and back, mid-hand included
+//   game.events()                              the events of the hand on the table so far, a reload included
 //   game.history, game.summary()               every hand played, and the game in short
 //   replay(record)                             a recorded hand's events again
 //
@@ -140,6 +141,7 @@ class Game {
     this.seen = null; // the hand being shown: the last one the hero was dealt into
     this.unseen = 0; // hands the opponents have played among themselves after the hero went out
     this.equityCache = {};
+    this.log = []; // the events taken since the last deal: the hand on the table, as far as it has been shown
   }
 
   // A new game: who sits where, and the opponents drawn from the preset.
@@ -393,6 +395,8 @@ class Game {
     const event = this.queue.shift();
     this.cursor++;
     apply(this.shown, event);
+    if (event.type === 'deal') this.log = [];
+    if (event.type !== 'gameEnd') this.log.push(event);
     if (event.type === 'needHero') this.waiting = event;
     return event;
   }
@@ -424,6 +428,12 @@ class Game {
     const hand = this.hand;
     return hand && !hand.over && !this.ended ? hand.ids[hand.actor] : null;
   }
+
+  /**
+   * The events of the hand on the table, from its deal, as far as they have
+   * been taken: what a page that came back after a reload missed. A copy.
+   */
+  events() { return copy(this.log); }
 
   /** The hero's legal actions (see Hand.legal in hand.js), or null when it is not the hero's turn. */
   legal() { return this.waiting ? copy(this.waiting.legal) : null; }

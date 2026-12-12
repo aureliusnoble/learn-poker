@@ -35,8 +35,19 @@ Across chapters:
   whether the last 25 answers beat the 25 before.
 - **Size the raise** and **Quick facts**: short recall drills.
 - **Play a full game** (`js/game/`): a whole sit-and-go against computer players,
-  from the first deal until one player has all the chips. It is apart from
-  the lessons: no advice, no scoring. `session.js` runs the game (rules from
+  from the first deal until one player has all the chips. By default it is
+  apart from the lessons: no advice, no scoring. With the **Advisor** option
+  on, each move you make before the flop is judged against the lessons:
+  correct, a mistake, either play is fine, a guide only (the lessons need a
+  read, or the table is not the one the charts assume), or no rule yet.
+  `advisor.js` turns the table into a spot and asks the one answer function
+  (`js/advise.js`); it holds no strategy of its own. `advisorview.js` is its
+  words, the why sheet and what it writes to practice: a firm verdict in a
+  finished lesson is recorded under the same item a drill would use, a
+  mistake is due in today's practice, and guides are never recorded or
+  counted. `winning.js` finds the cards to ring at a showdown. Each game's
+  line keeps five counts as `adv` (by the book, mistakes, either, no rule,
+  guides). `session.js` runs the game (rules from
   the vendored poker engine in `js/game/vendor/`, opponents from
   `js/game/opp/`, which is generated: do not edit it by hand), `pages.js` and
   `tablepage.js` are the screens (`#game`, `#game-table`, `#game-over/<id>`,

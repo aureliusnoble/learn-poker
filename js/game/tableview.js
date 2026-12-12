@@ -43,8 +43,9 @@ export function seating(view, seats, gone = false) {
  *   toAct    the id of the seat to mark as acting
  *   won      { id: chips } who took the pot, at the end of a hand
  *   acted    the id of the seat whose action was just shown: its chip pops in
+ *   mark     the cards that make the winning hand (winning.js): they are ringed and every other card is dimmed
  */
-export function drawTable(view, { names = {}, players = 6, cards = {}, chance = {}, chanceNote = '', toAct = null, won = {}, acted = null } = {}) {
+export function drawTable(view, { names = {}, players = 6, cards = {}, chance = {}, chanceNote = '', toAct = null, won = {}, acted = null, mark = [] } = {}) {
   const places = PLACES[Math.max(1, Math.min(5, players - 1))];
   const hero = view.players.find((p) => p.hero);
   // With players gone the ones left keep their own places.
@@ -52,7 +53,11 @@ export function drawTable(view, { names = {}, players = 6, cards = {}, chance = 
   const placeOf = (p) => places[everyone.indexOf(p)] || 'top';
   const others = seating(view, players);
 
-  const el = h('div', { class: `ptable gtable gtable--${players}` }, h('div', { class: 'ptable__felt', 'aria-hidden': 'true' }));
+  const ring = mark.length ? mark : null;
+  // With side pots the ring is the main pot's hand. Whoever took only a side pot won too: their cards are not dimmed.
+  const mainPot = ring && view.result ? (view.result.pots || []).find((p) => p.winners.length) : null;
+  const sideOnly = (id) => !!(mainPot && won[id] && !mainPot.winners.some((w) => w.id === id));
+  const el = h('div', { class: `ptable gtable gtable--${players}${ring ? ' is-marked' : ''}` }, h('div', { class: 'ptable__felt', 'aria-hidden': 'true' }));
   if (view.pot > 0) {
     // With someone all-in for less, the pot is two: what all can win, and the rest. Once the hero is all-in, what the hero can win.
     const parts = potParts(view);
@@ -62,7 +67,9 @@ export function drawTable(view, { names = {}, players = 6, cards = {}, chance = 
     else if (parts.main !== null && parts.side > 0) el.append(h('p', { class: 'tpot tpot--parts' }, row('Main pot', parts.main), row('Side pot', parts.side)));
     else el.append(h('p', { class: 'tpot' }, h('span', null, 'Pot'), h('b', null, chips(view.pot))));
   }
-  if (view.board.length) el.append(cardRow(view.board, { cls: 'tboard', label: `The board: ${cardWords(view.board)}` }));
+  // The ringed cards are said as well as shown.
+  const played = (list) => (ring && list.some((c) => ring.includes(c)) ? `. In the winning hand: ${cardWords(list.filter((c) => ring.includes(c)))}` : '');
+  if (view.board.length) el.append(cardRow(view.board, { cls: 'tboard', label: `The board: ${cardWords(view.board)}${played(view.board)}`, mark: ring }));
 
   const tags = (p) => {
     if (!p.inHand) return null;
@@ -87,7 +94,7 @@ export function drawTable(view, { names = {}, players = 6, cards = {}, chance = 
     const up = faceUp(p);
     const shown = up && (p.hero || !p.folded || !!cards[p.id]);
     const hand = shown
-      ? cardRow(p.hero ? highFirst(up) : up, { cls: 'cards', label: `${p.hero ? 'You hold' : `${names[p.id] || p.id} holds`} ${cardWords(up)}` })
+      ? cardRow(p.hero ? highFirst(up) : up, { cls: sideOnly(p.id) ? 'cards cards--side' : 'cards', label: `${p.hero ? 'You hold' : `${names[p.id] || p.id} holds`} ${cardWords(up)}${played(up)}`, mark: ring })
       : p.mucked ? h('span', { class: 'gseat__mucked' }, 'Mucked')
         : p.inHand && !p.folded ? backs() : h('span', { class: 'gseat__nocards', 'aria-hidden': 'true' });
     const pct = p.hero && chance[p.id]

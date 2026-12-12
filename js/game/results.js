@@ -282,3 +282,21 @@ export function usualRaise(view, size) {
   const limpers = view.players.filter((p) => p.did === 'call' && p.bet === view.bb).length;
   return fit((3 + limpers) * view.bb);
 }
+
+/**
+ * The raise row's − and +: the next amount down (`dir` -1) or up (+1) from
+ * `amount`, in steps of half a big blind, so that every size the lessons
+ * teach (8.5bb, 10.5bb, 13.5bb ...) can be made. The steps stand on the half
+ * big blinds counted from nothing, whatever the amount it starts from. Where
+ * half a big blind is not a whole chip (an odd big blind) it is rounded up to
+ * one, and the advisor judges a size against the same rounding. Inside the
+ * legal bounds.
+ */
+export function stepRaise(amount, dir, { bb, min, max }) {
+  const half = bb / 2;
+  const at = amount / half;
+  let k = dir > 0 ? Math.floor(at + 1e-9) + 1 : Math.ceil(at - 1e-9) - 1;
+  // a rounded half that did not move: go one further
+  if (Math.round(k * half) === amount) k += dir;
+  return Math.max(min, Math.min(max, Math.round(k * half)));
+}

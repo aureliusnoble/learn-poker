@@ -4,13 +4,17 @@
 // the home page can ask whether a game is waiting without paying for it.
 //
 //   learn-poker:games:v1        { options, setup, games: [line, ...] }   newest game first
-//   learn-poker:game:current    the game in progress: { id, started, setup, names, hand, chips, save }
+//   learn-poker:game:current    the game in progress: { id, started, setup, names, hand, chips, save, adv }
+//                               (here `adv` is the mistake card on screen: { hand, k })
 //   learn-poker:game:<id>       a finished game in full: the line, the reveal and every hand
 //
 // A line is what the list of past games shows:
-//   { id, date, players, preset, stack, hands, place, abandoned, chips, full }
+//   { id, date, players, preset, stack, hands, place, abandoned, chips, full, adv }
 // `chips` is the result (what the hero ended with, less the starting stack),
-// `full` whether the game can still be opened. The last KEEP_FULL games are
+// `full` whether the game can still be opened, `adv` the advisor's count of
+// the hero's moves before the flop: [by the book, mistakes, either, no rule, guides].
+// A line kept before the advisor has no `adv`; one that is not five whole
+// numbers is dropped from the line, and the line stays. The last KEEP_FULL games are
 // kept in full; older ones keep only their line. When the browser has no room
 // left, the oldest full game is dropped and the write is tried again. The
 // full games together are also held under KEEP_BYTES, so that the history of
@@ -30,7 +34,7 @@ export const KEEP_LINES = 200;
 /** Room the games kept in full may take together, in characters as stored (about 1.5 MB). */
 export const KEEP_BYTES = 1500000;
 
-const DEFAULT_OPTIONS = { chance: false, cards: false, pace: 'auto' };
+const DEFAULT_OPTIONS = { chance: false, cards: false, pace: 'auto', advisor: false };
 
 // A browser that blocks storage still plays: everything is then kept for the visit only.
 function memoryStore() {
@@ -69,6 +73,13 @@ const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
 const isCount = (x) => Number.isFinite(x) && x >= 0;
 const goodSetup = (s) => isObject(s) && [4, 5, 6].includes(s.players) && typeof s.preset === 'string'
   && isCount(s.stack) && s.stack > 0 && isCount(s.sb) && s.sb > 0 && isCount(s.bb) && s.bb > 0 && isCount(s.rise);
+const goodAdv = (a) => Array.isArray(a) && a.length === 5 && a.every((x) => Number.isInteger(x) && x >= 0 && x <= 100000);
+// A line as it is read back: the advisor's count is kept only when it is sound.
+function cleanLine(g) {
+  if (!('adv' in g) || goodAdv(g.adv)) return g;
+  const { adv, ...rest } = g;
+  return rest;
+}
 const goodLine = (g) => isObject(g) && typeof g.id === 'string' && isCount(g.date) && isCount(g.players) && typeof g.preset === 'string'
   && isCount(g.stack) && isCount(g.hands) && (g.place === null || isCount(g.place)) && Number.isFinite(g.chips);
 
@@ -80,11 +91,12 @@ function list() {
     if (typeof kept.options.chance === 'boolean') options.chance = kept.options.chance;
     if (typeof kept.options.cards === 'boolean') options.cards = kept.options.cards;
     if (kept.options.pace === 'auto' || kept.options.pace === 'step') options.pace = kept.options.pace;
+    if (typeof kept.options.advisor === 'boolean') options.advisor = kept.options.advisor;
   }
   return {
     options,
     setup: ok && goodSetup(kept.setup) ? kept.setup : null,
-    games: ok && Array.isArray(kept.games) ? kept.games.filter(goodLine) : [],
+    games: ok && Array.isArray(kept.games) ? kept.games.filter(goodLine).map(cleanLine) : [],
   };
 }
 
@@ -123,7 +135,7 @@ function write(key, value, all, keep = null) {
 
 // ---- Options and the last set-up
 
-/** { chance, cards, pace }: show my chance to win, show their cards, 'auto' or 'step'. */
+/** { chance, cards, pace, advisor }: show my chance to win, show their cards, 'auto' or 'step', the advisor on or off. */
 export const options = () => list().options;
 export function setOption(name, value) {
   const all = list();
@@ -166,7 +178,7 @@ export function fullGame(id) {
   const game = read(fullKey(id));
   const ok = goodLine(game) && isObject(game.names) && Array.isArray(game.opponents) && game.opponents.every((o) => isObject(o) && typeof o.description === 'string')
     && Array.isArray(game.records) && game.records.every((r) => isObject(r) && isCount(r.hand) && Array.isArray(r.players) && Array.isArray(r.holes) && Array.isArray(r.net));
-  return ok ? game : null;
+  return ok ? cleanLine(game) : null;
 }
 
 /**
