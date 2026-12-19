@@ -17,7 +17,7 @@ const drillOf = (bucket) => chapterOf('flop').drills.find((d) => d.log === logFo
 
 /** The base and the lists to look up, then the book's tables and words, each behind a tap. */
 export function learnFlop(root) {
-  const main = shell(root, { title: 'Cheat sheet', back: BACK });
+  const main = shell(root, { title: 'Cheat sheet', back: BACK, chip: true });
   fill(main, cheatSheet([...CHEAT.base, ...CHEAT.lookup]),
     CHEAT.folded.map((f) => h('details', { class: 'more more--row' }, h('summary', null, f.title), cheatSheet(f.blocks))));
 }

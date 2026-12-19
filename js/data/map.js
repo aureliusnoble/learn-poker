@@ -88,6 +88,58 @@ export const MAP_READY = 'You know enough to sit at a table. The rest sharpens i
 /** Which table the charts show, and how they carry to any other: on the map and on the opening cheat sheet. */
 export const ANY_TABLE = 'The charts are drawn for six players. At any table, count your seat from the button.';
 
+/** The same line for the players at your table (js/players.js): which seats are left. */
+export const TABLE_LINES = {
+  6: ANY_TABLE,
+  5: 'The charts are drawn for six players. Count your seat from the button: at five, the first to act is middle position.',
+  4: 'The charts are drawn for six players. Count your seat from the button: at four, the first to act is the cutoff.',
+  3: 'The charts are drawn for six players. At three, only the button and the blinds are left: use their charts, as if everyone before the button had folded.',
+  2: 'The book gives no charts for two players. Heads-up the button posts the small blind: it acts first before the flop and last after it.',
+};
+export const tableLine = (n) => TABLE_LINES[n] || ANY_TABLE;
+
+// Heads-up the book has no pre-flop charts: what each pre-flop chapter says instead.
+const NEAREST = 'Heads-up the book gives no chart. The nearest are drawn at six players for the button against the big blind, with the small blind folded.';
+
+/**
+ * A pre-flop chapter's line at a smaller table, under its own line on its
+ * page. Where a count has none, the table line above says it.
+ */
+export const CHAPTER_AT = {
+  open: {
+    3: 'At three players you open from the button (2-2-2-7) or the small blind (the cutoff\'s chart, 2-2-9-9).',
+    2: 'Heads-up the book gives no chart. You have the button and post the small blind: you act first now and last after the flop. The nearest chart is the button\'s, 2-2-2-7. The small blind\'s chart is for a player who acts first after the flop.',
+  },
+  threebet: { 2: NEAREST },
+  coldcall: {
+    3: 'Only a blind can call a raise at three players. Chapter 7 has those calls.',
+    2: 'Heads-up nobody else can call a raise.',
+  },
+  limp: {
+    3: 'At three players only the button acts before the blinds: you face its limp from a blind.',
+    2: 'Heads-up a limp is the button completing the small blind. The book has no rule for it.',
+  },
+  squeeze: {
+    3: 'At three players the only squeeze is from the big blind: the button raises and the small blind calls.',
+    2: 'Heads-up there can be no raise and a caller.',
+  },
+  blinds: { 2: NEAREST },
+};
+
+/** On Your path, a chapter with nothing at your table says why instead of how far you are. */
+export const OFF_LINE = {
+  3: { coldcall: 'Only a blind can call a raise at three players. Chapter 7 has those calls.' },
+};
+
+/** The base stage's words where fewer than four of its chapters are on your path. */
+export const BASE_AT = {
+  3: { hint: 'Learn these three first. They cover most hands you will play.', done: 'When these three are done, you know enough to sit at a table.' },
+  2: { hint: 'Learn the table, then the maths and the play after the flop.', done: null },
+};
+
+/** The blinds at three players: the one spot the book gives no chart for. */
+export const SB_RAISE_GAP = 'At three players the small blind can raise into your big blind. The book gives no chart for the big blind against a small-blind raise.';
+
 /** The chapters whose path drills make up the two bases. */
 export const BASE_CHAPTERS = ['table', 'open', 'threebet', 'coldcall'];
 

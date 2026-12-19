@@ -9,6 +9,7 @@ import { threeBetSize } from '../sizing.js';
 import { bb } from '../table.js';
 
 import { TOPIC, CHARTS, STUDY_CHARTS, FILTERS, nextSqueezeSpot, dressed, handStat, describePlay } from './model.js';
+import { dealAt, deckAt, rowsAt, labelAt } from '../players.js';
 
 const DRILL = 'Squeeze, over-call or fold';
 const SPOTS_DRILL = 'Read the table';
@@ -16,14 +17,23 @@ const SPOTS_DRILL = 'Read the table';
 const study = { id: STUDY_CHARTS[0].id };
 
 export function learnSqueeze(root) {
-  const main = shell(root, { title: 'Cheat sheet', back: 'ch-squeeze' });
-  const draw = () => fill(main,
-    cheatSheet([CHEAT[0]]),
-    cheatSheet([CHEAT[1]]),
-    h('h2', { class: 'h2' }, 'On the chart'),
-    chartStudy(STUDY_CHARTS, study, draw),
-    cheatSheet(CHEAT.slice(2), TRICKS),
-    h('a', { class: 'btn btn--primary', href: '#sq-drill' }, `Practise: ${DRILL.toLowerCase()}`));
+  const main = shell(root, { title: 'Cheat sheet', back: 'ch-squeeze', chip: true });
+  // At your table, only the raisers who sit there (js/players.js).
+  const draw = () => {
+    const n = dealAt('squeeze').n;
+    const which = n >= 6 ? CHEAT[1] : {
+      ...CHEAT[1],
+      rows: rowsAt(CHEAT[1].rows, n).map(([k, v]) => [k, k === 'Optional squeezes' ? v.split(' · ').map((part) => labelAt(part, n)).filter(Boolean).join(' · ') : v]),
+    };
+    const charts = n >= 6 ? STUDY_CHARTS : STUDY_CHARTS.map((c) => ({ ...c, name: labelAt(c.name, n), title: labelAt(c.title, n) })).filter((c) => c.name !== null);
+    fill(main,
+      cheatSheet([CHEAT[0]]),
+      cheatSheet([which]),
+      h('h2', { class: 'h2' }, 'On the chart'),
+      chartStudy(charts, study, draw),
+      cheatSheet(CHEAT.slice(2), TRICKS),
+      h('a', { class: 'btn btn--primary', href: '#sq-drill' }, `Practise: ${DRILL.toLowerCase()}`));
+  };
   draw();
 }
 
@@ -40,7 +50,7 @@ export function squeezeDrill(root, params = {}) {
     bucket: 'hands',
     total: 12,
     next: (round) => {
-      const spot = nextSqueezeSpot(round, filter);
+      const spot = nextSqueezeSpot(round, filter, dealAt('squeeze').n);
       const { banner } = FILTERS.find((f) => f.value === filter);
       return banner && round.i === 0 ? { ...spot, banner } : spot;
     },
@@ -54,7 +64,7 @@ export function squeezeDrill(root, params = {}) {
 }
 
 export function squeezeSpots(root, params = {}) {
-  const spots = pickSpots(SPOTS, params.only);
+  const spots = params.only && params.only.length ? pickSpots(SPOTS, params.only) : deckAt('squeeze', SPOTS);
   const deck = deckOf(spots, TOPIC, 'spots');
   return spotDrill(root, {
     title: SPOTS_DRILL,

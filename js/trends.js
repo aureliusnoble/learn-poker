@@ -10,6 +10,7 @@ import { momentum, trendWord, asPct, recent, TICK_SHARE } from './trend.js';
 import { dueCount, missedMost } from './today.js';
 import { KINDS } from './sources.js';
 import { PLAY_TITLE, PLAY_TEXT } from './play.js';
+import { awayTitle } from './players.js';
 
 /** Answers, and days they were given on, before a trend is put into words. */
 export const TREND_ANSWERS = 50;
@@ -30,13 +31,17 @@ export function trendLine(span = practiceSpan(), m = momentum(logOf('all'))) {
 /** Where each chapter's detail lives. */
 export const detailRoute = (chapter) => chapter.progress || `${chapter.id}-progress`;
 
+/** A chapter's line on the Progress page. A chapter with no path at your table says so (js/players.js). */
+export const chapterSub = (st, due) => (st.off ? awayTitle()
+  : !st.started ? 'Not started'
+    : st.score == null ? `${plural(st.lessonsDone, 'lesson')} read, no drill played yet`
+      : `${due ? `${due} to review` : st.complete ? 'Every step ticked' : `${st.steps.filter((s) => s.state.done).length} of ${st.steps.length} steps ticked`}`);
+
 function chapterBar(chapter) {
   const st = chapterState(chapter);
   const due = dueCount(chapter.id);
   const v = st.score == null ? 0 : st.score;
-  const sub = !st.started ? 'Not started'
-    : st.score == null ? `${plural(st.lessonsDone, 'lesson')} read, no drill played yet`
-    : `${due ? `${due} to review` : st.complete ? 'Every step ticked' : `${st.steps.filter((s) => s.state.done).length} of ${st.steps.length} steps ticked`}`;
+  const sub = chapterSub(st, due);
   return h('li', null,
     h('a', { class: 'cbar', href: `#${detailRoute(chapter)}` },
       h('span', { class: 'cbar__name' }, h('span', { class: 'cbar__num' }, String(chapter.number)), chapter.title),

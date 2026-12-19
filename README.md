@@ -143,3 +143,13 @@ page offers a per-person document store (`window.claude`), it is synced there
 too. Besides the running totals for each hand and spot, it keeps a history for
 each exercise (answers and score per round and per day, and the last 200
 results), which is what the Progress over time page charts (`js/trend.js`).
+
+## Android app
+
+`android/` holds a small shell that shows the single-file build full screen, with no browser. With a JDK and the Android SDK (platform 34, build-tools 34.0.0) at `$ANDROID_HOME`:
+
+```
+npm run build:artifact && android/build.sh    # -> dist/learn-poker.apk
+```
+
+The signing key is kept in the repository on purpose, so that every build installs over the last one and saved progress stays.

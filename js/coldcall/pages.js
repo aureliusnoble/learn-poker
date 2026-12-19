@@ -6,7 +6,8 @@ import { LESSONS, CRITERIA, SET_CRITERIA, EQUITY_EXAMPLE, SET_MINING, CALL_SPOTS
 import { cheatSheet, lessonCards, setMath } from '../feedback.js';
 import { spotDrill, deckOf, pickSpots } from '../spotdrill.js';
 import { topicProgress } from '../topicprogress.js';
-import { TOPIC, CHARTS, explain, nextCallSpot, nextSetSum, SET_HANDS, SUM_KINDS, READ_DECK, PRACTICE_POOL } from './model.js';
+import { TOPIC, CHARTS, explain, nextCallSpot, nextSetSum, SET_HANDS, SUM_KINDS, READ_DECK, PRACTICE_POOL, callAt } from './model.js';
+import { dealAt, deckAt } from '../players.js';
 
 // The drills' names, as the chapter page lists them (see js/chapters.js).
 const TITLES = { drill: 'Call, 3-bet or fold', spots: 'Read the table', sets: 'Set mine or fold', tool: 'Set-mining calculator' };
@@ -25,7 +26,10 @@ function gapBar() {
  * play and the reason. The reason is the same sentence the drill gives.
  */
 function chartBrowser(redraw) {
-  const chart = CHARTS.find((c) => c.id === study.id) || CHARTS[0];
+  // At your table, only raisers someone there can cold-call (js/players.js).
+  const n = dealAt('coldcall').n;
+  const charts = n >= 6 ? CHARTS : CHARTS.filter((c) => callAt(c.id, n));
+  const chart = charts.find((c) => c.id === study.id) || charts[0];
   const src = chart.source;
   const grid = rangeGrid({ variant: 'grid--study grid--tap' });
   grid.paint((hand) => `${chart.classOf(hand)} ${chart.optional.has(hand) ? 'is-optional' : ''} ${hand === study.hand ? 'is-focus' : ''}`);
@@ -39,9 +43,12 @@ function chartBrowser(redraw) {
   });
   const told = study.hand ? explain(chart, study.hand) : null;
   return h('section', { class: 'block' },
-    h('h2', { class: 'h2' }, 'The three charts'),
-    h('div', { class: 'callchart__pick' },
-      segmented(CHARTS.map((c) => ({ value: c.id, label: c.name })), chart.id, (id) => { study.id = id; study.hand = null; redraw(); }, 'Who raised')),
+    h('h2', { class: 'h2' }, charts.length === CHARTS.length ? 'The three charts' : charts.length === 1 ? 'The chart at your table' : 'The charts at your table'),
+    // A switch with one choice is no switch: with one chart left, its title says whose it is.
+    charts.length > 1
+      ? h('div', { class: 'callchart__pick' },
+        segmented(charts.map((c) => ({ value: c.id, label: c.name })), chart.id, (id) => { study.id = id; study.hand = null; redraw(); }, 'Who raised'))
+      : null,
     h('p', { class: 'lede' }, `${chart.title}, you call about ${Math.round(src.callPct)}% of hands.`),
     grid.el,
     legend([
@@ -72,7 +79,7 @@ function equityExample() {
 const SHORTHAND = 'How to read the lists: s is suited, o is offsuit. A plus means "and better": JJ+ is jacks or better. A dash is a run: QQ-44 is queens down to fours.';
 
 export function learnCall(root) {
-  const main = shell(root, { title: 'Cheat sheet', back: 'ch-coldcall' });
+  const main = shell(root, { title: 'Cheat sheet', back: 'ch-coldcall', chip: true });
   const [checks, sets] = CHEAT;
   const draw = () => fill(main,
     h('section', { class: 'block' },
@@ -168,10 +175,11 @@ export function callDrill(root, params = {}) {
     bucket: 'hands',
     total: 12,
     banner: 'You have no read on the raiser, who makes it 3bb. Everyone has 100bb.',
-    next: nextCallSpot(() => filter),
+    next: nextCallSpot(() => filter, { count: dealAt('coldcall').n }),
     filter: {
       label: 'Who raised',
-      options: [{ value: 'ALL', label: 'All' }, ...CHARTS.map((c) => ({ value: c.id, label: `vs ${c.id}` }))],
+      // At your table, only raisers someone there can cold-call (js/players.js).
+      options: [{ value: 'ALL', label: 'All' }, ...CHARTS.filter((c) => c.id === filter || dealAt('coldcall').n >= 6 || callAt(c.id, dealAt('coldcall').n)).map((c) => ({ value: c.id, label: `vs ${c.id}` }))],
       get: () => filter,
       set: (v) => { filter = v; },
     },
@@ -201,7 +209,7 @@ const dealer = (deck, bucket) => {
  */
 export function callSpots(root, params = {}) {
   const only = missed(PRACTICE_POOL, params.only);
-  const deck = only || READ_DECK;
+  const deck = only || deckAt('coldcall', READ_DECK);
   return spotDrill(root, {
     title: TITLES.spots,
     log: (spot) => [spot.bucket === 'sets' ? 'coldcall/sets' : 'coldcall/spots'],
@@ -224,7 +232,7 @@ const SUM_ORDER = [['enough', 'raiser'], ['enough', 'deep'], ['enough', 'you'], 
 /** The 15-times rule: call or fold from the stacks, and whole hands. `params.only` deals just the ones named. */
 export function setDrill(root, params = {}) {
   const only = missed([...SET_HANDS, ...SUM_KINDS], params.only);
-  const hands = dealer(only || SET_HANDS, 'sets');
+  const hands = dealer(only || deckAt('coldcall', SET_HANDS), 'sets');
   let turn = 0;
   return spotDrill(root, {
     title: TITLES.sets,

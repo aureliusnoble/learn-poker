@@ -9,6 +9,8 @@ import { topicProgress } from '../topicprogress.js';
 import { stat } from '../store.js';
 import { bb } from '../table.js';
 import { SIZES_CARD } from '../data/cards.js';
+import { dealAt, deckAt, labelAt } from '../players.js';
+import { SB_RAISE_GAP } from '../data/map.js';
 import {
   TOPIC, STEAL_CHARTS, DEFEND_CHARTS, SUM_KINDS, nextStealSpot, nextDefendSpot, dressed, stealStat,
 } from './model.js';
@@ -39,15 +41,22 @@ function priceTable() {
 }
 
 export function learnBlinds(root) {
-  const main = shell(root, { title: 'Cheat sheet', back: BACK });
+  const main = shell(root, { title: 'Cheat sheet', back: BACK, chip: true });
   // The rule used most comes first, and the charts straight after it.
-  const draw = () => fill(main,
-    cheatSheet([CHEAT.stealing]),
-    h('p', { class: 'hint' }, CHEAT.stealing.note),
-    chartStudy(CHARTS, study, draw),
-    cheatSheet([CHEAT.defending, CHEAT.sums]),
-    priceTable(),
-    cheatSheet([SIZES_CARD], TRICKS));
+  // At your table, only the charts of the seats there (js/players.js).
+  const draw = () => {
+    const n = dealAt('blinds').n;
+    const charts = n >= 6 ? CHARTS : CHARTS.filter((c) => labelAt(c.name, n) !== null);
+    fill(main,
+      cheatSheet([CHEAT.stealing]),
+      h('p', { class: 'hint' }, CHEAT.stealing.note),
+      chartStudy(charts, study, draw),
+      // The one spot the book gives no chart for at three players.
+      n === 3 ? h('p', { class: 'note' }, SB_RAISE_GAP) : null,
+      cheatSheet([CHEAT.defending, CHEAT.sums]),
+      priceTable(),
+      cheatSheet([SIZES_CARD], TRICKS));
+  };
   draw();
 }
 
@@ -75,7 +84,7 @@ export function stealDrill(root, params = {}) {
       get: () => stealFilter,
       set: (v) => { stealFilter = v; },
     },
-    next: (round) => nextStealSpot(round, 6, stealFilter),
+    next: (round) => nextStealSpot(round, dealAt('blinds').n, stealFilter),
   });
 }
 
@@ -87,7 +96,7 @@ export function defendDrill(root) {
     topic: TOPIC,
     bucket: 'defend',
     total: 12,
-    next: (round) => nextDefendSpot(round, 6),
+    next: (round) => nextDefendSpot(round, dealAt('blinds').n),
   });
 }
 
@@ -124,7 +133,7 @@ export function blindSpots(root, params = {}) {
   const all = [...SPOTS, ...SUM_KINDS];
   const some = pickSpots(all, params.only);
   const missed = some.length < all.length;
-  const list = missed ? some : SPOTS;
+  const list = missed ? some : deckAt('blinds', SPOTS);
   const deck = deckOf(list, TOPIC, 'spots');
   return spotDrill(root, {
     title: titleOf('bl-spots'),

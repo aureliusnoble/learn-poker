@@ -7,6 +7,7 @@ import { lessonsFor } from './data/lessons.js';
 import { stat, logOf, filterLog, logContext } from './store.js';
 import { tick, recent } from './trend.js';
 import { MAP, BASE_CHAPTERS } from './data/map.js';
+import { players, chapterOn } from './players.js';
 
 const facts = (id, text) => ({ route: `facts-${id}`, log: `${id}/facts`, title: 'Quick facts', text, extra: true });
 const sizes = (id, text) => ({ route: `sizes-${id}`, log: `${id}/sizes`, title: 'Size the raise', text, extra: true });
@@ -37,19 +38,19 @@ const DEFS = [
     sheet: { route: 'open-learn', text: 'The rule, one code per seat, every range as a chart' },
     path: [
       { lesson: 'open-first' },
-      { drill: 'open-drill', filter: 'UTG', title: 'Raise or fold: under the gun' },
+      { drill: 'open-drill', filter: 'UTG', title: 'Raise or fold: under the gun', from: 6 },
       { lesson: 'open-chart' },
-      { drill: 'open-edges', filter: 'UTG', title: 'Lowest hand: under the gun' },
+      { drill: 'open-edges', filter: 'UTG', title: 'Lowest hand: under the gun', from: 6 },
       { lesson: 'open-mp' },
-      { drill: 'open-drill', filter: 'MP', title: 'Raise or fold: middle position' },
-      { drill: 'open-edges', filter: 'MP', title: 'Lowest hand: middle position' },
+      { drill: 'open-drill', filter: 'MP', title: 'Raise or fold: middle position', from: 5 },
+      { drill: 'open-edges', filter: 'MP', title: 'Lowest hand: middle position', from: 5 },
       { lesson: 'open-co' },
-      { drill: 'open-drill', filter: 'CO', title: 'Raise or fold: cutoff' },
-      { drill: 'open-edges', filter: 'CO', title: 'Lowest hand: cutoff' },
+      { drill: 'open-drill', filter: 'CO', title: 'Raise or fold: cutoff', from: 4 },
+      { drill: 'open-edges', filter: 'CO', title: 'Lowest hand: cutoff', from: 4 },
       { lesson: 'open-btn' },
       { drill: 'open-drill', filter: 'BTN', title: 'Raise or fold: button' },
       { drill: 'open-edges', filter: 'BTN', title: 'Lowest hand: button' },
-      { lesson: 'open-sb' },
+      { lesson: 'open-sb', from: 3 },
       { drill: 'open-drill', filter: 'SB', title: 'Raise or fold: small blind' },
       { drill: 'open-drill', filter: 'ALL', title: 'Raise or fold: all seats' },
       { drill: 'open-edges', filter: 'ALL', title: 'Lowest hand: all seats' },
@@ -73,11 +74,11 @@ const DEFS = [
       { drill: 'tb-charts', filter: 'seat', title: '3-bet or not: by raiser' },
       { lesson: 'tb-reads' },
       { drill: 'tb-charts', filter: 'reads', title: '3-bet or not: with a read' },
-      { drill: 'tb-spots', filter: 'bet', title: 'Read the table: 3-betting' },
+      { drill: 'tb-spots', filter: 'bet', title: 'Read the table: 3-betting', side: 4 },
       { lesson: 'tb-facing' },
       { drill: 'tb-spots', filter: 'face', title: 'Read the table: facing a 3-bet' },
       { lesson: 'tb-fourbet' },
-      { drill: 'tb-spots', filter: 'four', title: 'Read the table: 4-bets' },
+      { drill: 'tb-spots', filter: 'four', title: 'Read the table: 4-bets', side: 4 },
       { drill: 'tb-spots', filter: 'ALL', title: 'Read the table: everything' },
     ],
     drills: [
@@ -96,11 +97,11 @@ const DEFS = [
     tools: [{ route: 'call-tool', title: 'Set-mining calculator', text: 'Change the call and the stacks, see what the rule says' }],
     path: [
       { lesson: 'call-gap' },
-      { drill: 'call-drill', filter: 'UTG', title: 'Call, 3-bet or fold: against UTG' },
+      { drill: 'call-drill', filter: 'UTG', title: 'Call, 3-bet or fold: against UTG', from: 6 },
       { lesson: 'call-later' },
       { drill: 'call-drill', filter: 'ALL', title: 'Call, 3-bet or fold: every raiser' },
       { lesson: 'call-reads' },
-      { drill: 'call-spots' },
+      { drill: 'call-spots', side: 5 },
       { lesson: 'call-setmine' },
       { drill: 'call-sets' },
     ],
@@ -123,8 +124,8 @@ const DEFS = [
       { lesson: 'limp-behind' },
       { drill: 'limp-drill', filter: 'limp', title: 'Raise, limp or fold: limping behind' },
       { lesson: 'limp-reads' },
-      { drill: 'limp-drill', filter: 'reads', title: 'Raise, limp or fold: who limped' },
-      { drill: 'limp-spots' },
+      { drill: 'limp-drill', filter: 'reads', title: 'Raise, limp or fold: who limped', from: 4 },
+      { drill: 'limp-spots', side: 5 },
       { drill: 'limp-drill', filter: 'ALL', title: 'Raise, limp or fold: everything' },
     ],
     drills: [
@@ -148,7 +149,7 @@ const DEFS = [
       { drill: 'sq-drill', filter: 'squeeze', title: 'Squeeze, over-call or fold: hand and size' },
       { lesson: 'sq-overcall' },
       { drill: 'sq-drill', filter: 'overcall', title: 'Squeeze, over-call or fold: over-calling' },
-      { drill: 'sq-spots' },
+      { drill: 'sq-spots', side: 5 },
       { drill: 'sq-drill', filter: 'ALL', title: 'Squeeze, over-call or fold: everything' },
     ],
     drills: [
@@ -267,7 +268,7 @@ const DEFS = [
     path: [
       { lesson: 'c-plan' },
       { lesson: 'c-draws' },
-      { lesson: 'c-crowd' },
+      { lesson: 'c-crowd', from: 3 },
       { drill: 'c-bet' },
       { lesson: 'c-streets' },
       { lesson: 'c-later' },
@@ -298,6 +299,10 @@ export const chapterOf = (id) => CHAPTERS.find((c) => c.id === id);
 // on to the mixed drill. The chapter page draws it and every "next" follows it.
 // A chapter block may give it as
 //   path: [{ lesson: '<id>' } | { drill: '<route>', filter?: '<value>', title?: '<text>' }]
+// A step may say where it stops fitting the players at your table (js/players.js):
+//   from: n   below n players its situation cannot happen: it goes to "Not at a table of N"
+//   side: n   below n players too few of its written hands fit: it goes to "More practice"
+// A chapter is off where chapterOn (js/players.js) says so: all its steps go to that group.
 // Without one it is worked out: the lessons in order, each followed by the
 // drill its `practice.route` names (on that lesson's filter), then any drill
 // that was only met on a filter once more on everything, then the other drills.
@@ -336,21 +341,57 @@ function workedOut(chapter) {
   return steps;
 }
 
+const fullPaths = new Map();
 const paths = new Map();
 
-/** The chapter's path as steps: { kind: 'lesson' | 'drill', route, href, title, text, ... }. */
-export function pathOf(chapter) {
-  if (!paths.has(chapter.id)) {
+// Where a path entry says it stops fitting (see `from` and `side` above).
+const tagged = (step, s) => (step && (s.from || s.side) ? { ...step, ...(s.from ? { from: s.from } : {}), ...(s.side ? { side: s.side } : {}) } : step);
+
+/** The chapter's path at six players, every step: { kind: 'lesson' | 'drill', route, href, title, text, ... }. */
+export function fullPathOf(chapter) {
+  if (!fullPaths.has(chapter.id)) {
     const given = Array.isArray(chapter.path)
-      ? chapter.path.map((s) => (s.lesson ? lessonStep(chapter, s.lesson) : drillStep(chapter, s.drill, s.filter, s.title))).filter(Boolean)
+      ? chapter.path.map((s) => tagged(s.lesson ? lessonStep(chapter, s.lesson) : drillStep(chapter, s.drill, s.filter, s.title), s)).filter(Boolean)
       : null;
-    paths.set(chapter.id, given && given.length ? given : workedOut(chapter));
+    fullPaths.set(chapter.id, given && given.length ? given : workedOut(chapter));
   }
-  return paths.get(chapter.id);
+  return fullPaths.get(chapter.id);
+}
+
+/** Where a step of the full path stands at a table of n: 'on' the path, 'side' (More practice) or 'off' (not at your table). */
+export function stepAt(chapter, step, n = players()) {
+  if (!chapterOn(chapter.id, n)) return 'off';
+  if (step.from && n < step.from) return 'off';
+  if (step.side && n < step.side) return 'side';
+  return 'on';
+}
+
+/** The chapter's path at a table of n players (yours, left out): the steps that can happen there. */
+export function pathOf(chapter, n = players()) {
+  const key = `${chapter.id}:${n}`;
+  if (!paths.has(key)) paths.set(key, fullPathOf(chapter).filter((step) => stepAt(chapter, step, n) === 'on'));
+  return paths.get(key);
+}
+
+/** The steps whose situation cannot happen at a table of n: they count for nothing and are never next. */
+export const awayOf = (chapter, n = players()) => fullPathOf(chapter).filter((step) => stepAt(chapter, step, n) === 'off');
+
+/** The chapter's parts (`parts`), each counting the steps left on the path at a table of n. */
+export function partsOf(chapter, n = players()) {
+  if (!chapter.parts) return null;
+  const full = fullPathOf(chapter);
+  const on = new Set(pathOf(chapter, n));
+  let from = 0;
+  return chapter.parts.map((part) => {
+    const steps = full.slice(from, from + part.steps).filter((step) => on.has(step)).length;
+    from += part.steps;
+    return { ...part, steps };
+  });
 }
 
 /** The chapter's drills that are not on its path: practice on the side, which gates nothing. */
-export const sideDrills = (chapter) => chapter.drills.filter((d) => !pathOf(chapter).some((s) => s.kind === 'drill' && s.route === d.route));
+export const sideDrills = (chapter, n = players()) => chapter.drills.filter((d) => !pathOf(chapter, n).some((s) => s.kind === 'drill' && s.route === d.route)
+  && !awayOf(chapter, n).some((s) => s.kind === 'drill' && s.route === d.route));
 
 export const lessonDone = (lesson) => !!stat('guide', 'done', lesson.id);
 
@@ -369,14 +410,14 @@ export function stepState(step) {
  * done (`next`, null when all are), whether anything in it has been touched,
  * and its recent score over all its drills (null before any answer).
  */
-export function chapterState(chapter) {
+export function chapterState(chapter, count = players()) {
   // In a chapter marked `inOrder`, a drill is not done, and not counted as played, while a lesson
   // before it on the path is unread: a round on one filter also fills the mixed drill's history,
   // and that must not tick (or open for practice) a step whose lesson has not been taught.
   // `early` marks such a step. (The pre-flop chapters are not marked: there the rule would take
   // away ticks from a learner who played their drills before reading every lesson.)
   let unread = false;
-  const steps = pathOf(chapter).map((step) => {
+  const steps = pathOf(chapter, count).map((step) => {
     const state = stepState(step);
     if (step.kind === 'lesson') {
       if (!state.done) unread = true;
@@ -388,10 +429,13 @@ export function chapterState(chapter) {
   const lessons = chapter.lessons.filter(lessonDone).length;
   const played = chapter.drills.map((d) => recent(logOf(d.log))).filter((r) => r.n > 0);
   const n = played.reduce((sum, r) => sum + r.n, 0);
+  // A chapter with no path at your table is neither next nor done.
+  const off = !chapterOn(chapter.id, count);
   return {
     steps,
     next: open ? open.step : null,
-    complete: !open,
+    complete: !open && !off,
+    ...(off ? { off: true } : {}),
     lessonsDone: lessons,
     lessons: chapter.lessons.length,
     started: lessons > 0 || n > 0,
@@ -407,18 +451,18 @@ export function chapterState(chapter) {
 // chapters. Nothing here is a state of its own: both tests are read from the
 // ticks the paths already have.
 
-const drillsTicked = (ids) => CHAPTERS.filter((c) => ids.includes(c.id))
-  .every((c) => pathOf(c).every((step) => step.kind !== 'drill' || stepState(step).done));
+const drillsTicked = (ids, n = players()) => CHAPTERS.filter((c) => ids.includes(c.id))
+  .every((c) => pathOf(c, n).every((step) => step.kind !== 'drill' || stepState(step).done));
 const BASES = [...new Set(MAP.filter((row) => row.relation === 'base').map((row) => row.chapter))];
 
 /** Whether a chapter holds one of the two bases (opening; a raise in front). */
 export const isBase = (chapterId) => BASES.includes(chapterId);
 
 /** True once every path drill of the base chapters is ticked: until then practice favours them. */
-export const baseTicked = () => drillsTicked(BASES);
+export const baseTicked = (n = players()) => drillsTicked(BASES, n);
 
 /** True once the path drills of the bases and of the chapter under them are ticked: the map then says so. */
-export const basesDone = () => drillsTicked(BASE_CHAPTERS);
+export const basesDone = (n = players()) => drillsTicked(BASE_CHAPTERS, n);
 
 /** Started means a lesson read to the end or a drill played. */
 export const chapterStarted = (chapter) => chapterState(chapter).started;
@@ -440,8 +484,8 @@ function lastActive(chapter) {
  * the latest work was in a finished chapter, it is the next unfinished one
  * after it. Null when every path is done.
  */
-export function currentChapter() {
-  const open = CHAPTERS.filter((c) => !chapterState(c).complete);
+export function currentChapter(n = players()) {
+  const open = CHAPTERS.filter((c) => { const st = chapterState(c, n); return !st.complete && !st.off; });
   if (!open.length) return null;
   const latest = [...CHAPTERS].sort((a, b) => lastActive(b) - lastActive(a) || a.number - b.number)[0];
   if (!lastActive(latest)) return open[0];
@@ -459,14 +503,15 @@ export const stepLink = (step, lead = 'Next') => ({
  * What follows a step on its chapter's path: the first step after it that is
  * not done yet, then any earlier one still open, then the next chapter.
  */
-export function stepAfter(chapter, step) {
-  const path = pathOf(chapter);
-  const at = step ? path.findIndex((s) => sameStep(s, step)) : -1;
-  const state = new Map(chapterState(chapter).steps.map((s) => [s.step, s.state]));
-  const open = (s) => !state.get(s).done;
-  const later = path.slice(at + 1).find(open) || path.slice(0, Math.max(at, 0)).find(open);
+export function stepAfter(chapter, step, n = players()) {
+  // A step not at your table still has its place in the full path; what follows it is on yours.
+  const full = fullPathOf(chapter);
+  const at = step ? full.findIndex((s) => sameStep(s, step)) : -1;
+  const state = new Map(chapterState(chapter, n).steps.map((s) => [s.step, s.state]));
+  const open = (s) => state.has(s) && !state.get(s).done;
+  const later = full.slice(at + 1).find(open) || full.slice(0, Math.max(at, 0)).find(open);
   if (later) return stepLink(later);
-  const after = CHAPTERS[chapter.number]; // numbers start at 1, so this is the one after
+  const after = chapterAfter(chapter, n);
   if (after) return { route: after.route, title: `Next chapter: ${after.title}`, text: after.blurb };
   return { route: 'today', title: "Next: today's practice", text: 'Every chapter is done. Reviews keep them sharp.' };
 }
@@ -482,7 +527,7 @@ export function nextSteps(log, { missed = false, filter = undefined } = {}) {
   if (!chapter) return [];
   const ctx = logContext();
   const on = filter !== undefined ? filter : ctx && ctx.log === log ? ctx.filter : null;
-  const path = pathOf(chapter);
+  const path = fullPathOf(chapter);
   const here = path.find((s) => s.kind === 'drill' && s.baseLog === log && (s.filter || null) === (on && on !== 'ALL' ? String(on) : null))
     // A drill played on a filter the path does not name stands at its place on the path.
     || [...path].reverse().find((s) => s.kind === 'drill' && s.baseLog === log && !s.filter)
@@ -493,11 +538,34 @@ export function nextSteps(log, { missed = false, filter = undefined } = {}) {
 }
 
 /** What follows a lesson on its chapter's path, for the lesson's last screen: { route, title, text, kind }. */
-export function afterLesson(chapter, lesson) {
-  const path = pathOf(chapter);
-  const at = path.findIndex((s) => s.kind === 'lesson' && s.id === lesson.id);
-  const next = at >= 0 ? path[at + 1] : null;
+export function afterLesson(chapter, lesson, n = players()) {
+  // In a chapter with a path at your table, the next step on it; in one without, the next step of the chapter.
+  const full = fullPathOf(chapter);
+  const at = full.findIndex((s) => s.kind === 'lesson' && s.id === lesson.id);
+  const on = chapterOn(chapter.id, n) ? new Set(pathOf(chapter, n)) : null;
+  const next = at >= 0 ? full.slice(at + 1).find((s) => !on || on.has(s)) || null : null;
   if (next) return { route: next.href, title: next.title, text: next.text, kind: next.kind };
-  const after = CHAPTERS[chapter.number];
+  const after = chapterAfter(chapter, n);
   return after ? { route: after.route, title: `Next chapter: ${after.title}`, text: after.blurb, kind: 'chapter' } : null;
+}
+
+/**
+ * Where a lesson's last button goes: the drill that follows it on your path
+ * ({ route, label }); false when the lesson's own drill is not at your table,
+ * so the button is Done; null for the lesson's own drill (`lesson.practice`).
+ */
+export function lessonEnd(chapter, lesson, n = players()) {
+  const full = fullPathOf(chapter);
+  const after = afterLesson(chapter, lesson, n);
+  const next = after && after.kind === 'drill' ? full.find((s) => s.href === after.route) : null;
+  if (next && stepAt(chapter, next, n) === 'on') return { route: after.route, label: after.title };
+  if (!lesson.practice) return null;
+  const filter = (lesson.practice.params && lesson.practice.params.filter) || null;
+  const own = full.find((s) => s.kind === 'drill' && s.route === lesson.practice.route && (s.filter || null) === filter);
+  return stepAt(chapter, own || {}, n) === 'off' ? false : null;
+}
+
+/** The next chapter that has a path at a table of n. Numbers start at 1, so CHAPTERS[number] is the one after. */
+export function chapterAfter(chapter, n = players()) {
+  return CHAPTERS.slice(chapter.number).find((c) => chapterOn(c.id, n)) || null;
 }

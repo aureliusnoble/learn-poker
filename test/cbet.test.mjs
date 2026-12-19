@@ -17,7 +17,7 @@ const F = await import('../js/flop.js');
 const T = await import('../js/table.js');
 const { default: LESSONS } = await import('../js/data/lessons/cbet.js');
 const { LESSONS: ALL_LESSONS } = await import('../js/data/lessons.js');
-const { CHAPTERS, pathOf } = await import('../js/chapters.js');
+const { CHAPTERS, pathOf, partsOf } = await import('../js/chapters.js');
 const { PATH, CHAPTER_LINE } = await import('../js/data/map.js');
 const { sourceFor } = await import('../js/sources.js');
 const { newRound } = await import('../js/drill.js');
@@ -700,6 +700,8 @@ test('the chapter is on the map, after post-flop basics, with its own line', () 
   assert.deepEqual(path.map((s) => (s.kind === 'drill' ? s.route : s.lesson.id)), ['c-plan', 'c-draws', 'c-crowd', 'c-bet', 'c-streets', 'c-later', 'c-hand']);
   assert.deepEqual(chapter.parts.map((p) => p.title), ['On the flop', 'The turn and the river']);
   assert.equal(chapter.parts.reduce((n, p) => n + p.steps, 0), path.length);
+  // At every count the parts are recounted to the steps on the path there (js/players.js).
+  for (const n of [2, 3, 4, 5, 6]) assert.equal(partsOf(chapter, n).reduce((sum, p) => sum + p.steps, 0), pathOf(chapter, n).length, `${n} players`);
   assert.deepEqual(chapter.drills.map((d) => d.route), ['c-bet', 'c-hand', 'facts-cbet']);
   assert.deepEqual(chapter.drills.slice(0, 2).map((d) => d.log), ['cbet/bet', 'cbet/hand']);
 });

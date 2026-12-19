@@ -80,8 +80,8 @@ test('the action line fits two lines on a small phone for every sequence the app
   }
 });
 
-test('four, five and six players each get their own evenly spaced places', () => {
-  for (const n of [4, 5, 6]) {
+test('two to six players each get their own evenly spaced places', () => {
+  for (const n of [2, 3, 4, 5, 6]) {
     const map = layoutOf(n);
     assert.equal(map.places.length, n, `${n} places for ${n} players`);
     assert.equal(map.places[0].side, 'b', 'the hero is at the bottom');
@@ -166,7 +166,11 @@ test('a seat is taught as its count back from the button, never as its place in 
 
   // One line says which table the charts show; the map and the opening cheat sheet both read it, and the sheet draws the ruler.
   assert.equal(ANY_TABLE, 'The charts are drawn for six players. At any table, count your seat from the button.');
-  assert.match(read('js/chapter.js'), /class: 'mapline' \}, ANY_TABLE/);
-  assert.match(read('js/preflop/learn.js'), /seatRuler\(\),\s+h\('p', \{ class: 'okey' \}, ANY_TABLE\)/);
-  assert.match(read('js/walkthrough.js'), /def\.ruler \? seatRuler\(\)/);
+  // At six players (the default) the line is ANY_TABLE; at a smaller table, its own count's line (js/players.js).
+  const { tableLine } = await import('../js/data/map.js');
+  assert.equal(tableLine(6), ANY_TABLE);
+  assert.match(read('js/chapter.js'), /class: 'mapline' \}, tableLine\(n\)/);
+  assert.match(read('js/preflop/learn.js'), /seatRuler\(count\),\s+h\('p', \{ class: 'okey' \}, tableLine\(count\)\)/);
+  // Lessons are drawn at six: the ruler in a lesson shows every seat.
+  assert.match(read('js/walkthrough.js'), /def\.ruler \? seatRuler\(6\)/);
 });

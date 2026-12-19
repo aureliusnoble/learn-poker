@@ -25,6 +25,7 @@ import { tick } from './trend.js';
 import { spotDrill } from './spotdrill.js';
 import { CHAPTERS, chapterOf, chapterState, currentChapter, stepLink, isBase, baseTicked } from './chapters.js';
 import { SOURCES, sourceFor } from './sources.js';
+import { chapterOn } from './players.js';
 
 export { sourceFor };
 
@@ -52,7 +53,7 @@ export function dueItems(chapterId = null) {
   for (const source of SOURCES) {
     if (chapterId && source.topic !== chapterId) continue;
     for (const [key, item] of dueIn(source.topic, source.bucket)) {
-      if (source.has(key)) out.push({ source, key, item, due: ladder(item).due, mix: Math.random() });
+      if (source.has(key) && source.fits(key)) out.push({ source, key, item, due: ladder(item).due, mix: Math.random() });
     }
   }
   // Items due the same day come in no fixed order, so a backlog is reviewed across chapters.
@@ -69,7 +70,7 @@ export function nextDue() {
   for (const source of SOURCES) {
     for (const [key, item] of Object.entries(bucketOf(source.topic, source.bucket))) {
       const due = item && item.n > 0 ? ladder(item).due : null;
-      if (due && due > today && source.has(key)) later.push(due);
+      if (due && due > today && source.has(key) && source.fits(key)) later.push(due);
     }
   }
   if (!later.length) return null;
@@ -170,7 +171,7 @@ function notDue() {
   const out = [];
   for (const source of SOURCES) {
     for (const [key, item] of Object.entries(bucketOf(source.topic, source.bucket))) {
-      if (item && item.n > 0 && ladder(item).due > today && source.has(key)) out.push({ source, key, due: ladder(item).due, known: isKnown(item), mix: Math.random() });
+      if (item && item.n > 0 && ladder(item).due > today && source.has(key) && source.fits(key)) out.push({ source, key, due: ladder(item).due, known: isKnown(item), mix: Math.random() });
     }
   }
   // Items due the same day come in no fixed order, as in dueItems, so extra practice is not all from one drill.
@@ -292,7 +293,7 @@ export function missedMost(limit = 8, chapterId = null) {
   for (const source of SOURCES) {
     if (chapterId && source.topic !== chapterId) continue;
     for (const [key, item] of Object.entries(bucketOf(source.topic, source.bucket))) {
-      if (!item || !(item.n > item.c) || isKnown(item) || !source.has(key)) continue;
+      if (!item || !(item.n > item.c) || isKnown(item) || !source.has(key) || !source.fits(key)) continue;
       rows.push({ source, key, item, missed: item.n - item.c });
     }
   }
@@ -322,7 +323,9 @@ export function todayPage(root, params = {}) {
     const main = shell(root, { title: only ? 'Hands you miss most' : "Today's practice", back: only ? 'progress' : 'home', bar: true });
     main.append(h('p', { class: 'note' }, only
       ? 'Nothing to practise here: no hand is waiting to be put right.'
-      : 'Nothing to practise yet. Read the first lesson and its questions land here.'));
+      // Past Lesson 1 at a smaller table, nothing met may fit yet (js/players.js).
+      : stat('guide', 'done', 'table-seats') ? 'Nothing to practise at your table yet. Carry on with your path and its questions land here.'
+        : 'Nothing to practise yet. Read the first lesson and its questions land here.'));
     return null;
   }
 
@@ -330,7 +333,8 @@ export function todayPage(root, params = {}) {
     // The queue ran dry (the round was carried over a reload, say): deal anything open.
     const steps = openSteps();
     const step = steps[Math.floor(Math.random() * steps.length)];
-    const source = step ? sourceFor(step.route) : SOURCES[1];
+    // With no step open, the opening drill; heads-up, where it deals nothing, the seats drill.
+    const source = step ? sourceFor(step.route) : chapterOn(SOURCES[1].topic) ? SOURCES[1] : SOURCES[0];
     const spot = source.fresh(step ? step.filter : null, new Set());
     return { ...spot, session: { kind: 'more', route: source.route, logs: logsOf(source, step ? step.filter : null) } };
   };

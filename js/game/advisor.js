@@ -24,8 +24,8 @@
 //   'either'    the book accepts two plays here and the move is one of them
 //   'guide'     the lessons say something, but not a firm rule for this move. Never
 //               marked right or wrong, never counted, never recorded. `guide.kind`:
-//                 'table'    two or three players, or under SHORT_NOTE_BB to win or
-//                            lose: the chart still has a play, made for another table
+//                 'table'    under SHORT_NOTE_BB to win or lose: the chart still
+//                            has a play, made for 100bb stacks
 //                 'read'     the move is not the play with no read, and is the
 //                            lessons' play with a read the game cannot show (`guide.when`)
 //                 'reraise'  facing a 3-bet or a 4-bet with a hand the lessons give
@@ -62,8 +62,11 @@
 //   'book'    the shape is one of those above and advise() still has no answer
 //
 // TABLE SIZE AND STACKS. Seats are counted from the button, as the lessons
-// teach, so four to six players use the charts as they are. Three players sit
-// as the last three seats of a four-handed table (button and blinds). Stacks
+// teach, so three to six players use the charts as they are. Three players sit
+// as the last three seats of a four-handed table (button and blinds): the
+// six-player table folded to the button, judged as firmly as any other (owner's
+// decision). The one spot with no chart there, the big blind against a
+// small-blind raise, is 'book': no rule yet. Stacks
 // are passed on in big blinds, as they stood before the blinds went in,
 // whenever a stack is not 100bb: the lessons' own rules for stacks (set
 // mining, a short limper) then decide. A calling hand the lessons leave open
@@ -150,7 +153,8 @@ export function translate(state, extra = {}) {
   // Against a raise it is the raiser's stack that can be won: the lessons' effective stack.
   const raiser = [...raises].reverse().find((a) => a.id !== HERO);
   const effective = round1(Math.min(inBb(state.stacks[HERO]), Math.max(0, ...others.map((id) => inBb(state.stacks[id]))), raiser ? inBb(state.stacks[raiser.id]) : Infinity));
-  const note = n <= 3 || effective < SHORT_NOTE_BB ? { players: n <= 3 ? n : null, short: effective < SHORT_NOTE_BB ? effective : null } : null;
+  // Only short stacks make the chart a guide; three players are judged like four to six.
+  const note = effective < SHORT_NOTE_BB ? { short: effective } : null;
   const no = (none, situation) => ({ spot: null, none, note: null, situation, effective });
 
   const calls = acts.filter((a) => a.kind === 'call');
@@ -432,9 +436,9 @@ function decide(state, e, at, k) {
     verdict = judge(advice, spot, move);
     if (!advice && info.level >= 3) guide = reraiseGuide(spot, info);
     else if (!advice) none = 'book';
-    // A table the charts were not made for: the chart's play is a guide, whatever the move.
+    // Stacks the charts were not made for: the chart's play is a guide, whatever the move.
     // (Not where the set-mining sum answers: that is the lessons' own rule for these stacks.)
-    else if (seen.note && !(advice.math && !seen.note.players)) guide = { kind: 'table', ...seen.note };
+    else if (seen.note && !advice.math) guide = { kind: 'table', ...seen.note };
     // A move the lessons make only with a read is not a mistake.
     else if (verdict.verdict === 'mistake') { const read = readFor(spot, move, verdict); if (read) guide = { kind: 'read', ...read }; }
   }

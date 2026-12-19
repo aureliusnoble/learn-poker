@@ -15,8 +15,9 @@ import { threeBetSize, fourBetSize, isoSize } from './sizing.js';
 import { spotDrill, deckOf } from './spotdrill.js';
 import { CHAPTERS, chapterOf, lessonDone as lessonRead, baseTicked } from './chapters.js';
 import { advise, factOf, plainPlay, OPEN_CHARTS, openSpotAt } from './advise.js';
-import { KINDS, seatSpotAt, factSpot, ALL_FACTS, FACT_SETS } from './sources.js';
+import { KINDS, seatSpotAt, factSpot, factFits, ALL_FACTS, FACT_SETS } from './sources.js';
 import { lessonDone, kindsReady, chaptersReady, planRound, dealHand, oweAnother, missRates, followOf, BASE_KINDS } from './deal.js';
+import { players, chapterOn, dealAt, awayTitle } from './players.js';
 
 // Other pages take these from here, as they always have.
 export { OPEN_CHARTS, openSpotAt, seatSpotAt, factSpot, ALL_FACTS };
@@ -151,9 +152,19 @@ function nothingYet(root) {
   // Nothing to deal yet: say so in one sentence, and offer the next lesson.
   const next = CHAPTERS.flatMap((c) => c.lessons).find((l) => !lessonRead(l));
   const main = shell(root, { title: PLAY_TITLE, back: 'home', bar: true });
+  if (players() === 2) return headsUp(main);
   fill(main,
     h('p', { class: 'lede' }, 'Play hands deals only what you have learned, and no lesson with hands is done yet.'),
     next ? h('div', { class: 'actions' }, h('a', { class: 'btn btn--primary btn--wide', href: `#${next.route}` }, `Lesson: ${next.title}`)) : null);
+  return null;
+}
+
+// Heads-up the book gives no pre-flop charts (js/players.js): nothing to deal or size.
+const HEADS_UP = 'The book gives no charts for two players, so there is nothing to deal heads-up. Your path keeps the table, the maths and the play after the flop.';
+function headsUp(main) {
+  fill(main,
+    h('p', { class: 'lede' }, HEADS_UP),
+    h('div', { class: 'actions' }, h('a', { class: 'btn btn--primary btn--wide', href: '#chapters' }, 'Your path')));
   return null;
 }
 
@@ -189,7 +200,7 @@ export function simulator(root, params = {}) {
       hint: 'Focusing on one chapter tells you the kind of hand.',
       options: [
         { value: 'ALL', label: 'Everything you have learned', chip: 'Focus' },
-        ...FOCUS_CHAPTERS.map((c) => ({ value: c.id, label: c.title, disabled: !can(c.id) })),
+        ...FOCUS_CHAPTERS.map((c) => ({ value: c.id, label: c.title, disabled: !can(c.id), note: chapterOn(c.id) ? undefined : awayTitle() })),
       ],
       get: () => focus,
       set: (v) => { focus = can(v) ? v : 'ALL'; },
@@ -226,6 +237,8 @@ export function simulator(root, params = {}) {
 // ---- Find your seat
 
 let seatPlayers = 0; // 0 means any table size
+// The players at your table when the size above was last set: it opens on your table (js/players.js).
+let seatFor = 6;
 
 function seatSpot() {
   const n = seatPlayers || pick([6, 5, 4]);
@@ -233,6 +246,10 @@ function seatSpot() {
 }
 
 export function seatDrill(root) {
+  if (seatFor !== players()) {
+    seatFor = players();
+    seatPlayers = seatFor < 6 ? seatFor : 0;
+  }
   return spotDrill(root, {
     title: 'Find your seat',
     log: 'table/seats',
@@ -242,7 +259,7 @@ export function seatDrill(root) {
     total: 12,
     filter: {
       label: 'Players at the table',
-      options: [{ value: 0, label: 'Any' }, { value: 6, label: '6' }, { value: 5, label: '5' }, { value: 4, label: '4' }],
+      options: [{ value: 0, label: 'Any' }, ...[6, 5, 4, 3, 2].filter((c) => c >= 4 || c === seatFor).map((c) => ({ value: c, label: String(c) }))],
       get: () => seatPlayers,
       set: (v) => { seatPlayers = v; },
     },
@@ -271,6 +288,7 @@ function asSizeSpot(spot, size, title, question) {
 const SIZE_KINDS = ['3bet', '3bet', '3bet', '4bet', '4bet', 'iso', 'iso', 'iso'];
 
 function sizeSpot(kinds) {
+  if (players() < 6) return sizeSpotAt(kinds, players());
   const kind = pick(kinds);
   if (kind === 'iso') {
     // Over limpers: in position from the button, out of position from the blinds.
@@ -297,8 +315,38 @@ function sizeSpot(kinds) {
   return asSizeSpot(spot, fourBetSize(spot), `4-bet over a ${bb(threeBet)} 3-bet`, 'You are 4-betting. How big?');
 }
 
+/**
+ * The same three sizes at a smaller table: only its seats. With nobody before
+ * the button (three players) the limper is the button and you are in a blind,
+ * you 3-bet the button from a blind, and you 4-bet from the button.
+ */
+function sizeSpotAt(kinds, n) {
+  const seats = SEATS_BY_COUNT[n];
+  const early = seats.filter((s) => !['BTN', 'SB', 'BB'].includes(s));
+  const kind = pick(kinds);
+  if (kind === 'iso') {
+    const limpers = early.length ? early.slice(0, pick([1, 2, 3])) : ['BTN'];
+    const spot = { players: n, hero: { seat: pick(early.length ? ['BTN', 'SB', 'BB'] : ['SB', 'BB']), hand: pick(['AA', 'KK', 'AKs']) }, action: limpers.map((s) => [s, 'limp']) };
+    return asSizeSpot(spot, isoSize(spot), `A raise over ${limpers.length === 1 ? 'a limper' : `${limpers.length} limpers`}`, 'You are raising the limpers. How big?');
+  }
+  const inPosition = early.length ? Math.random() < 0.5 : kind === '4bet';
+  if (kind === '3bet') {
+    const opener = inPosition ? pick(early.filter((s) => s === 'MP' || s === 'CO')) : pick(['CO', 'BTN'].filter((s) => seats.includes(s)));
+    const open = pick([2, 2.5, 3, 3, 4]);
+    const spot = { players: n, hero: { seat: inPosition ? 'BTN' : pick(['SB', 'BB']), hand: pick(['AA', 'KK', 'AKs']) }, action: [[opener, 'raise', open]] };
+    const size = threeBetSize(spot);
+    return asSizeSpot(spot, { ...size, key: `${size.key}:${open}` }, `3-bet over a ${bb(open)} raise`, 'You are 3-betting. How big?');
+  }
+  const hero = inPosition ? 'BTN' : pick(early.filter((s) => s === 'MP' || s === 'CO'));
+  const threeBet = inPosition ? pick([9, 10]) : pick([10.5, 11]);
+  const spot = { players: n, hero: { seat: hero, hand: pick(['AA', 'KK']) }, action: [[hero, 'raise', 3], [inPosition ? pick(['SB', 'BB']) : 'BTN', 'raise', threeBet]] };
+  return asSizeSpot(spot, fourBetSize(spot), `4-bet over a ${bb(threeBet)} 3-bet`, 'You are 4-betting. How big?');
+}
+
 /** `kinds` narrows the drill to one chapter's raises; `log` keeps that chapter's score. */
-export const sizeDrill = ({ kinds = SIZE_KINDS, back = 'chapters', log = null } = {}) => (root) => spotDrill(root, {
+export const sizeDrill = ({ kinds = SIZE_KINDS, back = 'chapters', log = null } = {}) => (root) => (players() === 2
+  ? headsUp(shell(root, { title: 'Size the raise', back }))
+  : spotDrill(root, {
   title: 'Size the raise',
   log: () => (log ? [log, 'table/sizes'] : ['table/sizes']),
   steps: log ? null : () => [],
@@ -307,7 +355,7 @@ export const sizeDrill = ({ kinds = SIZE_KINDS, back = 'chapters', log = null } 
   bucket: 'sizes',
   total: 12,
   next: () => sizeSpot(kinds),
-});
+}));
 
 // ---- Quick facts
 
@@ -316,7 +364,10 @@ let factSet = 'ALL';
 /** `set` fixes the drill to one chapter's facts and sends "back" to that chapter. */
 export const factsDrill = ({ set = null, back = 'chapters' } = {}) => (root) => {
   const chosen = () => set || factSet;
-  const pool = () => (chosen() === 'ALL' ? ALL_FACTS : ALL_FACTS.filter((f) => f.topic === chosen()));
+  // At your table, only facts about its seats and its chapters (js/players.js); a chapter's own set off your path, as at six.
+  const count = () => (set ? dealAt(set).n : players());
+  const every = () => (chosen() === 'ALL' ? ALL_FACTS : ALL_FACTS.filter((f) => f.topic === chosen()));
+  const pool = () => (count() >= 6 ? every() : every().filter((f) => factFits(f, count())).length ? every().filter((f) => factFits(f, count())) : every());
   return spotDrill(root, {
     title: 'Quick facts',
     log: (spot) => [`${spot.topic}/facts`, 'table/facts'],
@@ -327,7 +378,7 @@ export const factsDrill = ({ set = null, back = 'chapters' } = {}) => (root) => 
     total: () => Math.min(12, pool().length),
     filter: set ? null : {
       label: 'Subject',
-      options: FACT_SETS.map(({ value, label }) => ({ value, label })),
+      options: FACT_SETS.filter(({ value }) => value === 'ALL' || value === factSet || chapterOn(value)).map(({ value, label }) => ({ value, label })),
       get: () => factSet,
       set: (v) => { factSet = v; },
     },

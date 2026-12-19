@@ -6,6 +6,7 @@ import { DEFENCE } from '../data/blinds.js';
 import { expand, describeHand, rankPlural, rankWord, RANKS } from '../ranges.js';
 import { makeChart } from '../charts.js';
 import { readSpot, tablesWith } from '../table.js';
+import { seatAt } from '../players.js';
 import { threeBetSize } from '../sizing.js';
 import { stat } from '../store.js';
 import { weightedPick, pick } from '../dom.js';
@@ -320,20 +321,29 @@ function poolFor(tier, shape) {
 
 const FIRM_TIERS = new Set(['value', 'fold', 'easy']);
 
+// Whether every seat of a shape sits at a table of n (js/players.js).
+const shapeAt = (shape, n) => [shape.opener, ...shape.callers, shape.hero].every((seat) => seatAt(seat, n));
+
+/** The raisers the drill can deal at a table of n: the first part of its keys, `<opener>:<hand>`. */
+export const openersAt = (n) => [...new Set(SHAPES.filter((s) => n >= 6 || shapeAt(s, n)).map((s) => s.opener))];
+
 /**
  * A raise, one or two callers and a hand, weighted towards the decisions the
  * book is firm about. `filter` narrows it to what one lesson teaches.
  */
-export function nextSqueezeSpot(round, filter = 'ALL') {
+export function nextSqueezeSpot(round, filter = 'ALL', table = 6) {
   const dealt = FILTERS.find((f) => f.value === filter) || FILTERS[0];
-  const weights = dealt.tiers;
+  // At a smaller table only the shapes whose seats all sit there, and the tiers they can deal.
+  const here = (s) => table >= 6 || shapeAt(s, table);
+  const can = (t) => SHAPES.some((s) => here(s) && (FIRM_TIERS.has(t) || !s.firm) && poolFor(t, s).length);
+  const weights = table >= 6 ? dealt.tiers : Object.fromEntries(Object.entries(dealt.tiers).filter(([t]) => can(t)));
   let tier = weightedPick(Object.keys(weights), (t) => weights[t]);
   // One obvious fold a round keeps the easy ones honest without wasting questions.
-  if (tier === 'fold' && !round.easyFold && Math.random() < 0.15) {
+  if (tier === 'fold' && !round.easyFold && Math.random() < 0.15 && (table >= 6 || can('easy'))) {
     tier = 'easy';
     round.easyFold = true;
   }
-  const shapes = SHAPES.filter((s) => (FIRM_TIERS.has(tier) || !s.firm) && poolFor(tier, s).length);
+  const shapes = SHAPES.filter((s) => here(s) && (FIRM_TIERS.has(tier) || !s.firm) && poolFor(tier, s).length);
   const shape = weightedPick(shapes, (s) => s.w);
   const chart = CHART[shape.opener];
   const late = shape.opener === 'CO' || shape.opener === 'BTN';
@@ -378,7 +388,7 @@ export function nextSqueezeSpot(round, filter = 'ALL') {
   const hand = weightedPick(fresh.length ? fresh : pool, (h) => edge(h) * boxWeight(stat(TOPIC, 'hands', key(h))));
 
   const spot = {
-    players: pick(tablesWith(shape.opener)),
+    players: table < 6 ? table : pick(tablesWith(shape.opener)),
     hero: { seat: shape.hero, hand },
     reads,
     action: [[shape.opener, 'raise', to], ...shape.callers.map((seat) => [seat, 'call'])],

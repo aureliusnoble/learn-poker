@@ -6,12 +6,13 @@ import { cheatSheet, moreDetail, chartStudy } from '../feedback.js';
 import { spotDrill, deckOf, pickSpots } from '../spotdrill.js';
 import { topicProgress } from '../topicprogress.js';
 import { TOPIC, TITLES, THEMES, STUDY_CHARTS, LIMP_CHART, tierRule, nextLimpSpot, dressed } from './model.js';
+import { dealAt, deckAt } from '../players.js';
 
 const study = { id: STUDY_CHARTS[0].id };
 
 /** The cheat sheet: sizes and hands first, then the chart, then what the table changes. */
 export function learnLimp(root) {
-  const main = shell(root, { title: 'Cheat sheet', back: 'ch-limp' });
+  const main = shell(root, { title: 'Cheat sheet', back: 'ch-limp', chip: true });
   const draw = () => fill(main,
     cheatSheet(CHEAT.slice(0, 2)),
     h('h2', { class: 'h2' }, 'The charts'),
@@ -43,13 +44,13 @@ export function limpDrill(root, params = {}) {
       get: () => theme,
       set: (v) => { theme = v; },
     },
-    next: (round) => nextLimpSpot(round, theme),
+    next: (round) => nextLimpSpot(round, theme, dealAt('limp').n),
   });
 }
 
 /** The written spots, each once before any repeats. `params.only` deals just the keys named. */
 export function limpSpots(root, params = {}) {
-  const spots = pickSpots(SPOTS, params.only);
+  const spots = params.only && params.only.length ? pickSpots(SPOTS, params.only) : deckAt('limp', SPOTS);
   const deck = deckOf(spots, TOPIC, 'spots');
   return spotDrill(root, {
     title: TITLES.spots,

@@ -16,6 +16,7 @@ import { stat } from '../store.js';
 import { weightedPick, pick } from '../dom.js';
 import { boxWeight, edgeWeight } from '../drill.js';
 import { readSpot } from '../table.js';
+import { seatAt } from '../players.js';
 import { opensMany, callsALot } from '../opponents.js';
 
 export const TOPIC = 'threebet';
@@ -188,11 +189,13 @@ const PICK_LEAKS = {
 };
 
 /** The situation as a spot for the drill. */
-export function whichSpot(seat, read, hand) {
+export function whichSpot(seat, read, hand, table = 6) {
   const result = whichThreeBet(seat, read, hand);
   if (!result) return null;
   const known = READS[read];
   return {
+    // At a smaller table the same hand is dealt there (js/players.js).
+    ...(table < 6 ? { players: table } : {}),
     key: `${seat}:${read}:${hand}`,
     title: `${capital(A_RAISE[seat])}, ${known.note ? `${known.note[0].toLowerCase()}${known.note.slice(1)}` : 'no read'}`,
     // The button's raise is answered from the blinds; any other raise from the button.
@@ -276,12 +279,16 @@ export const WHICH_FILTERS = [
 ];
 
 /** The next situation for "3-bet or not": a kind first, then the least settled hand of that kind. */
-export function nextWhichSpot(getFilter) {
+export function nextWhichSpot(getFilter, table = 6) {
   return (round) => {
     const part = getFilter();
-    const pool = part === 'ALL' ? WHICH_DECK
+    const every = part === 'ALL' ? WHICH_DECK
       : part === 'reads' ? WHICH_DECK.filter((x) => x.part !== 'seat')
       : WHICH_DECK.filter((x) => x.part === part);
+    // At a smaller table, the raisers who sit there.
+    const here = table < 6 ? every.filter((x) => seatAt(x.seat, table)) : every;
+    const at = here.length ? table : 6;
+    const pool = here.length ? here : every;
     const kinds = [...new Set(pool.map((x) => x.kind))];
     const kind = weightedPick(kinds, (k) => (MIX_BY_PART[part] || MIX)[k]);
     const keyOf = (x) => `${x.seat}:${x.read}:${x.hand}`;
@@ -289,7 +296,7 @@ export function nextWhichSpot(getFilter) {
     // Not the hand just asked, in any seat.
     const fresh = all.filter((x) => !round.recent.some((key) => key.endsWith(`:${x.hand}`)));
     const item = weightedPick(fresh.length ? fresh : all, (x) => x.w * boxWeight(stat(TOPIC, 'hands', keyOf(x))));
-    return whichSpot(item.seat, item.read, item.hand);
+    return whichSpot(item.seat, item.read, item.hand, at);
   };
 }
 

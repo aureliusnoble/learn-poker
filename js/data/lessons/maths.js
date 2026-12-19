@@ -103,6 +103,7 @@ export default [
       {
         spot: priced('hand2'),
         head: 'A caller in front',
+        notes: { 2: 'Heads-up nobody can call in front of you.' },
         text: 'The pot is 50. He bets 25, and another player calls before it is your turn. That call is one more bet in the pot.',
         ask: {
           q: 'What is the price of your call?',

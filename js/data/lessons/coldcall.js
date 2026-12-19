@@ -33,6 +33,8 @@ export default [
     chapter: 'coldcall',
     title: 'When to call',
     blurb: 'Someone raises before you. Which hands are worth a call?',
+    // A line under the lesson where its seat or its pot cannot happen at your table (js/players.js).
+    notes: { 5: 'Middle position and cutoff raise.', 4: 'Cutoff raises, button calls.' },
     practice: { route: 'call-drill', label: 'Call, 3-bet or fold', params: { filter: 'UTG' } },
     steps: [
       {

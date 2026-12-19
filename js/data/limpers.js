@@ -193,10 +193,10 @@ export const TRICKS = [
 
 export const FACTS = [
   { id: 'iso', q: 'What is an isolation raise?', a: 'A raise after a limp, to play the limper one-on-one', wrong: ['Any raise from the button', 'A raise that goes all-in', 'A re-raise of a 3-bet'], why: 'You raise the limper to be alone against a weak player, or to win the pot at once.' },
-  { id: 'size-1ip', q: 'One limper, you are in position. How big is the raise?', a: '4bb', wrong: ['3bb', '5bb', '6bb'], why: '3bb plus 1bb for the limper.' },
+  { id: 'size-1ip', seats: ['CO'], q: 'One limper, you are in position. How big is the raise?', a: '4bb', wrong: ['3bb', '5bb', '6bb'], why: '3bb plus 1bb for the limper.' },
   { id: 'size-1oop', q: 'One limper, you are out of position. How big is the raise?', a: '5bb', wrong: ['3bb', '4bb', '7bb'], why: '3bb, plus 1bb for the limper, plus 1bb out of position.' },
-  { id: 'size-3ip', q: 'Three limpers, you are in position. How big is the raise?', a: '6bb', wrong: ['4bb', '5bb', '9bb'], why: '3bb plus 1bb for each of the three limpers.' },
-  { id: 'size-2oop', q: 'Two limpers, you are out of position. How big is the raise?', a: '6bb', wrong: ['4bb', '5bb', '8bb'], why: '3bb, plus 2bb for the limpers, plus 1bb out of position.' },
+  { id: 'size-3ip', seats: ['UTG'], q: 'Three limpers, you are in position. How big is the raise?', a: '6bb', wrong: ['4bb', '5bb', '9bb'], why: '3bb plus 1bb for each of the three limpers.' },
+  { id: 'size-2oop', seats: ['CO'], q: 'Two limpers, you are out of position. How big is the raise?', a: '6bb', wrong: ['4bb', '5bb', '8bb'], why: '3bb, plus 2bb for the limpers, plus 1bb out of position.' },
   { id: 'pair', q: 'The lowest pair in the default range for raising a limper?', a: '88', wrong: ['22', '66', 'JJ'], why: '88+ raises by default. 77 is one of the six stronger optional raises, and 66-22 limp behind.' },
   { id: 'six', q: 'Which six optional raises always raise a limper who folds a lot?', a: '77, ATs, KTs, QTs, JTs, T9s', wrong: ['66, 55, 44, 33, 22, A9s', 'QJo, ATo, KTo, QTo, JTo, K9s', 'T8s, 97s, 86s, 76s, 65s, 54s'], why: 'Sevens, and five suited hands with a ten in them.' },
   { id: 'optional', q: 'You hold an optional raise and have no read on the limper. The default play?', a: 'Limp behind', wrong: ['Raise to 6bb', 'Fold', 'Go all-in'], why: 'Optional raises raise against limpers who fold a lot. Against anyone else, limping behind is the default.' },
@@ -212,7 +212,7 @@ export const FACTS = [
   { id: 'short-raise', q: 'The limper has only 25bb. Which hands still raise?', a: SHORT_STACK.text, wrong: ['The whole default range', 'Any suited connector', 'Nothing at all'], why: 'A short stack can go all-in over your raise, so raise only hands you are glad to call that with.' },
   { id: 'first', q: 'Being the first player to limp is...', a: 'Something to avoid', wrong: ['The default from early seats', 'Right with small pairs', 'Right on the button'], why: 'Raise or fold when nobody has entered the pot. Limping is only for behind other limpers.' },
   { id: 'bb', q: 'A player limps. You are in the big blind with a weak hand. Your play?', a: 'Check', wrong: ['Fold', 'Call 1bb', 'Raise to 5bb'], why: 'Your 1bb is already in, so the flop is free.' },
-  { id: 'sb', q: 'From the small blind, limping behind costs...', a: '0.5bb', wrong: ['1bb', 'Nothing', '1.5bb'], why: 'You have posted 0.5bb already. Adding the other half is called completing.' },
+  { id: 'sb', seats: ['SB'], q: 'From the small blind, limping behind costs...', a: '0.5bb', wrong: ['1bb', 'Nothing', '1.5bb'], why: 'You have posted 0.5bb already. Adding the other half is called completing.' },
 ];
 
 const SHORT_LEAD = (seat, stack) => `${seat} started the hand with only ${stack}bb and can go all-in over a raise.`;

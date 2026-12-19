@@ -7,6 +7,7 @@ import { stat } from '../store.js';
 import { weightedPick, pick } from '../dom.js';
 import { boxWeight, edgeWeight } from '../drill.js';
 import { bb, tablesWith, readSpot } from '../table.js';
+import { seatAt, dealAt } from '../players.js';
 import { threeBetSize } from '../sizing.js';
 import { readThreeBet } from '../threebet/model.js';
 import { behindThreat } from '../opponents.js';
@@ -257,9 +258,14 @@ export function adviseCall(spot, info = readSpot(spot), { sim = false } = {}) {
  * always has six seats and the answer is the play alone. `sim: true` is the
  * pre-flop simulator's version: any table size, the 3-bet sized, the decision timed.
  */
-export function nextCallSpot(getFilter, { sim = false } = {}) {
+export function nextCallSpot(getFilter, { sim = false, count = 6 } = {}) {
   return (round) => {
-    const chart = CHARTS.find((c) => c.id === getFilter()) || pick(CHARTS);
+    // At a smaller table, the raisers someone can cold-call there; one who is not there plays as at six.
+    const here = count < 6 ? CHARTS.filter((c) => callAt(c.id, count)) : CHARTS;
+    const asked = CHARTS.find((c) => c.id === getFilter());
+    const at = !here.length || (asked && !here.includes(asked)) ? 6 : count;
+    const chart = asked || pick(at < 6 ? here : CHARTS);
+    const callers = at < 6 ? CALLER_SEATS[chart.id].filter((seat) => seatAt(seat, at)) : CALLER_SEATS[chart.id];
     const want = weightedPick(WANT, (w) => w[1])[0];
     const weigh = want ? edgeWeight : foldWeight;
     const pool = handsIn(chart, want)
@@ -268,8 +274,8 @@ export function nextCallSpot(getFilter, { sim = false } = {}) {
     const hand = weightedPick(fresh.length ? fresh : pool,
       (x) => weigh(chart.dist.get(x)) * boxWeight(stat(TOPIC, 'hands', `${chart.id}:${x}`)));
     const table = {
-      players: sim ? pick(tablesWith(chart.id)) : 6,
-      hero: { seat: pick(CALLER_SEATS[chart.id]), hand },
+      players: at < 6 ? at : sim ? pick(tablesWith(chart.id)) : 6,
+      hero: { seat: pick(callers), hand },
       action: [[chart.id, 'raise', 3]],
     };
     const advice = adviseCall(table, readSpot(table), { sim });
@@ -307,10 +313,17 @@ export const SET_HANDS = SET_SPOTS.map((s) => quiet({ ...s, topic: TOPIC, bucket
 const between = (lo, hi) => lo + Math.random() * (hi - lo);
 
 // A small pair the chart calls, against a raise of some size from a seat in front.
-function setTable(call) {
+function setTable(call, table = 6) {
+  if (table < 6) {
+    const chart = pick(CHARTS.filter((c) => callAt(c.id, table)));
+    return { chart, call, hand: pick(setPairs(chart)), seat: pick(CALLER_SEATS[chart.id].filter((seat) => seatAt(seat, table))) };
+  }
   const chart = pick(CHARTS);
   return { chart, call, hand: pick(setPairs(chart)), seat: pick(CALLER_SEATS[chart.id]) };
 }
+
+/** Whether a raise from `raiser` can be cold-called at a table of n: the raiser and a caller both sit there. */
+export const callAt = (raiser, n) => seatAt(raiser, n) && (CALLER_SEATS[raiser] || []).some((seat) => seatAt(seat, n));
 
 /**
  * The arithmetic of set mining on its own. Three kinds of sum:
@@ -320,14 +333,14 @@ function setTable(call) {
  *           'raiser', 'you', or 'deep' when there is enough.
  * Each is kept under one key (see SUM_KINDS), so "Your misses" can list them.
  */
-export function nextSetSum(kind = pick(['need', 'even', 'enough', 'enough', 'enough']), shape = pick(['raiser', 'you', 'deep', 'deep'])) {
-  const { chart, call, hand, seat } = setTable(pick(RAISES));
+export function nextSetSum(kind = pick(['need', 'even', 'enough', 'enough', 'enough']), shape = pick(['raiser', 'you', 'deep', 'deep']), count = dealAt('coldcall').n) {
+  const { chart, call, hand, seat } = setTable(pick(RAISES), count);
   const need = call * SET_MINING.ruleMultiple;
   const even = call * SET_MINING.breakEvenMultiple;
   const base = {
     topic: TOPIC,
     bucket: 'sets',
-    players: 6,
+    players: count,
     hero: { seat, hand },
     action: [[chart.id, 'raise', call]],
     leaks: NO_TIPS,

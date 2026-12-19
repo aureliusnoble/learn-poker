@@ -374,11 +374,12 @@ function flopTable(villains, read = null) {
 }
 
 /** One flop as the player who raised before it: bet or check. */
-export function betSpot(key) {
+export function betSpot(key, count = 6) {
   if (!BET_DECK.includes(key)) return null;
   const [kind, who] = key.split(':');
   const read = who === 'station' ? 'station' : null;
-  const villains = who === 'crowd' ? pick([2, 3]) : 1;
+  // A crowd is two or three callers; at three players only two others can call (js/players.js).
+  const villains = who === 'crowd' ? (count === 3 ? 2 : pick([2, 3])) : 1;
   let d;
   let words;
   let mark;
@@ -413,9 +414,20 @@ export function betSpot(key) {
 }
 
 /** Bet and check come up about equally. */
-export function nextBetSpot(round) {
+export function nextBetSpot(round, count = 6) {
   const bet = evenly(round, 'cbets');
-  return betSpot(nextKey(BET_DECK.filter((k) => bets(k) === bet), round, 'bet', 2));
+  return betSpot(nextKey(BET_DECK.filter((k) => bets(k) === bet && (count >= 3 || cbetFits('bet', k, count))), round, 'bet', 2), count);
+}
+
+/**
+ * Whether an item can be dealt at a table of `count` players: a pot holds at
+ * most count - 1 others. Heads-up there is no crowd; at three, no hand against three.
+ */
+export function cbetFits(bucket, key, count) {
+  if (count >= 4) return true;
+  if (bucket === 'bet') return count >= 3 || !String(key).endsWith(':crowd');
+  if (bucket === 'hand') { const hand = handOf(key); return !!hand && (hand.opponents || 1) <= count - 1; }
+  return true;
 }
 
 // ---- Play the hand
@@ -517,10 +529,10 @@ function again(hand, i, at) {
 }
 
 /** Hands never met come first, then the least settled. No hand twice in a round until all have come. */
-export function nextHandSpot(round) {
+export function nextHandSpot(round, count = 6) {
   const r = round || {};
   if (!Array.isArray(r.hands) || !r.hands.length) {
-    const order = HAND_DECK.map((key) => ({ key, at: (stat(TOPIC, 'hand', key) ? 0 : 1) + Math.random() ** (1 / boxWeight(stat(TOPIC, 'hand', key))) })).sort((x, y) => y.at - x.at).map((x) => x.key);
+    const order = HAND_DECK.filter((key) => count >= 4 || cbetFits('hand', key, count)).map((key) => ({ key, at: (stat(TOPIC, 'hand', key) ? 0 : 1) + Math.random() ** (1 / boxWeight(stat(TOPIC, 'hand', key))) })).sort((x, y) => y.at - x.at).map((x) => x.key);
     const last = (r.recent || [])[(r.recent || []).length - 1];
     if (order.length > 1 && order[0] === last) order.push(order.shift());
     r.hands = order;
@@ -531,17 +543,17 @@ export function nextHandSpot(round) {
 // ---- Lists
 
 const DRILLS = {
-  bet: { keys: BET_DECK, spot: betSpot, title: (k) => BET_TITLE[k], why: (k) => BET_WHY[k] || BET_WHY[k.split(':')[0]] },
+  bet: { keys: BET_DECK, spot: (k, count) => betSpot(k, count), title: (k) => BET_TITLE[k], why: (k) => BET_WHY[k] || BET_WHY[k.split(':')[0]] },
   hand: { keys: HAND_DECK, spot: (k) => handSpot(k), title: (k) => handOf(k).title, why: (k) => handOf(k).streets.map((s, i) => `${STREET[i][0].toUpperCase()}${STREET[i].slice(1)}: ${s.rule || (s.lean ? `${s.lean} or ${s.lean === 'bet' ? 'check' : 'bet'}` : 'no rule')}`).join('. ') + '.' },
 };
 export const BUCKETS = Object.keys(DRILLS);
 export const logFor = (bucket) => `${TOPIC}/${bucket}`;
-export const keysFor = (bucket) => (DRILLS[bucket] ? DRILLS[bucket].keys : []);
+export const keysFor = (bucket, count = 6) => (DRILLS[bucket] ? DRILLS[bucket].keys.filter((key) => count >= 4 || cbetFits(bucket, key, count)) : []);
 
 /** The spot for a key from either drill, marked with the drill it belongs to. */
-export function spotAt(key) {
+export function spotAt(key, count = 6) {
   for (const [bucket, drill] of Object.entries(DRILLS)) {
-    if (drill.keys.includes(key)) return { ...drill.spot(key), topic: TOPIC, bucket };
+    if (drill.keys.includes(key)) return { ...drill.spot(key, count), topic: TOPIC, bucket };
   }
   return null;
 }

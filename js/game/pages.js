@@ -12,6 +12,7 @@ import * as saved from './saved.js';
 import { winningCards } from './winning.js';
 import { currentDecision, decisionsOf, gameCounts, accuracy, goodCounts } from './advisor.js';
 import { advisorLine, whyPanel, mistakeHead, countsLine, countsRest, accuracyText } from './advisorview.js';
+import { chosenPlayers } from '../players.js';
 import {
   NAMES, TABLES, tableName, DEFAULT_SETUP, OLD_AMOUNTS, checkSetup, gameOptions, chips, signed, dayWords, ordinal,
   finishWords, finishShort, chipsShort, totals, handLines, chipLine, sayEvent, endWords, winnersOf, together,
@@ -126,13 +127,21 @@ function pastGames(redraw) {
       : h('button', { type: 'button', class: 'linkbtn gpast__delete', onclick: () => { deleting = true; redraw(); } }, 'Delete past games'));
 }
 
+let prefilled = null;
+
 export function setupPage(root) {
   const main = shell(root, { title: 'Play a full game', back: 'home' });
+  const fresh = !draft;
   if (!draft) {
     draft = { ...DEFAULT_SETUP, ...saved.lastSetup() };
     // A set-up left on the old amounts moves to the new ones; one the player chose stays.
     if (['stack', 'sb', 'bb'].every((k) => draft[k] === OLD_AMOUNTS[k])) Object.assign(draft, { stack: DEFAULT_SETUP.stack, sb: DEFAULT_SETUP.sb, bb: DEFAULT_SETUP.bb });
   }
+  // Players starts from the count you learn for (js/players.js) when the game offers it, 4 to 6;
+  // otherwise from the last game. Changing it here leaves the setting alone.
+  const chosen = chosenPlayers();
+  if (chosen >= 4 && (fresh || chosen !== prefilled)) draft.players = chosen;
+  prefilled = chosen;
   let confirming = false;
   let dealing = false;
   let otherStack = !STACKS.includes(draft.stack);

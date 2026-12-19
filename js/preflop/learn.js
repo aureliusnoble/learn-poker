@@ -5,7 +5,8 @@ import { shell, segmented, rangeGrid, legend, handTag, seatRuler } from '../comp
 import { POS, POSITIONS, LADDER, NOTE_ROWS, OPEN_SIZE_BB, additions, rowLabel, sortHands, atSeat } from '../ranges.js';
 import { HOOKS, SHARE_WORDS, SEAT_CODES } from '../data/preflop-ranges.js';
 import { SIZES_CARD } from '../data/cards.js';
-import { ANY_TABLE } from '../data/map.js';
+import { tableLine } from '../data/map.js';
+import { players, dealAt, seatAt } from '../players.js';
 import { cheatSheet } from '../feedback.js';
 import { go } from '../nav.js';
 import { verdictLine } from './model.js';
@@ -15,8 +16,14 @@ let seat = 'UTG';
 
 export function learnOpen(root, params = {}) {
   if (POS[params.seat]) seat = params.seat;
-  const main = shell(root, { title: 'Cheat sheet', back: 'ch-open' });
+  const main = shell(root, { title: 'Cheat sheet', back: 'ch-open', chip: true });
   let focus = null;
+  // At your table only its seats; the cutoff's chart stays while the small blind, who uses it, is there.
+  const count = players();
+  const n = dealAt('open').n;
+  const shown = (id) => n >= 6 || seatAt(id, n) || (id === 'CO' && seatAt('SB', n));
+  const tabs = POSITIONS.filter((p) => n >= 6 || seatAt(p.id, n));
+  if (!tabs.some((p) => p.id === seat)) seat = tabs[0].id;
 
   function draw() {
     const pos = POS[seat];
@@ -55,21 +62,21 @@ export function learnOpen(root, params = {}) {
       // Which seat is yours, at a table of any size.
       h('section', { class: 'cheat__block' },
         h('h2', { class: 'h2' }, 'Your seat, counted from the button'),
-        seatRuler(),
-        h('p', { class: 'okey' }, ANY_TABLE)),
+        seatRuler(count),
+        h('p', { class: 'okey' }, tableLine(count))),
 
       // The four lowest hands of each seat as one code, as the lessons teach them.
       cheatSheet([{
         title: 'One code for each seat',
         rows: [
           ['What it lists', 'Lowest pair, suited ace, offsuit ace, suited king'],
-          ...LADDER.map((id) => [id === 'CO' ? 'Cutoff and small blind' : POS[id].name, SEAT_CODES[id]]),
+          ...LADDER.filter(shown).map((id) => [id === 'CO' ? 'Cutoff and small blind' : POS[id].name, SEAT_CODES[id]]),
         ],
       }]),
 
       h('section', { class: 'block' },
         h('h2', { class: 'h2' }, 'The hands, seat by seat'),
-        segmented(POSITIONS.map((p) => ({ value: p.id, label: p.id })), seat, (v) => { seat = v; focus = null; draw(); }, 'Seat'),
+        segmented(tabs.map((p) => ({ value: p.id, label: p.id })), seat, (v) => { seat = v; focus = null; draw(); }, 'Seat'),
         h('div', { class: 'headline' },
           h('div', null,
             h('p', { class: 'eyebrow' }, pos.name),
@@ -103,7 +110,7 @@ export function learnOpen(root, params = {}) {
         h('p', { class: 'okey' }, 'The lowest hand you open in each row, seat by seat. ',
           h('strong', null, 's'), ' is suited, ', h('strong', null, 'o'), ' is offsuit. A ', h('strong', null, '+'),
           ' means that hand and every stronger one in its row.'),
-        lowestTable(src)),
+        lowestTable(src, LADDER.filter(shown))),
 
       cheatSheet([SIZES_CARD]),
     );
@@ -112,15 +119,15 @@ export function learnOpen(root, params = {}) {
   draw();
 }
 
-function lowestTable(current) {
+function lowestTable(current, ladder = LADDER) {
   return h('div', { class: 'tablewrap' },
     h('table', { class: 'cutoffs' },
       h('thead', null, h('tr', null,
         h('th', { scope: 'col' }, 'Row'),
-        LADDER.map((id) => h('th', { scope: 'col', class: id === current ? 'is-current' : '' }, id === 'CO' ? 'CO · SB' : id)))),
+        ladder.map((id) => h('th', { scope: 'col', class: id === current ? 'is-current' : '' }, id === 'CO' ? 'CO · SB' : id)))),
       h('tbody', null, NOTE_ROWS.map((key) => h('tr', null,
         h('th', { scope: 'row' }, rowLabel(key)),
-        LADDER.map((id) => {
+        ladder.map((id) => {
           const label = POS[id].rows[key].label;
           return h('td', { class: `${id === current ? 'is-current' : ''} ${label ? '' : 'is-none'}`.trim() }, label || 'none');
         }))))));

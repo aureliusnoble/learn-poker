@@ -304,17 +304,39 @@ export function foldGap(hand) {
   return gap;
 }
 const SPEC = [...PLAYABLE].filter((h) => !DEFAULT.has(h));
+
+// Which kinds of table a count can hold: a crowd needs three seats before the blinds, the
+// others but the blind one need two (a limper and you), and a blind needs one limper.
+const kindAt = (kind, n) => (kind === 'crowd' ? n >= 5 : kind === 'blind' ? n >= 3 : n >= 4);
+
+/**
+ * Whether the hand under `limped:<hand>` can be dealt at a table of n. Only a
+ * blind can face a limp at three players, out of position: there the firm hands
+ * are dealt (STRONG, OVER and the folds).
+ */
+export function limpFits(hand, n) {
+  if (n >= 4) return true;
+  if (n < 3) return false;
+  return STRONG.has(hand) || OVER.has(hand) || JUNK.includes(hand);
+}
 const count = (n) => (n === 1 ? 'A limper' : n === 2 ? 'Two limpers' : 'Three limpers');
 
 /**
  * A table with limpers in front of you, weighted towards the decisions the
  * book is firm about. `theme` narrows it to what one lesson taught.
  */
-export function nextLimpSpot(round, theme = 'ALL') {
-  const kinds = KIND_W[theme] || KIND_W.ALL;
+export function nextLimpSpot(round, theme = 'ALL', table = 6) {
+  let kinds = KIND_W[theme] || KIND_W.ALL;
+  let at = table;
+  if (at < 6) {
+    // At a smaller table only the kinds that fit it; a theme with none there is dealt as at six.
+    const here = Object.fromEntries(Object.entries(kinds).filter(([k]) => kindAt(k, at)));
+    if (Object.keys(here).length) kinds = here;
+    else at = 6;
+  }
   const kind = weightedPick(Object.keys(kinds), (k) => kinds[k]);
   // A crowd needs two seats in front of the hero, so it is not dealt four-handed.
-  const players = kind === 'crowd' ? pick([6, 6, 5]) : pick([6, 6, 5, 4]);
+  const players = at < 6 ? at : kind === 'crowd' ? pick([6, 6, 5]) : pick([6, 6, 5, 4]);
   const order = SEATS_BY_COUNT[players];
   const early = order.filter((s) => s !== 'SB' && s !== 'BB');
 

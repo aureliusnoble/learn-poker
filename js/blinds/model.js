@@ -13,6 +13,7 @@ import {
 import { expand, POS, OPEN_SIZE_BB, ROW_KEYS, describeHand, rowOf, rowHands, rowNoun, rankPlural } from '../ranges.js';
 import { makeChart, handsIn } from '../charts.js';
 import { readSpot, tablesWith, bb } from '../table.js';
+import { seatAt, dealAt } from '../players.js';
 import { threeBetSize, stealSize } from '../sizing.js';
 import { stat } from '../store.js';
 import { weightedPick, pick } from '../dom.js';
@@ -208,10 +209,15 @@ function stealSized(spot, advice, info = readSpot(spot)) {
  * asks for six seats every time: the table size changes nothing here, and the
  * blinds stay where the eye expects them. The simulator leaves it open.
  */
+// Who steals, and who raises into the blinds: the button most often.
+const STEALERS = ['CO', 'BTN', 'BTN', 'SB'];
+const OPENERS = ['BTN', 'BTN', 'CO'];
+
 export function nextStealSpot(round, players = null, filter = 'ALL') {
   // The set after the first lesson: the button only, and no blind who 3-bets a lot yet.
   const first = filter === 'who';
-  const seat = first ? 'BTN' : pick(['CO', 'BTN', 'BTN', 'SB']);
+  // At a smaller table (js/players.js), only the stealing seats that sit there.
+  const seat = first ? 'BTN' : pick(players && players < 6 ? STEALERS.filter((s) => seatAt(s, players)) : STEALERS);
   const blinds = seat === 'SB' ? ['BB'] : ['SB', 'BB'];
   const two = blinds.length === 2;
   const mood = weightedPick(STEAL_MOODS.filter((m) => !first || m !== 'aggro'), (m) => MOODS[m]);
@@ -390,7 +396,7 @@ function defendQuestion(spot) {
 /** A late-position raise with you in one of the blinds. `players` fixes the table size, as for a steal. */
 export function nextDefendSpot(round, players = null) {
   const seat = pick(['SB', 'BB', 'BB']);
-  const opener = pick(['BTN', 'BTN', 'CO']);
+  const opener = pick(players && players < 6 ? OPENERS.filter((s) => seatAt(s, players)) : OPENERS);
   const size = pick([2.5, 3, 3]);
   const chart = DEFEND_CHART[seat];
   const want = weightedPick([[null, 4], ['gap', 4], ['value3bet', 2]], (w) => w[1])[0];
@@ -441,6 +447,8 @@ export function dressed(spot) {
 // cards: the hand is not what is being asked.
 
 const SUM = { topic: TOPIC, bucket: 'sums', players: 6 };
+// The sums are dealt at your table when the chapter has a path there (js/players.js).
+const sumBase = () => ({ ...SUM, players: dealAt('blinds').n });
 const BARS = BREAK_EVEN.map(([size, pct]) => ({ size, pct, shown: Math.round(pct) })).sort((a, b) => a.size - b.size);
 const FOLD_RATES = [60, 70, 80, 90];
 const opt = (n) => ({ id: String(n), label: `${n}%` });
@@ -450,7 +458,7 @@ const up = (a, b) => a - b;
 function evenSum(size) {
   const bar = BARS.find((b) => b.size === size);
   const base = {
-    ...SUM,
+    ...sumBase(),
     key: `even:${size}`,
     title: `The folds a ${bb(size)} raise needs`,
     why: `Risk ÷ (risk + reward): ${size} ÷ (${size} + ${STEAL_REWARD}) = ${size} ÷ ${size + STEAL_REWARD} = ${bar.shown}%${size === OPEN_SIZE_BB ? ', two times in three' : ''}.`,
@@ -490,7 +498,7 @@ function evenSum(size) {
 }
 
 const foldSpot = (a, b) => ({
-  ...SUM,
+  ...sumBase(),
   hero: { seat: 'BTN' },
   reads: { ...(a >= 80 ? { SB: 'nit' } : {}), ...(b >= 80 ? { BB: 'nit' } : {}) },
   notes: { SB: `Folds to ${a}% of steals`, BB: `Folds to ${b}% of steals` },
@@ -559,9 +567,11 @@ const PRICE_SHAPES = {
 function priceSum(shape) {
   const { seat, title, field } = PRICE_SHAPES[shape];
   const size = pick([3, 3, 2.5, 2]);
-  const opener = pick(['BTN', 'BTN', 'CO']);
+  const table = dealAt('blinds').n;
+  const opener = pick(table < 6 ? OPENERS.filter((s) => seatAt(s, table)) : OPENERS);
   const spot = {
     ...SUM,
+    players: table,
     hero: { seat },
     action: shape === 'bbcall' ? [[opener, 'raise', size], ['SB', 'call']] : [[opener, 'raise', size]],
   };

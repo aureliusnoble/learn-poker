@@ -7,7 +7,7 @@ import { CHAPTERS, chapterState, currentChapter, pathOf } from './chapters.js';
 import { chapterRow } from './chapter.js';
 import { plan, planWords, nextDue } from './today.js';
 import { installCard } from './install.js';
-import { chaptersReady } from './deal.js';
+import { chaptersReady, lessonDone } from './deal.js';
 import { PLAY_TITLE, PLAY_TEXT } from './play.js';
 import { current as gameInProgress } from './game/saved.js';
 
@@ -26,10 +26,16 @@ function nextDueWords(next) {
   return `Next review: ${when}, ${plural(next.n, 'item')}.`;
 }
 
+// Lesson 1 starts the course. Below six, a learner past it can still have
+// nothing that fits to practise: then there is no card, and Continue learning leads.
+const firstLesson = () => pathOf(CHAPTERS[0])[0];
+export const starting = (p) => p.kind === 'start' && !lessonDone(firstLesson().id);
+
 /** The one card that says what to do now. */
 function todayCard(p) {
   if (p.kind === 'start') {
-    const first = pathOf(CHAPTERS[0])[0];
+    if (!starting(p)) return null;
+    const first = firstLesson();
     return h('section', { class: 'hero' },
       h('p', { class: 'eyebrow' }, 'Start here'),
       h('h2', { class: 'hero__title' }, `Lesson 1: ${first.title}`),
@@ -89,7 +95,7 @@ function gameRow() {
 }
 
 export function home(root) {
-  const main = shell(root, { title: 'Learn Poker' });
+  const main = shell(root, { title: 'Learn Poker', chip: true });
   main.classList.add('page--home');
   const day = today();
   const streak = dayStreak();
@@ -104,7 +110,7 @@ export function home(root) {
     h('p', { class: 'lede home__top' }, h('span', null, lede), h('a', { class: 'home__about', href: '#about' }, 'About')),
     todayCard(p),
     playRow(),
-    p.kind !== 'start' && current ? continueRow(current) : null,
+    !starting(p) && current ? continueRow(current) : null,
     gameRow(),
     h('section', { class: 'block' },
       h('h2', { class: 'h2' }, 'Chapters'),

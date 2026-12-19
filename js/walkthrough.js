@@ -44,6 +44,7 @@ import { expand } from './ranges.js';
 import { verdict, drillFrame, stepRow, orderAnswers, playLike, midSentence as said } from './drill.js';
 import { record } from './store.js';
 import { go } from './nav.js';
+import { players } from './players.js';
 
 const CALLOUT = { term: 'New word', rule: 'Rule', why: 'Why', watch: 'Watch out', tip: 'Remember' };
 // One colour language on every chart.
@@ -64,7 +65,7 @@ const dealt = {};
 
 /**
  * `next`, when given, is where the last step's button goes: { route, params?, label }.
- * Left out, it is the lesson's own drill (`lesson.practice`).
+ * Left out, it is the lesson's own drill (`lesson.practice`); false, the button is Done.
  */
 export function walkthrough(root, lesson, { back, route, step = 1, next = null }) {
   const steps = lesson.steps;
@@ -176,8 +177,11 @@ export function walkthrough(root, lesson, { back, route, step = 1, next = null }
       h('p', { class: 'feedback__rule' }, rich(ask.why)));
   }
 
-  const onward = next || (lesson.practice ? { route: lesson.practice.route, params: lesson.practice.params || null, label: lesson.practice.label } : null);
+  const onward = next || (next !== false && lesson.practice ? { route: lesson.practice.route, params: lesson.practice.params || null, label: lesson.practice.label } : null);
   const practise = () => (onward ? go(onward.route, onward.params || null) : go(back));
+
+  // At a smaller table (js/players.js): a step's own line on that step. A lesson's line sits on its row of the chapter page.
+  const tableNote = (def.notes && def.notes[players()]) || null;
 
   function draw(moving) {
     const v = variant == null ? null : def.whatIf[variant];
@@ -193,6 +197,7 @@ export function walkthrough(root, lesson, { back, route, step = 1, next = null }
     const body = h('div', { class: 'guide__body' },
       // A "what if" takes over the heading and the words, so the screen never argues with itself.
       h('h2', { class: 'guide__head' }, v ? v.head || v.label : def.head),
+      !v && tableNote ? h('p', { class: 'tablenote' }, tableNote) : null,
       v ? h('p', { class: 'guide__text' }, rich(v.text))
         // Once the question is answered the words make way for the answer.
         : answered ? null : [].concat(def.text || []).map((x) => h('p', { class: 'guide__text' }, rich(x))),
@@ -239,7 +244,7 @@ export function walkthrough(root, lesson, { back, route, step = 1, next = null }
 
     frame.draw({
       progress: stepRow(at + 1, steps.length),
-      stage: c ? chartStage(c) : def.ruler ? seatRuler() : t ? t.el : null,
+      stage: c ? chartStage(c) : def.ruler ? seatRuler(6) : t ? t.el : null,
       tall: !!c,
       facts: c ? strip(c) : t ? t.facts : null,
       body,

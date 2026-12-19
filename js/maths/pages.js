@@ -6,6 +6,7 @@ import { CHEAT, TRICKS, CHART, BACKGROUND } from '../data/maths.js';
 import { cheatSheet } from '../feedback.js';
 import { spotDrill } from '../spotdrill.js';
 import { topicProgress } from '../topicprogress.js';
+import { players } from '../players.js';
 import {
   TOPIC, OUTS_FILTERS, CALL_FILTERS, nextPriceSpot, nextOutsSpot, nextChanceSpot, nextCallSpot, itemsOf, spotAt,
 } from '../maths.js';
@@ -33,7 +34,7 @@ function chart() {
 }
 
 export function learnMaths(root) {
-  const main = shell(root, { title: 'Cheat sheet', back: BACK });
+  const main = shell(root, { title: 'Cheat sheet', back: BACK, chip: true });
   // The decision first, then each of its numbers; the chart and the background last: they are for looking up.
   fill(main, cheatSheet(CHEAT, TRICKS), chart(), cheatSheet([BACKGROUND]));
 }
@@ -59,10 +60,10 @@ function drill(root, { route, bucket, next, filters = null, params = {} }) {
   });
 }
 
-export const priceDrill = (root) => drill(root, { route: 'm-price', bucket: 'price', next: (round) => nextPriceSpot(round) });
+export const priceDrill = (root) => drill(root, { route: 'm-price', bucket: 'price', next: (round) => nextPriceSpot(round, players()) });
 export const outsDrill = (root, params = {}) => drill(root, { route: 'm-outs', bucket: 'outs', next: nextOutsSpot, filters: OUTS_FILTERS, params });
 export const chanceDrill = (root) => drill(root, { route: 'm-chance', bucket: 'chance', next: (round) => nextChanceSpot(round) });
-export const callOrFoldDrill = (root, params = {}) => drill(root, { route: 'm-call', bucket: 'call', next: nextCallSpot, filters: CALL_FILTERS, params });
+export const callOrFoldDrill = (root, params = {}) => drill(root, { route: 'm-call', bucket: 'call', next: (round, filter) => nextCallSpot(round, filter, players()), filters: CALL_FILTERS, params });
 
 /** The spots named in `params.only`, from any of the four drills, on fresh cards each time. */
 export function missedDrill(root, params = {}) {

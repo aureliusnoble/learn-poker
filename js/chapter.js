@@ -8,13 +8,17 @@ import { h, fill } from './dom.js';
 import { shell, ICON } from './components.js';
 import { logOf } from './store.js';
 import { tick, asPct, TICK_ANSWERS, TICK_RIGHT, TICK_RULE } from './trend.js';
-import { CHAPTERS, chapterOf, chapterState, stepState, pathOf, sideDrills, lessonDone, currentChapter, basesDone } from './chapters.js';
-import { PATH, CHAPTER_LINE, ANY_TABLE } from './data/map.js';
+import { chapterOf, chapterState, stepState, pathOf, awayOf, partsOf, sideDrills, lessonDone, currentChapter, basesDone, chapterAfter } from './chapters.js';
+import { PATH, CHAPTER_LINE, CHAPTER_AT, OFF_LINE, BASE_AT, tableLine } from './data/map.js';
+import { players, awayTitle } from './players.js';
 import { dueCount } from './today.js';
 import { KINDS } from './sources.js';
 import { PLAY_TITLE, PLAY_TEXT } from './play.js';
 
 export { lessonDone, chapterState };
+
+// The chapters about the seats before the flop: at a smaller table their pages say which seats are left.
+const PREFLOP = ['table', 'open', 'threebet', 'coldcall', 'limp', 'squeeze', 'blinds'];
 
 /**
  * A chapter's standing for a list row: { text, done }.
@@ -22,6 +26,7 @@ export { lessonDone, chapterState };
  * due for review. A finished chapter with reviews due is not shown as done.
  */
 export function standing(chapter, state = chapterState(chapter), due = dueCount(chapter.id)) {
+  if (state.off) return { text: awayTitle(), short: awayTitle(), done: false, quiet: true };
   if (!state.started) return { text: 'Not started', short: 'Not started', done: false, quiet: true };
   const parts = [];
   if (state.score != null) parts.push(asPct(state.score));
@@ -88,29 +93,38 @@ function group(title, hint, rows) {
     h('nav', { class: 'menu', 'aria-label': title }, rows));
 }
 
-function row({ route, title, text, lead = null, right = null, ticked = false, next = false }) {
+function row({ route, title, text, note = null, lead = null, right = null, ticked = false, next = false }) {
   return h('a', { class: next ? 'menu__item menu__item--main' : 'menu__item', href: `#${route}` },
     lead,
     h('span', { class: 'menu__text' },
       h('span', { class: 'menu__title' }, title, next ? h('span', { class: 'pill pill--next' }, 'Next') : null),
-      text ? h('span', { class: 'menu__sub' }, text) : null),
+      text ? h('span', { class: 'menu__sub' }, text) : null,
+      note ? h('span', { class: 'menu__sub menu__note' }, note) : null),
     right ? h('span', { class: 'menu__stat' }, right) : null,
     ticked ? done() : null,
     h('span', { class: 'menu__go', html: ICON.go }));
 }
 
 export const chapterPage = (chapter) => (root) => {
-  const main = shell(root, { title: chapter.title, back: 'chapters' });
+  const main = shell(root, { title: chapter.title, back: 'chapters', chip: true });
   const state = chapterState(chapter);
   const due = dueCount(chapter.id);
-  const after = CHAPTERS[chapter.number];
+  const n = players();
+  const after = chapterAfter(chapter, n);
+  // A pre-flop chapter at a smaller table says which seats are left, or why it has no path there.
+  const atTable = n < 6 && PREFLOP.includes(chapter.id) ? (CHAPTER_AT[chapter.id] || {})[n] || tableLine(n) : null;
+  const away = awayOf(chapter, n);
+  const parts = partsOf(chapter, n);
 
+  // A lesson whose seat or pot is not at your table says so on its row (js/players.js).
+  const noteOf = (s) => (s.kind === 'lesson' && s.lesson.notes && s.lesson.notes[n]) || null;
   const step = ({ step: s, state: st }, i) => row({
     route: s.href,
     title: s.title,
     text: s.kind === 'lesson'
       ? (st.done ? 'Lesson · read' : `Lesson · ${s.lesson.steps.length} steps`)
       : `Drill · ${drillLine(st)}`,
+    note: noteOf(s),
     lead: h('span', { class: 'menu__num' }, String(i + 1)),
     ticked: st.done,
     next: state.next === s,
@@ -121,11 +135,25 @@ export const chapterPage = (chapter) => (root) => {
     return row({ route: d.route, title: d.title, text: d.text, right: t.n ? `${t.right} of ${t.n}` : null });
   };
 
-  const extras = sideDrills(chapter);
+  // A step that cannot happen at your table keeps its history but counts for nothing.
+  const awayRow = (s) => {
+    const st = stepState(s);
+    return row({
+      route: s.href,
+      title: s.title,
+      text: s.kind === 'lesson' ? (st.done ? 'Lesson · read' : `Lesson · ${s.lesson.steps.length} steps`) : `Drill · ${drillLine(st)}`,
+      note: noteOf(s),
+    });
+  };
+  const awayHint = `${away.every((s) => s.kind === 'drill') ? 'Drills for seats that are empty at your table.'
+    : n === 2 ? 'Steps not for your table.' : 'Steps for what cannot happen at your table.'} They do not count towards the chapter, and nothing in them is asked in practice.`;
+
+  const extras = sideDrills(chapter, n);
   fill(main,
     h('p', { class: 'lede' }, chapter.blurb),
     // Where the chapter sits on the map.
     CHAPTER_LINE[chapter.id] ? h('p', { class: 'mapline' }, CHAPTER_LINE[chapter.id]) : null,
+    atTable ? h('p', { class: 'mapline' }, atTable) : null,
     state.complete
       ? h('section', { class: 'note note--done' },
         h('p', null, h('strong', null, 'Every step is ticked. '), due ? 'Reviews keep it that way.' : 'Its hands come back in today’s practice when they are due.'),
@@ -138,16 +166,17 @@ export const chapterPage = (chapter) => (root) => {
         h('span', { class: 'menu__go', html: ICON.go }))
       : null,
     // A chapter may split its path into headed parts (`parts`: [{ title, hint, steps }]); the numbers run on.
-    chapter.parts
-      ? chapter.parts.map((part, n) => {
-        const from = chapter.parts.slice(0, n).reduce((sum, p) => sum + p.steps, 0);
-        return group(part.title, n ? part.hint : `${part.hint} ${TICK_RULE}`, state.steps.slice(from, from + part.steps).map((st, i) => step(st, from + i)));
+    state.off ? null : parts
+      ? parts.map((part, k) => {
+        const from = parts.slice(0, k).reduce((sum, p) => sum + p.steps, 0);
+        return group(part.title, k ? part.hint : `${part.hint} ${TICK_RULE}`, state.steps.slice(from, from + part.steps).map((st, i) => step(st, from + i)));
       })
       : group('The path', `Work down the list. ${TICK_RULE}`, [
         ...state.steps.map(step),
         // Where the path leads: the chapter's hands mixed with the others. It is not a step and ticks nothing.
         KINDS.some((k) => k.chapter === chapter.id) ? row({ route: 'play', title: PLAY_TITLE, text: `After the path: ${PLAY_TEXT[0].toLowerCase()}${PLAY_TEXT.slice(1)}` }) : null,
       ]),
+    away.length ? group(awayTitle(n), awayHint, away.map(awayRow)) : null,
     extras.length ? group('More practice', 'On the side. These do not count towards the chapter.', extras.map(side)) : null,
     chapter.sheet || chapter.tools
       ? group('Look it up', null, [
@@ -160,16 +189,21 @@ export const chapterPage = (chapter) => (root) => {
 
 /** The Chapters place: one path in the book's order, the base first, then what builds on it. */
 export function chaptersPage(root) {
-  const main = shell(root, { title: 'Your path' });
+  const main = shell(root, { title: 'Your path', chip: true });
   const current = currentChapter();
+  const n = players();
+  // The base stage's words follow the count: fewer of its chapters are on the path at two and three.
+  const words = (stage) => (stage.done && BASE_AT[n]
+    ? { ...stage, hint: BASE_AT[n].hint, done: BASE_AT[n].done ? stage.done : null, waiting: BASE_AT[n].done }
+    : { ...stage, waiting: 'When these four are done, you know enough to sit at a table.' });
   fill(main,
-    h('p', { class: 'mapline' }, ANY_TABLE),
-    PATH.map((stage) => h('section', { class: 'block' },
+    h('p', { class: 'mapline' }, tableLine(n)),
+    PATH.map(words).map((stage) => h('section', { class: 'block' },
       h('h2', { class: 'h2' }, stage.title),
       h('p', { class: 'hint' }, stage.hint),
       h('nav', { class: 'menu', 'aria-label': stage.title },
-        stage.chapters.map((id) => chapterOf(id)).map((c) => chapterRow(c, { current: c === current, blurb: CHAPTER_LINE[c.id] }))),
-      stage.done ? h('p', { class: basesDone() ? 'pathmark pathmark--done' : 'pathmark' }, basesDone() ? stage.done : 'When these four are done, you know enough to sit at a table.') : null)),
+        stage.chapters.map((id) => chapterOf(id)).map((c) => chapterRow(c, { current: c === current, blurb: (OFF_LINE[n] || {})[c.id] || CHAPTER_LINE[c.id] }))),
+      stage.done ? h('p', { class: basesDone() ? 'pathmark pathmark--done' : 'pathmark' }, basesDone() ? stage.done : stage.waiting) : null)),
     group('Mixed practice', null, [
       row({ route: 'play', title: PLAY_TITLE, text: PLAY_TEXT }),
     ]));

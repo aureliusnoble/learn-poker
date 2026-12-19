@@ -72,15 +72,13 @@ import { h } from './dom.js';
 import { handCards, cardRow, bars } from './components.js';
 import { describeHand, OPEN_SIZE_BB } from './ranges.js';
 import { OPPONENTS } from './opponents.js';
+import { SEATS_AT } from './players.js';
 
 export const TABLE_SEATS = ['UTG', 'MP', 'CO', 'BTN', 'SB', 'BB'];
 // With fewer players the earliest seats disappear. A seat is named by how far
 // it sits from the button, so its range stays the same at any table size.
-export const SEATS_BY_COUNT = {
-  6: ['UTG', 'MP', 'CO', 'BTN', 'SB', 'BB'],
-  5: ['MP', 'CO', 'BTN', 'SB', 'BB'],
-  4: ['CO', 'BTN', 'SB', 'BB'],
-};
+// Three players is the button and the blinds; heads-up the button posts the small blind.
+export const SEATS_BY_COUNT = SEATS_AT;
 export const seatsAt = (spot) => SEATS_BY_COUNT[spot.players || 6];
 export const tablesWith = (seat) => [6, 5, 4].filter((n) => SEATS_BY_COUNT[n].includes(seat));
 
@@ -88,6 +86,8 @@ export const SEAT_NAMES = {
   UTG: 'Under the gun', MP: 'Middle position', CO: 'Cutoff', BTN: 'Button', SB: 'Small blind', BB: 'Big blind',
 };
 const BLINDS = { SB: 0.5, BB: 1 };
+// Heads-up the button posts the small blind. It keeps its name: the SB chart is for a seat that acts first after the flop.
+const HEADS_UP = { BTN: 0.5, BB: 1 };
 // A seat after "You are": "under the gun", "in middle position", "on the button".
 const AT_SEAT = { UTG: 'under the gun', MP: 'in middle position', CO: 'in the cutoff', BTN: 'on the button', SB: 'in the small blind', BB: 'in the big blind' };
 
@@ -120,7 +120,8 @@ export function readSpot(spot) {
 
   const seats = {};
   // `chip` is what the seat's chip says: the blind it posted, then its latest action.
-  for (const seat of order) seats[seat] = { seat, status: 'waiting', label: '', put: BLINDS[seat] || 0, chip: BLINDS[seat] ? `${seat} ${BLINDS[seat]}` : '' };
+  const blind = n === 2 ? HEADS_UP : BLINDS;
+  for (const seat of order) seats[seat] = { seat, status: 'waiting', label: '', put: blind[seat] || 0, chip: blind[seat] ? `${seat} ${blind[seat]}` : '' };
   const snapshot = (step) => ({
     step,
     pot: order.reduce((sum, s) => sum + seats[s].put, 0),
@@ -303,6 +304,23 @@ const LAYOUT = {
       { side: 'l', seat: [12.5, 44], chip: [26, 56, 'l'], tall: { seat: [12.5, 42], chip: [25, 53, 'l'] } },
       { side: 't', seat: [50, 11.5], chip: [50, 31, 'c'], tall: { seat: [50, 8.5], chip: [50, 24, 'c'] } },
       { side: 'r', seat: [87.5, 44], chip: [74, 56, 'r'], tall: { seat: [87.5, 42], chip: [75, 53, 'r'] } },
+    ],
+  },
+  3: {
+    pot: [50, 41.5],
+    tall: { pot: [50, 37] },
+    places: [
+      HERO,
+      { side: 't', seat: [29, 11.5], chip: [29, 31, 'c'], tall: { seat: [29, 8.5], chip: [29, 24, 'c'] } },
+      { side: 't', seat: [71, 11.5], chip: [71, 31, 'c'], tall: { seat: [71, 8.5], chip: [71, 24, 'c'] } },
+    ],
+  },
+  2: {
+    pot: [50, 44],
+    tall: { pot: [50, 40] },
+    places: [
+      HERO,
+      { side: 't', seat: [50, 11.5], chip: [50, 31, 'c'], tall: { seat: [50, 8.5], chip: [50, 24, 'c'] } },
     ],
   },
 };

@@ -388,7 +388,20 @@ function nextKey(keys, round, bucket) {
   return weightedPick(fresh.length ? fresh : keys, (k) => boxWeight(stat(TOPIC, bucket, k)));
 }
 
-export const nextPriceSpot = (round) => priceSpot(nextKey(PRICE_DECK.map((x) => x.key), round, 'price'));
+export const nextPriceSpot = (round, count = 6) => priceSpot(nextKey(PRICE_DECK.map((x) => x.key).filter((k) => count >= 3 || mathsFits('price', k, count)), round, 'price'));
+
+/**
+ * Whether an item can be asked at a table of `count` players (js/players.js).
+ * Heads-up nobody can call in front of you: the price and call items with a
+ * caller (keys `<bet>:1`, `<hand>:<bet>:1...`) wait.
+ */
+export function mathsFits(bucket, key, count) {
+  if (count >= 3) return true;
+  const parts = String(key).split(':');
+  if (bucket === 'price') return parts[1] !== '1';
+  if (bucket === 'call') return parts[2] === '0';
+  return true;
+}
 
 // ---- Count the outs
 
@@ -666,10 +679,11 @@ const ANSWERS_IN = CALL_DECK.reduce((m, x) => m.set(cell(x), (m.get(cell(x)) || 
 const GIVEAWAY = 0.25;
 
 /** Deals so that calls and folds come about equally and neither the bet nor the read gives the answer. */
-export function nextCallSpot(round, filter = 'ALL') {
+export function nextCallSpot(round, filter = 'ALL', count = 6) {
   const mix = MIX[filter] || MIX.ALL;
   const kind = weightedPick(Object.keys(mix), (k) => mix[k]);
-  const pool = CALL_DECK.filter(KINDS_OF_CALL[kind]);
+  const every = CALL_DECK.filter(KINDS_OF_CALL[kind]);
+  const pool = count >= 3 ? every : every.filter((x) => mathsFits('call', x.key, count));
   const recent = (round && round.recent) || [];
   const fresh = pool.filter((x) => !recent.slice(-3).includes(x.key));
   const from = fresh.length ? fresh : pool;
@@ -682,7 +696,11 @@ export function nextCallSpot(round, filter = 'ALL') {
 // ---- Lists
 
 /** The keys a drill deals on one filter: what today's practice counts as still to meet. */
-export function keysFor(bucket, filter = 'ALL') {
+export function keysFor(bucket, filter = 'ALL', count = 6) {
+  const keys = keysAtSix(bucket, filter);
+  return count >= 3 ? keys : keys.filter((k) => mathsFits(bucket, k, count));
+}
+function keysAtSix(bucket, filter) {
   if (bucket === 'price') return PRICE_DECK.map((x) => x.key);
   if (bucket === 'outs') return outsKeys(filter);
   if (bucket === 'chance') return CHANCE_DECK;

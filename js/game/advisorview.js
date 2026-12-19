@@ -40,12 +40,10 @@ const NONE = {
   book: 'No rule yet: the lessons do not decide this spot.',
 };
 
-/** The line that says the charts were not made for this table, or null. */
+/** The line that says the charts were not made for these stacks, or null. */
 export function contextNote(note) {
-  if (!note) return null;
-  const few = note.players ? `${note.players === 2 ? 'two' : 'three'} players` : null;
-  const short = note.short != null ? `${Math.round(note.short)}bb to win or lose` : null;
-  return `The charts are made for four to six players with 100bb each. Here: ${[few, short].filter(Boolean).join(', ')}. Take this as a guide.`;
+  if (!note || note.short == null) return null;
+  return `The charts are made for 100bb stacks. Here: ${Math.round(note.short)}bb to win or lose. Take this as a guide.`;
 }
 
 // The lesson that teaches each size rule: a wrong size links there, not to the lesson of the hand.
@@ -132,8 +130,7 @@ export function wordsOf(d) {
   const tools = () => toolsOf(d, hand, info);
   const source = sizeMiss && SIZE_LESSON[hand.size.key.split(':')[0]] ? lessonLink(SIZE_LESSON[hand.size.key.split(':')[0]]) || told.source : told.source;
   if (guide && guide.kind === 'table') {
-    const assumes = [guide.players ? 'four to six players' : null, guide.short != null ? 'full stacks' : null].filter(Boolean).join(' and ');
-    return { tone: 'guide', ok: null, head: 'A guide only.', line: `Guide: the chart's play is ${plays}. It assumes ${assumes}.`, why, note, source, tools, first: null };
+    return { tone: 'guide', ok: null, head: 'A guide only.', line: `Guide: the chart's play is ${plays}. It assumes full stacks.`, why, note, source, tools, first: null };
   }
   if (guide) {
     const none = sizeMiss ? `the size is ${inChips(d.size.text)}` : `the play is ${plays}`;

@@ -45,6 +45,8 @@ export default [
     chapter: 'open',
     title: 'Your first raise',
     blurb: 'Under the gun: raise or fold, and the four hands to remember.',
+    // A line under the lesson where its seat or its pot cannot happen at your table (js/players.js).
+    notes: { 5: 'Empty seat: read for the method.', 4: 'Empty seat: read for the method.', 3: 'Empty seat: read for the method.' },
     practice: { route: 'open-drill', label: 'Raise or fold', params: { filter: 'UTG' } },
     steps: [
       {
@@ -174,6 +176,8 @@ export default [
     chapter: 'open',
     title: 'Reading the chart',
     blurb: 'One square for every hand, one lowest hand per row.',
+    // A line under the lesson where its seat or its pot cannot happen at your table (js/players.js).
+    notes: { 3: 'Empty seat: read for the method.' },
     practice: { route: 'open-edges', label: 'Lowest hand', params: { filter: 'UTG' } },
     steps: [
       {
@@ -269,6 +273,8 @@ export default [
     chapter: 'open',
     title: `Middle position adds ${MP_ADDS.length}`,
     blurb: 'One seat later, each lowest hand drops one rank.',
+    // A line under the lesson where its seat or its pot cannot happen at your table (js/players.js).
+    notes: { 4: 'Empty seat: read for the method.', 3: 'Empty seat: read for the method.' },
     practice: { route: 'open-drill', label: 'Raise or fold', params: { filter: 'MP' } },
     steps: [
       {
@@ -357,6 +363,8 @@ export default [
     chapter: 'open',
     title: 'The cutoff',
     blurb: 'Every pair and every suited ace. Kings and offsuit aces drop one more.',
+    // A line under the lesson where its seat or its pot cannot happen at your table (js/players.js).
+    notes: { 3: 'The small blind uses this chart.' },
     practice: { route: 'open-drill', label: 'Raise or fold', params: { filter: 'CO' } },
     steps: [
       {

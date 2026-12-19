@@ -2,6 +2,8 @@
 import { h, pct } from './dom.js';
 import { handAt, POS, RANKS, rowOf, rowHands } from './ranges.js';
 import { CHAPTERS } from './chapters.js';
+import { players, setPlayers, COUNTS, SEATS_AT, SHEET_LINES } from './players.js';
+import { tableLine } from './data/map.js';
 
 export const ICON = {
   back: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -53,7 +55,7 @@ function tabBar(active) {
  * title, so it is always clear where you are. `bar` says whether the bottom
  * bar shows: left out, the router's choice for the page stands.
  */
-export function shell(root, { title, back = null, bar = frameContext.bar }) {
+export function shell(root, { title, back = null, bar = frameContext.bar, chip = false }) {
   const main = h('main', { class: 'page' });
   const chapter = back ? CHAPTERS.find((c) => c.route === back) : null;
   root.replaceChildren(
@@ -63,12 +65,67 @@ export function shell(root, { title, back = null, bar = frameContext.bar }) {
         h('div', { class: 'bar__titles' },
           chapter && chapter.title !== title ? h('p', { class: 'bar__kicker' }, chapter.title) : null,
           h('h1', { class: back != null ? 'bar__title' : 'bar__title bar__title--home' }, title)),
+        chip ? playersChip() : null,
       ),
       main,
       bar ? tabBar(frameContext.tab) : null,
     ),
   );
   return main;
+}
+
+// ---- Players at your table (js/players.js)
+
+const TABLE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><ellipse cx="12" cy="12" rx="9" ry="6" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+
+/**
+ * The chip at the right of the header: how many players sit at your table.
+ * It opens a sheet with the five counts and what changes at the one chosen.
+ * The page is drawn again when the sheet closes on a new count.
+ */
+function playersChip() {
+  const n = players();
+  return h('button', {
+    type: 'button',
+    class: 'bar__players',
+    'aria-label': `${n} players at your table. Change`,
+    'aria-haspopup': 'dialog',
+    onclick: (e) => playersSheet(e.currentTarget),
+  }, h('span', { class: 'bar__playersicon', html: TABLE_ICON }), h('b', null, String(n)), '\u00a0players');
+}
+
+function playersSheet(chip) {
+  const was = players();
+  const host = h('div', { class: 'players__sheet' });
+  const shut = () => {
+    host.remove();
+    if (players() === was) { chip.focus({ preventScroll: true }); return; }
+    // The page is drawn again with a new chip: focus goes to that one.
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    const back = () => { const now = document.querySelector('.bar__players'); if (now) now.focus({ preventScroll: true }); };
+    back();
+    requestAnimationFrame(back);
+  };
+  const draw = () => {
+    const n = players();
+    host.replaceChildren(
+      h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Players at your table' },
+        h('p', { class: 'sheet__title' }, 'Players at your table'),
+        // The sentence sits above the buttons, so they stay put as it changes.
+        h('p', { class: 'sheet__text', 'aria-live': 'polite' }, SHEET_LINES[n]),
+        h('div', { class: 'sheet__options sheet__options--count' }, COUNTS.map((c) => h('button', {
+          type: 'button',
+          class: c === n ? 'sheet__opt is-on' : 'sheet__opt',
+          'aria-pressed': String(c === n),
+          onclick: () => { setPlayers(c); draw(); host.querySelector('.sheet__opt.is-on').focus({ preventScroll: true }); },
+        }, h('span', null, String(c))))),
+        h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn btn--primary', onclick: shut }, 'Done'))));
+  };
+  host.onclick = (e) => { if (e.target === host) shut(); };
+  host.onkeydown = (e) => { if (e.key === 'Escape') shut(); };
+  draw();
+  (chip.closest('.frame') || document.body).append(host);
+  host.querySelector('.sheet__opt.is-on').focus({ preventScroll: true });
 }
 
 /** A one-of-many switch. The caller redraws on change. */
@@ -335,14 +392,19 @@ export const RULER = [['UTG', '3'], ['MP', '2'], ['CO', '1'], ['BTN', 'D'], ['SB
  * The ruler: a seat is how far it sits before the button, at any table. With
  * fewer players the seats at the far (left) end are the empty ones.
  */
-export function seatRuler() {
+export function seatRuler(count = players()) {
+  const here = SEATS_AT[count] || SEATS_AT[6];
+  // The faded seats are named for a screen reader; the page's table line says the rest.
+  const gone = RULER.map(([id]) => id).filter((id) => !here.includes(id)).map((id) => SEAT_NAME[id]);
+  const empty = gone.length ? ` Empty at ${count} players: ${gone.join(', ')}. ${tableLine(count)}` : '';
   return h('div', {
     class: 'ruler',
     role: 'img',
-    'aria-label': 'Seats counted back from the button: the cutoff is one before it, middle position two before, under the gun three before. The small blind and the big blind are the two seats after the button.',
+    'aria-label': `Seats counted back from the button: the cutoff is one before it, middle position two before, under the gun three before. The small blind and the big blind are the two seats after the button.${empty}`,
   },
-  h('ol', { class: 'ruler__seats' }, RULER.map(([id, n]) => h('li', { class: `ruler__seat${n ? '' : ' ruler__seat--blind'}` },
+  h('ol', { class: 'ruler__seats' }, RULER.map(([id, n]) => h('li', { class: `ruler__seat${n ? '' : ' ruler__seat--blind'}${here.includes(id) ? '' : ' ruler__seat--empty'}` },
     h('span', { class: n === 'D' ? 'ruler__n ruler__n--dealer' : 'ruler__n' }, n),
     h('span', { class: 'ruler__name' }, id)))),
   h('p', { class: 'ruler__ends' }, h('span', null, 'seats before the button'), h('span', null, 'the blinds')));
 }
+const SEAT_NAME = { UTG: 'under the gun', MP: 'middle position', CO: 'the cutoff', BTN: 'the button', SB: 'the small blind', BB: 'the big blind' };

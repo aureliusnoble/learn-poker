@@ -6,6 +6,7 @@ import { shell } from '../components.js';
 import { spotDrill } from '../spotdrill.js';
 import { ROUND } from '../drill.js';
 import { openSpotAt } from '../play.js';
+import { dealAt, optionsAt } from '../players.js';
 import { nextSteps } from '../chapters.js';
 import { TOPIC, pickHand, weakDeck, weakest, fromKeys, SEAT_OPTIONS, seatsFor, isSeatFilter } from './model.js';
 
@@ -71,15 +72,17 @@ export function openDrill(root, params = {}) {
     bucket: 'hands',
     total: ROUND,
     log: LOG,
-    filter: { label: 'Practise', options: SEAT_OPTIONS, get: () => seatFilter, set: (v) => { seatFilter = v; } },
+    filter: { label: 'Practise', options: optionsAt('open', SEAT_OPTIONS, seatFilter), get: () => seatFilter, set: (v) => { seatFilter = v; } },
     next: (round) => {
       // One obvious hand in a round: the rest sit next to a lowest hand.
       const easy = !round.easy && Math.random() < 0.12;
       if (easy) round.easy = 1;
       round.asked = round.asked || [];
-      const { seat, hand } = pickHand(seatsFor(seatFilter), round.asked, { easy });
+      // At your table, the seats that sit there (js/players.js).
+      const { n, seats } = dealAt('open', seatsFor(seatFilter));
+      const { seat, hand } = pickHand(seats, round.asked, { easy });
       round.asked.push(`${seat}:${hand}`);
-      return openSpotAt(seat, hand);
+      return openSpotAt(seat, hand, n);
     },
     // The cheat sheet opens on the seat with the most misses.
     steps: (round) => {

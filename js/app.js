@@ -14,7 +14,7 @@ import { learnThreeBet, chartDrill, spotsDrill, progressThreeBet } from './three
 import { learnCall, callDrill, callSpots, setTool, setDrill, progressCall } from './coldcall/pages.js';
 import { simulator, seatDrill, sizeDrill, factsDrill } from './play.js';
 import { progressPage, detailRoute } from './trends.js';
-import { CHAPTERS, afterLesson } from './chapters.js';
+import { CHAPTERS, lessonEnd } from './chapters.js';
 import { chapterPage, chaptersPage } from './chapter.js';
 import { walkthrough } from './walkthrough.js';
 import { learnLimp, limpDrill, limpSpots, progressLimp } from './limp/pages.js';
@@ -112,9 +112,9 @@ for (const chapter of CHAPTERS) {
   PLACE[detailRoute(chapter)] = 'progress';
   for (const lesson of chapter.lessons) {
     // The last step's button leads to what follows the lesson on the chapter's path, when that is a drill.
+    // When the lesson's own drill is not at your table (js/players.js), the button is Done.
     ROUTES[lesson.route] = (root, params) => {
-      const after = afterLesson(chapter, lesson);
-      const next = after && after.kind === 'drill' ? { route: after.route, label: after.title } : null;
+      const next = lessonEnd(chapter, lesson);
       return walkthrough(root, lesson, { back: chapter.route, route: lesson.route, step: params.step || 1, next });
     };
   }

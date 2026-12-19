@@ -16,6 +16,7 @@ import { boxWeight } from './drill.js';
 import { threeBetSize, fourBetSize } from './sizing.js';
 import { SEATS_BY_COUNT, tablesWith } from './table.js';
 import { openSpotAt, OPEN_LESSON, WRITTEN } from './advise.js';
+import { players, seatAt, chapterOn, spotFits, spotAtTable, dealAt, SEATS_AT } from './players.js';
 import { FACTS as OPEN_FACTS } from './data/preflop-ranges.js';
 import { FACTS as THREEBET_FACTS } from './data/threebet.js';
 import { FACTS as CALL_FACTS } from './data/coldcall.js';
@@ -53,9 +54,16 @@ const SEAT_CLUE = {
   UTG: 'You are three seats before the button: under the gun.',
 };
 
+// Heads-up the button posts the small blind and the big blind is the seat after it.
+const HEADS_UP_CLUE = {
+  BTN: 'You have the dealer button. Heads-up it posts the small blind.',
+  BB: 'You are the seat after the button: the big blind.',
+};
+
 /** "Which seat are you in?" for one seat at a table of `n`. */
 export function seatSpotAt(n, seat) {
   const seats = SEATS_BY_COUNT[n];
+  const clue = n === 2 ? HEADS_UP_CLUE[seat] : SEAT_CLUE[seat];
   return {
     key: `${n}:${seat}`,
     title: `${n} players`,
@@ -67,7 +75,7 @@ export function seatSpotAt(n, seat) {
     options: seats.map((s) => ({ id: s, label: s })),
     correct: [seat],
     leaks: Object.fromEntries(seats.filter((s) => s !== seat).map((s) => [s, 'seat'])),
-    why: `${SEAT_CLUE[seat]} At a ${n}-handed table the seats are ${seats.join(', ')}.`,
+    why: `${clue} At a ${n}-handed table the seats are ${seats.join(', ')}.`,
     quick: true,
   };
 }
@@ -85,6 +93,12 @@ export const FACT_SETS = [
 ];
 export const ALL_FACTS = FACT_SETS.filter((s) => s.facts)
   .flatMap((s) => s.facts.map((f) => ({ ...f, topic: s.value, bucket: 'facts', key: f.id, title: f.q })));
+
+/**
+ * Whether a fact is asked at a table of n: its chapter has a path there, and a
+ * fact about seats (`seats`) names one that sits there.
+ */
+export const factFits = (f, n = players()) => chapterOn(f.topic, n) && (!f.seats || f.seats.some((seat) => seatAt(seat, n)));
 
 const NUMBER = /^\d+(\.\d+)?(%|bb)$/;
 
@@ -115,26 +129,32 @@ const safely = (fn, otherwise = null) => {
 };
 
 /** A drill with a fixed list of spots. `within(spot, filter)` says which belong to a path step's filter. */
-function listSource({ route, topic, bucket, log, list, dress = (s) => s, within = () => true, sim = null }) {
+function listSource({ route, topic, bucket, log, list, dress = (s) => s, within = () => true, sim = null, fit = (s, n) => !s.hero || spotFits(s, n) }) {
   const all = () => safely(list, []) || [];
+  // A written hand is dealt at your table (js/players.js); at six, and for a sum made fresh, as it is.
   const make = (s) => {
-    const spot = s.make ? s.make() : dress(s);
+    const n = dealAt(topic).n;
+    const spot = s.make ? s.make() : dress(n < 6 && s.hero && spotFits(s, n) ? spotAtTable(s, n) : s);
     return { ...spot, key: keyOf(s), topic, bucket };
   };
+  // Whether an item can be asked at a table of n: its chapter has a path there, and its seats sit there.
+  const fits = (s, n) => n >= 6 ? true : chapterOn(topic, n) && safely(() => fit(s, n), false);
+  const here = (s) => fits(s, players());
   return {
     route, topic, bucket, log, sim,
     has: (key) => all().some((s) => keyOf(s) === key),
+    fits: (key, n = players()) => { const s = all().find((x) => keyOf(x) === key); return !!s && fits(s, n); },
     find: (key) => {
       const s = all().find((x) => keyOf(x) === key);
       return s ? safely(() => make(s)) : null;
     },
     // The first spot not met yet, in the order the chapter wrote them.
     fresh: (filter, avoid) => {
-      const s = all().find((x) => !stat(topic, bucket, keyOf(x)) && !avoid.has(keyOf(x)) && (!filter || safely(() => within(x, filter), true)));
+      const s = all().find((x) => !stat(topic, bucket, keyOf(x)) && !avoid.has(keyOf(x)) && here(x) && (!filter || safely(() => within(x, filter), true)));
       return s ? safely(() => make(s)) : null;
     },
     // How many of its spots have not been met yet.
-    left: (filter) => all().filter((x) => !stat(topic, bucket, keyOf(x)) && (!filter || safely(() => within(x, filter), true))).length,
+    left: (filter) => all().filter((x) => !stat(topic, bucket, keyOf(x)) && here(x) && (!filter || safely(() => within(x, filter), true))).length,
     label: (key) => {
       const s = all().find((x) => keyOf(x) === key);
       return s ? { hand: s.hero && s.hero.hand ? s.hero.hand : null, text: s.title || s.q || '' } : null;
@@ -150,9 +170,12 @@ const SEATS = ['UTG', 'MP', 'CO', 'BTN', 'SB', 'BB'];
  * own (round) => spot. `at(key)` rebuilds one item where the drill allows it;
  * without it, the item is found by dealing until it comes up.
  */
-function genSource({ route, topic, bucket, log, gen, at = null, tries = 2500, size = Infinity, sim = null, label = null, keysFor = null, has = null }) {
-  // Spots found by `prime`, by key.
+function genSource({ route, topic, bucket, log, gen, at = null, tries = 2500, size = Infinity, sim = null, label = null, keysFor = null, has = null, fit = () => true }) {
+  // Whether an item can be asked at a table of n: its chapter has a path there, and `fit` says its seats sit there.
+  const fits = (key, n) => (n >= 6 ? fit(key, n) : chapterOn(topic, n) && !!safely(() => fit(key, n), false));
+  // Spots found by `prime`, by key, and the table size they were dealt for.
   let found = new Map();
+  let foundAt = 0;
   const deal = (filter, round) => {
     const spot = safely(() => gen(filter || 'ALL')(round));
     return spot && keyOf(spot) ? { ...spot, topic: spot.topic || topic, bucket: spot.bucket || bucket } : null;
@@ -165,6 +188,7 @@ function genSource({ route, topic, bucket, log, gen, at = null, tries = 2500, si
    */
   function prime(keys) {
     found = new Map();
+    foundAt = players();
     if (at) return;
     const want = new Set(keys);
     const round = scratch();
@@ -178,11 +202,14 @@ function genSource({ route, topic, bucket, log, gen, at = null, tries = 2500, si
     route, topic, bucket, log, sim,
     // A drill that names its items (`has`) leaves out a key kept from an older version of itself.
     has: has || (() => true),
+    fits: (key, n = players()) => fits(key, n),
     find: (key) => {
       if (at) {
         const spot = safely(() => at(key));
         return spot ? { ...spot, key, topic, bucket } : null;
       }
+      // Spots dealt for another table size are dealt again.
+      if (foundAt !== players()) found = new Map();
       if (!found.has(key)) prime([key]);
       return found.get(key) || null;
     },
@@ -195,7 +222,7 @@ function genSource({ route, topic, bucket, log, gen, at = null, tries = 2500, si
       let any = null;
       for (let i = 0; i < 40; i++) {
         const spot = deal(filter, round);
-        if (!mine(spot) || avoid.has(keyOf(spot))) continue;
+        if (!mine(spot) || avoid.has(keyOf(spot)) || !fits(keyOf(spot), players())) continue;
         const st = stat(topic, bucket, keyOf(spot));
         if (!st) return spot;
         if (!learning && !isKnown(st)) learning = spot;
@@ -207,7 +234,7 @@ function genSource({ route, topic, bucket, log, gen, at = null, tries = 2500, si
     // A source whose filters deal different items says which with `keysFor(filter)`.
     left: (filter) => {
       const met = bucketOf(topic, bucket);
-      const keys = keysFor ? keysFor(filter) : null;
+      const keys = keysFor ? keysFor(filter, players()) : null;
       return keys ? keys.filter((k) => !met[k]).length : Math.max(0, size - Object.keys(met).length);
     },
     // What an item is called in a list: its hand and seat, or the words the source gives.
@@ -223,9 +250,10 @@ function genSource({ route, topic, bucket, log, gen, at = null, tries = 2500, si
 /** One drill of the maths chapter: every item is rebuilt from its key, on fresh cards. */
 const mathsDrill = (route, bucket, size, next, at) => genSource({
   route, topic: maths.TOPIC, bucket, log: `maths/${bucket}`, size,
-  gen: (filter) => (round) => next(round, filter),
+  gen: (filter) => (round) => next(round, filter, players()),
   at,
-  keysFor: (filter) => maths.keysFor(bucket, filter),
+  keysFor: (filter, n) => maths.keysFor(bucket, filter, n),
+  fit: (key, n) => maths.mathsFits(bucket, key, n),
   label: (key) => ({ hand: null, text: maths.labelOf(bucket, key) }),
 });
 
@@ -257,10 +285,11 @@ const cbetDrill = (route, bucket, next, most = null) => ({
   ...(most ? { most } : {}),
   ...genSource({
   route, topic: cbet.TOPIC, bucket, log: cbet.logFor(bucket),
-  gen: () => (round) => next(round),
-  at: (key) => cbet.spotAt(key),
-  keysFor: () => cbet.keysFor(bucket),
+  gen: () => (round) => next(round, players()),
+  at: (key) => cbet.spotAt(key, players()),
+  keysFor: (filter, n) => cbet.keysFor(bucket, n),
   has: (key) => cbet.keysFor(bucket).includes(key),
+  fit: (key, n) => cbet.cbetFits(bucket, key, n),
   label: (key) => ({ hand: null, text: cbet.labelOf(bucket, key) }),
   }),
 });
@@ -269,53 +298,67 @@ const facts = (id) => listSource({
   route: `facts-${id}`, topic: id, bucket: 'facts', log: `${id}/facts`,
   list: () => ALL_FACTS.filter((f) => f.topic === id),
   dress: factSpot,
+  fit: (f, n) => factFits(f, n),
 });
 
 const tbGroup = (filter) => (threebet.GROUPS || []).find((g) => g.value === filter);
 
 export const SOURCES = [
-  genSource({
-    route: 'seats', topic: 'table', bucket: 'seats', log: 'table/seats', size: 15,
-    gen: () => () => {
-      const n = [6, 5, 4][Math.floor(Math.random() * 3)];
-      const seats = SEATS_BY_COUNT[n];
-      return seatSpotAt(n, seats[Math.floor(Math.random() * seats.length)]);
-    },
-    at: (key) => {
-      const [n, seat] = key.split(':');
-      return SEATS_BY_COUNT[n] && SEATS_BY_COUNT[n].includes(seat) ? seatSpotAt(Number(n), seat) : null;
-    },
-  }),
+  {
+    ...genSource({
+      route: 'seats', topic: 'table', bucket: 'seats', log: 'table/seats', size: 15,
+      gen: () => () => {
+        // At a smaller table, tables of that size only (js/players.js); at six, tables of six, five and four.
+        const n = players() < 6 ? players() : [6, 5, 4][Math.floor(Math.random() * 3)];
+        const seats = SEATS_BY_COUNT[n];
+        return seatSpotAt(n, seats[Math.floor(Math.random() * seats.length)]);
+      },
+      at: (key) => {
+        const [n, seat] = key.split(':');
+        return SEATS_BY_COUNT[n] && SEATS_BY_COUNT[n].includes(seat) ? seatSpotAt(Number(n), seat) : null;
+      },
+      fit: (key, n) => (n >= 6 ? ['6', '5', '4'] : [String(n)]).includes(key.split(':')[0]),
+      keysFor: (filter, n) => (n >= 6 ? null : SEATS_AT[n].map((seat) => `${n}:${seat}`)),
+    }),
+    // Below six the drill has one item a seat, so a session holds only those.
+    get most() { return players() < 6 ? players() : undefined; },
+  },
   genSource({
     route: 'open-drill', topic: 'open', bucket: 'hands', log: 'open/drill',
     gen: (filter) => (round) => {
-      const { seat, hand } = open.pickHand(open.seatsFor(open.isSeatFilter(filter) ? filter : 'ALL'), round.recent);
-      return openSpotAt(seat, hand);
+      const { n, seats } = dealAt('open', open.seatsFor(open.isSeatFilter(filter) ? filter : 'ALL'));
+      const { seat, hand } = open.pickHand(seats, round.recent);
+      return openSpotAt(seat, hand, n);
     },
     at: (key) => {
       const [seat, hand] = key.split(':');
-      return open.fromKeys([key]).length ? openSpotAt(seat, hand) : null;
+      return open.fromKeys([key]).length ? openSpotAt(seat, hand, seatAt(seat, dealAt('open').n) ? dealAt('open').n : 6) : null;
     },
+    fit: (key, n) => seatAt(key.split(':')[0], n),
   }),
   genSource({
     route: 'open-edges', topic: 'open', bucket: 'edges', log: 'open/edges', size: 60,
     gen: (filter) => (round) => {
-      const it = open.pickRow(open.seatsFor(open.isSeatFilter(filter) ? filter : 'ALL'), round.recent);
+      const it = open.pickRow(dealAt('open', open.seatsFor(open.isSeatFilter(filter) ? filter : 'ALL')).seats, round.recent);
       return open.edgeSpot(it.seat, it.row);
     },
     at: (key) => {
       const [seat, row] = key.split(':');
       return open.edgeSpot(seat, row);
     },
+    fit: (key, n) => seatAt(key.split(':')[0], n),
+    // At a smaller table, the rows of the seats that sit there; at six, all 60 by `size`.
+    keysFor: (filter, n) => (n >= 6 ? null : open.seatsFor('ALL').filter((seat) => seatAt(seat, n)).flatMap((seat) => open.quizRows(seat).map((row) => `${seat}:${row}`))),
   }),
   facts('open'),
   genSource({
     route: 'tb-charts', topic: 'threebet', bucket: 'hands', log: 'threebet/charts',
-    gen: (filter) => threebet.nextWhichSpot(() => ((threebet.WHICH_FILTERS || []).some((f) => f.value === filter) ? filter : 'ALL')),
+    gen: (filter) => threebet.nextWhichSpot(() => ((threebet.WHICH_FILTERS || []).some((f) => f.value === filter) ? filter : 'ALL'), dealAt('threebet').n),
     at: (key) => {
       const [seat, read, hand] = key.split(':');
-      return threebet.whichSpot(seat, read, hand);
+      return threebet.whichSpot(seat, read, hand, seatAt(seat, dealAt('threebet').n) ? dealAt('threebet').n : 6);
     },
+    fit: (key, n) => seatAt(key.split(':')[0], n),
   }),
   listSource({
     route: 'tb-spots', topic: 'threebet', bucket: 'spots', log: 'threebet/spots',
@@ -326,7 +369,8 @@ export const SOURCES = [
   facts('threebet'),
   genSource({
     route: 'call-drill', topic: 'coldcall', bucket: 'hands', log: 'coldcall/drill',
-    gen: (filter) => coldcall.nextCallSpot(() => filter),
+    gen: (filter) => coldcall.nextCallSpot(() => filter, { count: dealAt('coldcall').n }),
+    fit: (key, n) => coldcall.callAt(key.split(':')[0], n),
   }),
   listSource({
     route: 'call-spots', topic: 'coldcall', bucket: 'spots', log: 'coldcall/spots',
@@ -340,7 +384,8 @@ export const SOURCES = [
   facts('coldcall'),
   genSource({
     route: 'limp-drill', topic: 'limp', bucket: 'hands', log: 'limp/drill',
-    gen: (filter) => (round) => limp.nextLimpSpot(round, (limp.THEMES || []).some((t) => t.value === filter) ? filter : 'ALL'),
+    gen: (filter) => (round) => limp.nextLimpSpot(round, (limp.THEMES || []).some((t) => t.value === filter) ? filter : 'ALL', dealAt('limp').n),
+    fit: (key, n) => limp.limpFits(key.split(':')[1], n),
   }),
   listSource({
     route: 'limp-spots', topic: 'limp', bucket: 'spots', log: 'limp/spots',
@@ -350,7 +395,8 @@ export const SOURCES = [
   facts('limp'),
   genSource({
     route: 'sq-drill', topic: 'squeeze', bucket: 'hands', log: 'squeeze/drill',
-    gen: (filter) => (round) => squeeze.nextSqueezeSpot(round, (squeeze.FILTERS || []).some((f) => f.value === filter) ? filter : 'ALL'),
+    gen: (filter) => (round) => squeeze.nextSqueezeSpot(round, (squeeze.FILTERS || []).some((f) => f.value === filter) ? filter : 'ALL', dealAt('squeeze').n),
+    fit: (key, n) => squeeze.openersAt(n).includes(key.split(':')[0]),
   }),
   listSource({
     route: 'sq-spots', topic: 'squeeze', bucket: 'spots', log: 'squeeze/spots',
@@ -360,11 +406,13 @@ export const SOURCES = [
   facts('squeeze'),
   genSource({
     route: 'bl-steal', topic: 'blinds', bucket: 'steal', log: 'blinds/steal',
-    gen: () => (round) => blinds.nextStealSpot(round, 6),
+    gen: () => (round) => blinds.nextStealSpot(round, dealAt('blinds').n),
+    fit: (key, n) => seatAt(key.split(':')[0], n),
   }),
   genSource({
     route: 'bl-defend', topic: 'blinds', bucket: 'defend', log: 'blinds/defend',
-    gen: () => (round) => blinds.nextDefendSpot(round, 6),
+    gen: () => (round) => blinds.nextDefendSpot(round, dealAt('blinds').n),
+    fit: (key, n) => seatAt(key.split(':')[0], n),
   }),
   listSource({
     route: 'bl-spots', topic: 'blinds', bucket: 'spots', log: 'blinds/spots',
@@ -376,10 +424,10 @@ export const SOURCES = [
     list: () => blinds.SUM_KINDS,
   }),
   facts('blinds'),
-  mathsDrill('m-price', 'price', maths.PRICE_DECK.length, (round) => maths.nextPriceSpot(round), maths.priceSpot),
+  mathsDrill('m-price', 'price', maths.PRICE_DECK.length, (round, filter, n) => maths.nextPriceSpot(round, n), maths.priceSpot),
   mathsDrill('m-outs', 'outs', maths.OUTS_DECK.length, (round, filter) => maths.nextOutsSpot(round, maths.OUTS_FILTERS.some((f) => f.value === filter) ? filter : 'ALL'), (key) => maths.outsSpot(key)),
   mathsDrill('m-chance', 'chance', maths.CHANCE_DECK.length, (round) => maths.nextChanceSpot(round), maths.chanceSpot),
-  mathsDrill('m-call', 'call', maths.CALL_DECK.length, (round, filter) => maths.nextCallSpot(round, maths.CALL_FILTERS.some((f) => f.value === filter) ? filter : 'ALL'), maths.callSpot),
+  mathsDrill('m-call', 'call', maths.CALL_DECK.length, (round, filter, n) => maths.nextCallSpot(round, maths.CALL_FILTERS.some((f) => f.value === filter) ? filter : 'ALL', n), maths.callSpot),
   flopDrill('f-texture', 'texture', flop.nextTextureSpot, flop.textureSpot),
   flopDrill('f-hand', 'hand', flop.nextHandSpot, flop.handSpot),
   flopDrill('f-three', 'three', flop.nextThreeSpot, flop.threeSpot),
@@ -404,7 +452,8 @@ export const sourceFor = (route) => SOURCES.find((s) => s.route === route) || nu
 
 const all = (...ids) => (done) => ids.every((id) => done(id));
 // Short tables are met in chapter 1. Before that, every table has six seats.
-const sizeFor = (seat, done) => (done('table-seats') ? pick(tablesWith(seat).flatMap((n) => (n === 6 ? [6, 6, 6] : n === 5 ? [5, 5] : [4]))) : 6);
+// At a smaller table (js/players.js), only tables of that size.
+const sizeFor = (seat, done) => (players() < 6 ? players() : done('table-seats') ? pick(tablesWith(seat).flatMap((n) => (n === 6 ? [6, 6, 6] : n === 5 ? [5, 5] : [4]))) : 6);
 const tableOf = ({ players, hero, action, reads, notes, stacks, stats, sizeBase, id }) => {
   const t = { players: players || 6, hero, action: action || [] };
   if (reads && Object.keys(reads).length) t.reads = reads;
@@ -419,9 +468,10 @@ const tableOf = ({ players, hero, action, reads, notes, stacks, stats, sizeBase,
 /** A written hand from one deck, of those whose lessons are done: the least settled come up most. */
 const writtenFrom = (topic, bucket) => ({
   weight: 0.35,
-  ready: (done) => [...WRITTEN.values()].some((w) => w.deck.topic === topic && w.deck.bucket === bucket && w.deck.needs(w.spot).every(done)),
+  ready: (done) => [...WRITTEN.values()].some((w) => w.deck.topic === topic && w.deck.bucket === bucket && w.deck.needs(w.spot).every(done) && spotFits(w.spot, players())),
   deal: (round, done) => {
-    const pool = [...WRITTEN.values()].filter((w) => w.deck.topic === topic && w.deck.bucket === bucket && w.deck.needs(w.spot).every(done));
+    const pool = [...WRITTEN.values()].filter((w) => w.deck.topic === topic && w.deck.bucket === bucket && w.deck.needs(w.spot).every(done) && spotFits(w.spot, players()));
+    if (!pool.length) return null;
     const fresh = pool.filter((w) => !(round.recent || []).includes(w.spot.id));
     const w = weightedPick(fresh.length ? fresh : pool, (x) => boxWeight(stat(topic, bucket, x.spot.id)));
     return tableOf({ ...w.spot, id: w.spot.id });
@@ -431,9 +481,10 @@ const writtenFrom = (topic, bucket) => ({
 const SIM = {
   'open-drill': {
     weight: 1,
-    ready: (done) => Object.values(OPEN_LESSON).some(done),
+    ready: (done) => Object.keys(OPEN_LESSON).some((seat) => seatAt(seat) && done(OPEN_LESSON[seat])),
     deal: (round, done, { easy = false } = {}) => {
-      const seats = Object.keys(OPEN_LESSON).filter((seat) => done(OPEN_LESSON[seat]));
+      const seats = Object.keys(OPEN_LESSON).filter((seat) => seatAt(seat) && done(OPEN_LESSON[seat]));
+      if (!seats.length) return null;
       const { seat, hand } = open.pickHand(seats, round.recent || [], { easy });
       return { players: sizeFor(seat, done), hero: { seat, hand }, action: [] };
     },
@@ -441,22 +492,22 @@ const SIM = {
   'bl-steal': {
     weight: 1,
     ready: all('bl-who'),
-    deal: (round, done) => tableOf(blinds.nextStealSpot(round, done('table-seats') ? null : 6, done('bl-size') ? 'ALL' : 'who')),
+    deal: (round, done) => tableOf(blinds.nextStealSpot(round, players() < 6 ? players() : done('table-seats') ? null : 6, done('bl-size') ? 'ALL' : 'who')),
   },
   'bl-defend': {
     weight: 1,
     ready: all('bl-defend', 'tb-threebet'),
-    deal: (round, done) => tableOf(blinds.nextDefendSpot(round, done('table-seats') ? null : 6)),
+    deal: (round, done) => tableOf(blinds.nextDefendSpot(round, players() < 6 ? players() : done('table-seats') ? null : 6)),
   },
   'limp-drill': {
     weight: 1,
     ready: all('limp-raise'),
-    deal: (round, done) => tableOf(limp.nextLimpSpot(round, done('limp-reads') ? 'ALL' : done('limp-behind') ? 'limp' : 'raise')),
+    deal: (round, done) => tableOf(limp.nextLimpSpot(round, done('limp-reads') ? 'ALL' : done('limp-behind') ? 'limp' : 'raise', dealAt('limp').n)),
   },
   'call-drill': {
     weight: 1,
     ready: all('call-gap', 'tb-threebet'),
-    deal: (round, done) => tableOf(coldcall.nextCallSpot(() => (done('call-later') ? 'ALL' : 'UTG'), { sim: true })(round)),
+    deal: (round, done) => tableOf(coldcall.nextCallSpot(() => (done('call-later') ? 'ALL' : 'UTG'), { sim: true, count: dealAt('coldcall').n })(round)),
   },
   'call-sets': {
     // A small pair and two stacks. Half the time the stacks change nothing.
@@ -467,7 +518,7 @@ const SIM = {
   'sq-drill': {
     weight: 1,
     ready: all('sq-squeeze', 'sq-size'),
-    deal: (round, done) => tableOf(squeeze.nextSqueezeSpot(round, done('sq-overcall') ? 'ALL' : 'squeeze')),
+    deal: (round, done) => tableOf(squeeze.nextSqueezeSpot(round, done('sq-overcall') ? 'ALL' : 'squeeze', dealAt('squeeze').n)),
   },
   'tb-spots': writtenFrom('threebet', 'spots'),
   'call-spots': writtenFrom('coldcall', 'spots'),

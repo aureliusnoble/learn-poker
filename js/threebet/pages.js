@@ -8,6 +8,8 @@ import { topicProgress } from '../topicprogress.js';
 import { threeBetSize, fourBetSize } from '../sizing.js';
 
 import { TOPIC, STUDY_CHARTS, SEAT_CHARTS, GROUPS, WHICH_FILTERS, nextWhichSpot, statBySeat, describeAgainst } from './model.js';
+import { LADDER_CARD } from '../data/cards.js';
+import { dealAt, deckAt, rowsAt, labelAt } from '../players.js';
 
 const study = { id: STUDY_CHARTS[0].id };
 let whichFilter = 'ALL';
@@ -35,14 +37,20 @@ const PLAYERS = {
 
 /** The cheat sheet: sizes and value ranges first, the charts next, the rest below. */
 export function learnThreeBet(root) {
-  const main = shell(root, { title: 'Cheat sheet', back: 'ch-threebet' });
-  const draw = () => fill(main,
-    cheatSheet(CHEAT_FIRST),
-    h('h2', { class: 'h2' }, 'The charts'),
-    chartStudy(STUDY_CHARTS, study, draw),
-    cheatSheet([...CHEAT, PLAYERS], TRICKS),
-    h('section', { class: 'cheat__block' }, h('h2', { class: 'h2' }, 'Counting the bets'), ladder()),
-    moreDetail(LESSONS));
+  const main = shell(root, { title: 'Cheat sheet', back: 'ch-threebet', chip: true });
+  // At your table, only the raisers who sit there (js/players.js). The K-Q-J ladder stays whole: it is remembered by its three rungs.
+  const draw = () => {
+    const n = dealAt('threebet').n;
+    const first = n >= 6 ? CHEAT_FIRST : CHEAT_FIRST.map((b) => (b.rows && b !== LADDER_CARD ? { ...b, rows: rowsAt(b.rows, n) } : b));
+    const charts = n >= 6 ? STUDY_CHARTS : STUDY_CHARTS.map((c) => ({ ...c, name: labelAt(c.name, n) })).filter((c) => c.name !== null);
+    fill(main,
+      cheatSheet(first),
+      h('h2', { class: 'h2' }, 'The charts'),
+      chartStudy(charts, study, draw),
+      cheatSheet([...CHEAT, PLAYERS], TRICKS),
+      h('section', { class: 'cheat__block' }, h('h2', { class: 'h2' }, 'Counting the bets'), ladder()),
+      moreDetail(LESSONS));
+  };
   draw();
 }
 
@@ -56,7 +64,7 @@ export function chartDrill(root, params = {}) {
     topic: TOPIC,
     bucket: 'hands',
     total: 12,
-    next: nextWhichSpot(() => whichFilter),
+    next: nextWhichSpot(() => whichFilter, dealAt('threebet').n),
     filter: {
       label: 'Kind of question',
       options: WHICH_FILTERS,
@@ -85,7 +93,7 @@ export function spotsDrill(root, params = {}) {
   const pool = () => {
     if (only) return only;
     const lessons = GROUPS.find((g) => g.value === group).lessons;
-    return lessons ? SPOTS.filter((s) => lessons.includes(s.lesson)) : SPOTS;
+    return deckAt('threebet', lessons ? SPOTS.filter((s) => lessons.includes(s.lesson)) : SPOTS);
   };
   return spotDrill(root, {
     title: 'Read the table',

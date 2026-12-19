@@ -320,6 +320,8 @@ export default [
     chapter: 'blinds',
     title: 'Defending your blind',
     blurb: 'A late seat raises and you have a blind in the pot: fold, call or 3-bet.',
+    // A line under the lesson where its seat or its pot cannot happen at your table (js/players.js).
+    notes: { 3: 'No chart for a small-blind raise.' },
     practice: { route: 'bl-defend', label: 'Call, 3-bet or fold' },
     steps: [
       {

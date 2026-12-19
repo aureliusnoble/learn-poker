@@ -17,6 +17,7 @@ import { readSpot, bb } from './table.js';
 import { OPEN_SIZE_BB } from './ranges.js';
 import { advise, asHand, WRITTEN } from './advise.js';
 import { KINDS, kindOf, sourceFor } from './sources.js';
+import { players, chapterOn, spotFits, spotAtTable } from './players.js';
 import { CHAPTERS } from './chapters.js';
 
 /** Whether a lesson has been finished: the unit the chapter paths use. */
@@ -37,9 +38,10 @@ const ROUTES = {
 const isDeck = (route) => route.endsWith('-spots');
 const deckHas = (route, kind, done) => {
   const src = sourceFor(route);
-  return [...WRITTEN.values()].some((w) => w.deck.topic === src.topic && w.deck.bucket === src.bucket && w.deck.kind(w.spot) === kind && w.deck.needs(w.spot).every(done));
+  return [...WRITTEN.values()].some((w) => w.deck.topic === src.topic && w.deck.bucket === src.bucket && w.deck.kind(w.spot) === kind && w.deck.needs(w.spot).every(done) && spotFits(w.spot));
 };
-const usable = (kind, done) => ROUTES[kind].filter((route) => {
+// A kind whose chapter has no path at your table (js/players.js) is not dealt.
+const usable = (kind, done) => (!chapterOn(kindOf(kind).chapter) ? [] : ROUTES[kind]).filter((route) => {
   const src = sourceFor(route);
   if (!src || !src.sim || !src.sim.ready(done)) return false;
   return !isDeck(route) || deckHas(route, kind, done);
@@ -242,6 +244,12 @@ function draw(kind, mode, round, done) {
   const src = sourceFor(weightedPick(from, (r) => sourceFor(r).sim.weight));
   let table = src.sim.deal(round, done);
   if (!table || !table.hero) return null;
+  // At a smaller table, only hands whose seats all sit there, dealt there.
+  const count = players();
+  if (count < 6) {
+    if (!spotFits(table, count)) return null;
+    table = spotAtTable(table, count);
+  }
   if (plainHand) table = { ...table, hero: { ...table.hero, hand: pick(mode === 'fold' ? TRASH : PREMIUM) } };
   let advice = advise(table);
   if (!advice || advice.kind !== kind) return null;
@@ -280,7 +288,8 @@ export function openingOf(hand, done = lessonDone) {
   const spot = w.spot;
   const [seat, act, to] = (spot.action || [])[0] || [];
   if (readSpot(spot).level !== 3 || seat !== spot.hero.seat || act !== 'raise') return null;
-  const table = { players: spot.players || 6, hero: spot.hero, action: [] };
+  // At a smaller table the hand was dealt there, so its first decision is too.
+  const table = { players: players() < 6 ? players() : spot.players || 6, hero: spot.hero, action: [] };
   if (spot.reads) table.reads = spot.reads;
   if (spot.notes) table.notes = spot.notes;
   const advice = advise(table);
@@ -301,8 +310,8 @@ export function openingOf(hand, done = lessonDone) {
 export function followOf(hand) {
   const w = hand.then ? WRITTEN.get(hand.then) : null;
   if (!w) return null;
-  const { id, players, hero, action, reads, notes, stacks, sizeBase } = w.spot;
-  const table = { id, players: players || 6, hero, action };
+  const { id, players: size, hero, action, reads, notes, stacks, sizeBase } = w.spot;
+  const table = { id, players: players() < 6 ? players() : size || 6, hero, action };
   if (reads) table.reads = reads;
   if (notes) table.notes = notes;
   if (stacks) table.stacks = stacks;

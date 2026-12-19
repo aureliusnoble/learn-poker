@@ -127,5 +127,7 @@ test('a new answer on top of the old state is saved, and the saved state loads a
   assert.equal(saved.log['flop/hand'].r.length, 20, 'the mixed history is left as it was');
   // The path still reads.
   assert.equal(pathOf(chapter).length, 13);
+  // Post-flop basics is the same at every count.
+  for (const n of [2, 3, 4, 5, 6]) assert.equal(pathOf(chapter, n).length, 13, `${n} players`);
   assert.equal(chapterState(chapter).next.route, 'f-three');
 });

@@ -5,6 +5,7 @@ import { chapterOf } from '../chapters.js';
 import { spotDrill } from '../spotdrill.js';
 import { topicProgress } from '../topicprogress.js';
 import { TOPIC, BUCKETS, logFor, nextBetSpot, nextHandSpot, itemsOf, spotAt } from '../cbet.js';
+import { players } from '../players.js';
 
 const BACK = 'ch-cbet';
 // A drill's page carries the title it has on the chapter page: both read it from the chapter list.
@@ -25,9 +26,9 @@ function drill(root, bucket, next, total, more = {}) {
 }
 
 /** Ten flops as the player who raised: bet or check. */
-export const betDrill = (root) => drill(root, 'bet', nextBetSpot, 10);
+export const betDrill = (root) => drill(root, 'bet', (round) => nextBetSpot(round, players()), 10);
 /** Six hands, each from the flop on. A hand is long, so a missed one is not dealt again in the same round. */
-export const handDrill = (root) => drill(root, 'hand', nextHandSpot, 6, { retry: false, summary: () => ({ unit: 'hands' }) });
+export const handDrill = (root) => drill(root, 'hand', (round) => nextHandSpot(round, players()), 6, { retry: false, summary: () => ({ unit: 'hands' }) });
 
 /** The spots named in `params.only`, from either drill, on fresh cards each time. */
 export function missedDrill(root, params = {}) {

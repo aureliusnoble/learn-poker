@@ -186,6 +186,8 @@ export default [
     chapter: 'cbet',
     title: 'How many are in the pot?',
     blurb: 'The more players, the stronger the hand you need to bet, and the less a bluff works.',
+    // A line under the lesson where its seat or its pot cannot happen at your table (js/players.js).
+    notes: { 3: 'At most two can call. Same rule.', 2: 'Heads-up only one player can call.' },
     practice: { route: 'c-bet', label: 'Bet or check?' },
     steps: [
       {

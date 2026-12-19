@@ -229,7 +229,7 @@ test('tables the lessons do not cover are no rule yet, each with its reason', ()
   assert.equal(none(state({ acts: [F('c'), F('d'), R(HERO, 60), C('f', 60), R('a', 240), F('b')] })), 'again');
 });
 
-test('short stacks: under 20bb no rule, under 50bb a note; two or three players a note', () => {
+test('short stacks: under 20bb no rule, under 50bb a note; three players no note of their own', () => {
   const stacks = (hero, rest) => ({ a: rest, b: rest, c: rest, d: rest, [HERO]: hero, f: rest });
   assert.equal(adv.SHORT_NO_RULE_BB, 20);
   assert.equal(adv.SHORT_NOTE_BB, 50);
@@ -237,9 +237,9 @@ test('short stacks: under 20bb no rule, under 50bb a note; two or three players 
   assert.equal(adv.translate(state({ stacks: stacks(2000, 390) })).none, 'short', 'every other stack is short: that is all the hero can win');
   const twenty = adv.translate(state({ stacks: stacks(400, 2000) }));
   assert.equal(twenty.none, null);
-  assert.deepEqual(twenty.note, { players: null, short: 20 });
+  assert.deepEqual(twenty.note, { short: 20 });
   assert.equal(adv.translate(state({ stacks: stacks(1000, 2000) })).note, null, '50bb is judged without a note');
-  assert.deepEqual(adv.translate(state({ stacks: stacks(980, 2000) })).note, { players: null, short: 49 });
+  assert.deepEqual(adv.translate(state({ stacks: stacks(980, 2000) })).note, { short: 49 });
   // a folded short stack no longer counts
   const mixed = { a: 2000, b: 2000, c: 100, d: 2000, [HERO]: 2000, f: 2000 };
   assert.equal(adv.translate(state({ stacks: mixed, acts: [F('c'), F('d')] })).effective, 100);
@@ -247,8 +247,12 @@ test('short stacks: under 20bb no rule, under 50bb a note; two or three players 
   assert.equal(heads.spot, null, 'two players: every seat\'s rule rests on position at a fuller table');
   assert.equal(heads.none, 'two');
   const threeUp = adv.translate({ n: 3, bb: 20, hand: 'A5s', hero: 'BTN', seats: { a: 'SB', b: 'BB', [HERO]: 'BTN' }, stacks: { a: 1500, b: 1500, [HERO]: 600 }, acts: [], allIn: false });
-  assert.deepEqual(threeUp.note, { players: 3, short: 30 });
-  assert.match(contextNote(threeUp.note), /three players, 30bb to win or lose/);
+  // Three players are judged like four to six (owner's decision): only the short stack makes a note.
+  assert.deepEqual(threeUp.note, { short: 30 });
+  assert.equal(contextNote(threeUp.note), 'The charts are made for 100bb stacks. Here: 30bb to win or lose. Take this as a guide.');
+  assert.doesNotMatch(contextNote(twenty.note), /players/, 'the note names stacks only, at every table size');
+  const threeDeep = adv.translate({ n: 3, bb: 20, hand: 'A5s', hero: 'BTN', seats: { a: 'SB', b: 'BB', [HERO]: 'BTN' }, stacks: { a: 2000, b: 2000, [HERO]: 2000 }, acts: [], allIn: false });
+  assert.equal(threeDeep.note, null);
   assert.equal(contextNote(null), null);
 });
 
@@ -788,7 +792,7 @@ test('every seat at every table size: the seat counted from the button, its own 
         if (seat === 'BB') {
           // the big blind against the first seat's raise: a late raise is the defending chart's, an early one has no chart
           const late = ['CO', 'BTN'].includes(ORDER[n][0]);
-          assert.equal(d.verdict, late ? (n === 3 ? 'guide' : 'correct') : 'none', at);
+          assert.equal(d.verdict, late ? 'correct' : 'none', at);
           if (late) { assert.equal(d.advice.lens.chart.id, 'BB', at); assert.equal(d.advice.source.lessons[0], 'bl-defend', at); }
           continue;
         }
@@ -799,14 +803,59 @@ test('every seat at every table size: the seat counted from the button, its own 
         assert.equal(d.advice.lens.chart.title, `${{ UTG: 'Under the gun', MP: 'Middle position', CO: 'Cutoff', BTN: 'Button', SB: 'Small blind' }[seat]} opening range`, at);
         assert.deepEqual(d.advice.source.lessons, [OPEN_LESSON[seat]], at);
         assert.match((w.why || []).join(' '), WORD[seat], `${at}: the sentence names the seat`);
-        // four to six players: a firm mistake; three: the same chart as a guide, never a mistake
-        if (n >= 4) { assert.deepEqual([d.verdict, d.kind], ['mistake', 'play'], at); assert.match(w.head, /The play: fold\.$/); } else {
-          assert.deepEqual([d.verdict, d.guide.kind], ['guide', 'table'], at);
-          assert.equal(w.line, "Guide: the chart's play is fold. It assumes four to six players.");
-        }
+        // three to six players: a firm mistake (three players are the six-player table folded to the button)
+        assert.deepEqual([d.verdict, d.kind], ['mistake', 'play'], at);
+        assert.match(w.head, /The play: fold\.$/);
       }
     }
   }
+});
+
+// The owner's decision (PLAN17): three players are the six-player table folded to the button,
+// so the advisor is as firm there as at four; the one shape the book has no chart for stays no rule.
+test('three players: firm verdicts on the charts that exist; the big blind against a small-blind raise is no rule yet', () => {
+  for (const bb of [20, 30]) {
+    const at = `${bb}bb`;
+    const btn = (hand, move) => decided({ players: 4, hero: { seat: 'BTN', hand }, action: [] }, move, { bb, n: 3 });
+    assert.deepEqual([btn('72o', { type: 'raise', to: 3 }).verdict, btn('72o', { type: 'raise', to: 3 }).kind], ['mistake', 'play'], at);
+    assert.equal(btn('AKs', { type: 'raise', to: 3 }).verdict, 'correct', at);
+    assert.equal(btn('AKs', { type: 'fold' }).verdict, 'mistake', at);
+    assert.equal(btn('AKs', { type: 'fold' }).guide, undefined, `${at}: no "Guide" at three players`);
+    // the small blind opens with the cutoff's chart
+    const sb = decided({ players: 4, hero: { seat: 'SB', hand: 'AKs' }, action: [] }, { type: 'fold' }, { bb, n: 3 });
+    assert.deepEqual([sb.verdict, sb.advice.lens.chart.id], ['mistake', 'SB'], at);
+    // the blinds against a button raise: the defending charts
+    const bbBtn = decided({ players: 4, hero: { seat: 'BB', hand: 'AKs' }, action: [raise('BTN')] }, { type: 'fold' }, { bb, n: 3 });
+    assert.equal(bbBtn.verdict, 'mistake', at);
+    // the big blind against a small-blind raise: no chart in the book, so no rule yet
+    for (const move of [{ type: 'fold' }, { type: 'call' }]) {
+      const gap = decided({ players: 4, hero: { seat: 'BB', hand: 'AKs' }, action: [raise('SB')] }, move, { bb, n: 3 });
+      assert.deepEqual([gap.verdict, gap.none], ['none', 'book'], `${at}: ${move.type}`);
+      assert.match(say(gap).line, /^No rule yet: /);
+    }
+  }
+});
+
+test('the advisor judges the live game: the player-count setting changes no verdict', () => {
+  const verdicts = () => {
+    const out = [];
+    for (const players of [3, 4, 6]) {
+      const { live } = playGame(17, varied, { players, hands: 40 });
+      out.push(...live.map(({ d }) => [d.verdict, d.kind || null, d.none || null, d.guide ? d.guide.kind : null, d.key || null, d.players]));
+    }
+    out.push(...['72o', 'AKs', 'T9s'].map((hand) => {
+      const d = decided({ players: 4, hero: { seat: 'BTN', hand }, action: [] }, { type: 'fold' }, { n: 3 });
+      return [d.verdict, d.kind || null, d.none || null];
+    }));
+    return JSON.stringify(out);
+  };
+  delete mem['learn-poker:players'];
+  const six = verdicts();
+  for (const n of ['2', '4', '6']) {
+    mem['learn-poker:players'] = n;
+    assert.equal(verdicts(), six, `setting ${n}`);
+  }
+  delete mem['learn-poker:players'];
 });
 
 test('KK+ facing a 3-bet is a 4-bet in every position, sized from the 3-bet at this table', () => {
@@ -955,12 +1004,11 @@ test('a play the lessons make only with a read is a guide, not a mistake', () =>
 test('a guide is never counted, never recorded, and never a card', () => {
   store.resetProgress();
   const guides = [
-    decided({ players: 4, hero: { seat: 'BTN', hand: '72o' }, action: [] }, { type: 'raise', to: 3 }, { n: 3 }),
     decided({ players: 6, hero: { seat: 'BTN', hand: '72o', stack: 30 }, action: [] }, { type: 'raise', to: 3 }),
     decided({ players: 6, hero: { seat: 'BTN', hand: 'T8o' }, action: [] }, { type: 'raise', to: 3 }),
     decided({ players: 6, hero: { seat: 'CO', hand: 'KQs' }, action: [raise('CO'), raise('BB', 10.5)] }, { type: 'call' }),
   ];
-  assert.deepEqual(guides.map((d) => d.guide.kind), ['table', 'table', 'read', 'reraise']);
+  assert.deepEqual(guides.map((d) => d.guide.kind), ['table', 'read', 'reraise']);
   const before = JSON.stringify(store.getState ? store.getState() : mem);
   for (const d of guides) {
     assert.equal(d.verdict, 'guide');

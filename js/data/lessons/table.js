@@ -70,6 +70,7 @@ export default [
       {
         spot: { players: 6, hero: { seat: 'BTN', hand: 'KQs' }, action: [raise('MP')] },
         head: 'After the flop the order changes',
+        notes: { 2: 'Heads-up the button posts the small blind: it acts first before the flop and last after it.' },
         text: 'Three shared cards are dealt: the flop. From then on the small blind acts first and the button acts last, on every round of betting.',
       },
       {
